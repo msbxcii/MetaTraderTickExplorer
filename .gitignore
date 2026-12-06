@@ -11,6 +11,7 @@ root-location.json
 colors-mockup.html
 README-fa.docx
 TUTORIAL-fa.docx
+VersionHistory_Editor.html
 # Python bytecode / caches
 *.py[cod]
 *.pyo

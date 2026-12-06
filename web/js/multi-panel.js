@@ -1089,7 +1089,7 @@
   // its own timeframe and clamps it to its own timeframe's data bounds,
   // since a companion can be on a different timeframe (and therefore a
   // different available range) than the primary panel or its siblings.
-  function jumpPanelToTimestamp(panel, ts) {
+  function jumpPanelToTimestamp(panel, ts, bars) {  // v133: bars = forced zoom (bars on screen)
     if (!panel || panel.tf === null) return;
     var tf = panel.tf;
     var requestGeneration = ++panel.requestGeneration;
@@ -1097,17 +1097,23 @@
       if (requestGeneration !== panel.requestGeneration) return; // superseded
       if (!bounds || bounds.first_time === null || bounds.last_time === null) return;
       var clamped = Math.max(Number(bounds.first_time), Math.min(Number(bounds.last_time), ts));
+      if (App.replayActive && App.ReplayBar) { var rcp = Number(App.ReplayBar.getReplayPointTime()); if (isFinite(rcp)) clamped = Math.min(clamped, rcp); }  // v133
       var target = Math.floor(clamped / tf) * tf;
       return window.pywebview.api.get_history_window(tf, target, App.LAZY_LOAD_CHUNK).then(function (payload) {
+        // v133: in Replay the window is clipped to the playhead first.
+        var pb = payload && Array.isArray(payload.before) ? payload.before : [], pa = payload && Array.isArray(payload.after) ? payload.after : [];
+        if (!App.replayActive || !App.ReplayBar || !App.ReplayBar.clipJump) return { before: pb, after: pa, rp: null };
+        return App.ReplayBar.clipJump(tf, pb, pa).then(function (r) { return { before: r.before, after: r.after, rp: r }; });
+      }).then(function (pr) {
         if (requestGeneration !== panel.requestGeneration) return; // superseded
-        var before = payload && Array.isArray(payload.before) ? payload.before : [];
-        var after = payload && Array.isArray(payload.after) ? payload.after : [];
+        var before = pr.before, after = pr.after;
         if (!before.length) return;
         var candles = before.concat(after);
         panel.window = App.SlidingWindow.fromJump(before, after, {
           firstTime: Number(bounds.first_time),
           lastTime: Number(bounds.last_time)
         });
+        if (pr.rp) { panel.window.rightIsLive = false; panel.window.rightIsReplay = !!pr.rp.reached; panel.replayCutoff = pr.rp.cp; }  // v133
         panel.candles = App.SlidingWindow.combineRender(panel.window);
         panel.edgeLoadArmed.older = true;
         panel.edgeLoadArmed.newer = true;
@@ -1132,6 +1138,7 @@
         var visible = panel.chart.timeScale().getVisibleLogicalRange();
         var barsOnScreen = visible ? (visible.to - visible.from) : Math.min(before.length - 1, 100);
         if (!(barsOnScreen > 0)) barsOnScreen = Math.min(before.length - 1, 100);
+        if (bars > 0) barsOnScreen = bars;  // v133
         var half = barsOnScreen / 2;
         var from = targetIndex - half;
         var to = targetIndex + half;
@@ -1160,6 +1167,18 @@
 
   function jumpAllToOldest() {
     getActivePanels().forEach(function (p) { if (!p.isPrimary) jumpPanelToOldest(p); });
+  }
+
+  // v133: S = jump every panel EXCEPT the hovered one (src chart) to ts, centered, Auto Scale on,
+  // fixed mid zoom (3px per bar).
+  var SYNC_BAR_PX = 3;
+  function syncJumpFrom(srcChart, ts) {
+    getActivePanels().forEach(function (p) {
+      if (p.chart === srcChart || p.tf === null || !p.chart) return;
+      var bars = Math.max(10, p.chart.timeScale().width() / SYNC_BAR_PX);
+      if (p.isPrimary) { if (App.JumpTime) App.JumpTime.jumpToTimestamp(ts, bars); }
+      else jumpPanelToTimestamp(p, ts, bars);
+    });
   }
 
   function jumpAllToTimestamp(ts) {
@@ -1574,6 +1593,7 @@
     jumpAllToLatest: jumpAllToLatest,
     jumpAllToOldest: jumpAllToOldest,
     jumpAllToTimestamp: jumpAllToTimestamp,
+    syncJumpFrom: syncJumpFrom,  // v133
     // v50.3 Update 1: lets canvas-settings.js broadcast Canvas tab changes
     // (background/crosshair/text/grid/candle colors, Price Line) to every
     // companion panel, not just the primary chart.

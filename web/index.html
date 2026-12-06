@@ -168,7 +168,8 @@
     /* v70.8 Update 3: recolored via mask instead of the raw <img> so the
        icon always matches the titlebar-title's own color (var(--muted))
        and flips with the Dark/Light theme, instead of staying the fixed
-       gold fill baked into assets/icon.svg. */
+       gold fill baked into assets/icon.svg.
+       v134: icon.svg replaced with the new app icon. */
     background-color: var(--muted);
     -webkit-mask: url("assets/icon.svg") center / contain no-repeat;
     mask: url("assets/icon.svg") center / contain no-repeat;
@@ -1123,6 +1124,9 @@
   }
   #draw-context-menu .dcm-header-btn:hover { color: var(--text); background: var(--ov8); }
   #draw-context-menu .dcm-header-btn.active { color: var(--gold); }
+  /* v133: rectangle AutoFit toggle (text "AF"; highlighted while On) */
+  #draw-context-menu .dcm-header-af { width: auto; min-width: 22px; padding: 0 4px; font-family: inherit; font-weight: 700; font-size: 12px; line-height: 1; letter-spacing: .3px; border: 1px solid transparent; }
+  #draw-context-menu .dcm-header-af.active { color: var(--gold); background: var(--ov8); border-color: var(--gold); }
   #draw-context-menu .dcm-header-btn-danger:hover { color: var(--down); background: var(--danger-hover-bg); }
 
   /* ---- text inputs ------------------------------------------------------- */
@@ -1307,8 +1311,6 @@
     color: var(--text);
     font-weight: 600;
   }
-  #draw-context-menu .dcm-tf-auto-btn { width: auto; padding: 2px 6px; font-size: 9.5px; text-transform: uppercase; }
-  #draw-context-menu .dcm-tf-auto-btn.dcm-tf-auto-hidden { display: none; }
 
   /* ---- preset row -------------------------------------------------------- */
   #draw-context-menu #dcm-preset-row { display: flex; flex-direction: column; gap: 8px; }
@@ -4871,6 +4873,63 @@
   .about-text-box::-webkit-scrollbar-track { background: transparent; }
   .about-text-content { font-family: var(--fb, "Inter", "Segoe UI", system-ui, sans-serif); }
   .about-text-content > *:first-child { margin-top: 0; }
+  /* v134: Version History tab - tree of versions -> updates -> details.
+     v135: English / Persian switch. Logical properties (inline-start/end) let one set of rules
+     serve LTR and RTL; the tree's dir attribute is flipped by version-history.js, which also
+     slides the dots / numbers / arrows to the other side (FLIP, transform only).
+     Persian: Vazirmatn for Persian glyphs, Inter scaled to 90% for Latin words/digits inside it. */
+  @font-face { font-family: "VhLat90"; font-weight: 400; font-display: block; src: url("vendor/fonts/inter-latin-400-normal.woff2") format("woff2"); unicode-range: U+0021-007E, U+00A0-024F, U+2190-21FF; size-adjust: 90%; }
+  @font-face { font-family: "Vazirmatn"; font-weight: 400; font-display: swap; src: local("Vazirmatn"), url("vendor/fonts/Vazirmatn-Regular.woff2") format("woff2"), url("vendor/fonts/Vazirmatn-Regular.ttf") format("truetype"); unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+  :root { --vh-fa: "VhLat90", "Vazirmatn", Tahoma, "Segoe UI", sans-serif; }
+  .vh-lang { display: none; margin: 0 16px 0 auto; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; flex: 0 0 auto; }
+  .vh-lang button { appearance: none; border: 0; background: transparent; color: var(--muted); font: 12px "Inter", "Segoe UI", system-ui, sans-serif; height: 26px; padding: 0 14px; cursor: pointer; transition: background 0.15s ease, color 0.15s ease; }
+  .vh-lang button + button { border-left: 1px solid var(--border); }
+  .vh-lang button:hover { color: var(--text); }
+  .vh-lang button.active, .vh-lang button.active:hover { background: var(--seg-active-bg); color: var(--seg-active-text); cursor: default; }
+  .vh-tree, .vh-ups, .vh-items { list-style: none; margin: 0; padding: 0; }
+  .vh-tree.fa { font-family: var(--vh-fa); }
+  .vh-ver { position: relative; padding-inline-start: 30px; }
+  .vh-vline { position: absolute; inset-inline-start: 7px; top: 0; bottom: 0; width: 1px; background: var(--border); }
+  .vh-ver:first-child > .vh-vline { top: 18px; }
+  .vh-ver:last-child > .vh-vline { bottom: auto; height: 18px; }
+  .vh-ver:only-child > .vh-vline { display: none; }
+  .vh-ver-head, .vh-up-head {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    appearance: none; border: 0; background: transparent; color: inherit;
+    font: inherit; text-align: start; cursor: pointer;
+    padding: 8px 10px; border-radius: 7px; margin: 2px 0; position: relative;
+  }
+  .vh-tree:not(.fa) .vh-ver-head, .vh-tree:not(.fa) .vh-up-head { font-family: "Inter", "Segoe UI", system-ui, sans-serif; }
+  .vh-ver-head:hover, .vh-up-head:hover { background: var(--ov5); }
+  .vh-dot { position: absolute; inset-inline-start: -30px; top: 50%; margin-top: -4px; width: 15px; height: 8px; display: flex; align-items: center; justify-content: center; }
+  .vh-dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--panel); border: 1.3px solid var(--muted); transition: background 0.15s ease, border-color 0.15s ease; }
+  .vh-ver.open > .vh-ver-head .vh-dot::before, .vh-ver-head:hover .vh-dot::before { border-color: var(--text); background: var(--text); }
+  .vh-name { font: 400 12.5px "InterTab", "Inter", "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; color: var(--text); direction: ltr; unicode-bidi: isolate; }
+  .vh-badge { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; padding: 2px 7px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); }
+  .vh-chev { width: 8px; height: 8px; flex: 0 0 auto; margin-inline-start: auto; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); transition: transform 0.15s ease; }
+  .vh-tree[dir="rtl"] .vh-chev { transform: rotate(135deg); }
+  .vh-ver.open > .vh-ver-head > .vh-chev, .vh-up.open > .vh-up-head > .vh-chev { transform: rotate(45deg); }
+  .vh-exp { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.22s ease; }
+  .vh-ver.open > .vh-exp, .vh-up.open > .vh-exp { grid-template-rows: 1fr; }
+  .vh-exp > div { overflow: hidden; min-height: 0; }
+  .vh-ups { margin-bottom: 8px; padding-inline-start: 14px; }
+  .vh-up { position: relative; padding-inline-start: 24px; }
+  .vh-up::before { content: ""; position: absolute; inset-inline-start: 5px; top: 0; bottom: 0; border-inline-start: 1px solid var(--border); }
+  .vh-up:last-child::before { bottom: auto; height: 17px; }
+  .vh-up::after { content: ""; position: absolute; inset-inline-start: 5px; top: 17px; width: 12px; border-top: 1px solid var(--border); }
+  .vh-up-head { font-size: 13px; padding: 6px 8px; border-radius: 6px; color: var(--muted); }
+  .vh-up-head:hover, .vh-up.open > .vh-up-head { color: var(--text); }
+  .vh-items { padding-block: 2px 10px; padding-inline: 30px 10px; }
+  .vh-items li { position: relative; font-size: 12.5px; line-height: 1.7; color: var(--muted); margin-bottom: 4px; }
+  .vh-items li:empty { display: none; }
+  .vh-items li::before { content: ""; position: absolute; inset-inline-start: -14px; top: 0.7em; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); opacity: 0.6; }
+
+  /* v135: the Setting modal forces var(--fb) onto every descendant (".settings-modal :not(code):not(pre)"),
+     which would replace the Persian font stack. These rules are more specific, so Persian keeps
+     Vazirmatn + Inter 90%, and the version numbers keep their tabular Inter. */
+  .settings-modal .vh-tree.fa, .settings-modal .vh-tree.fa :not(code):not(pre) { font-family: var(--vh-fa); }
+  .settings-modal .vh-tree .vh-ver-head .vh-name { font-family: "InterTab", "Inter", "Segoe UI", system-ui, sans-serif; }
+
   /* V99: About typography - clear title/body hierarchy, no bold in body text. */
   .about-text-content { font-size: 13px; line-height: 1.7; }
   .about-text-content strong, .about-text-content b { font-weight: 400; }
@@ -5330,6 +5389,10 @@
             <span class="settings-tab-icon" id="settings-tab-icon-configuration"></span>
             <button type="button" class="settings-tab-label" data-tab="configuration">Configuration</button>
           </div>
+          <div class="settings-tab" data-tab="version-history">
+            <span class="settings-tab-icon" id="settings-tab-icon-version-history"></span>
+            <button type="button" class="settings-tab-label" data-tab="version-history">Version History</button>
+          </div>
           <div class="settings-tab" data-tab="about">
             <span class="settings-tab-icon" id="settings-tab-icon-about"></span>
             <button type="button" class="settings-tab-label" data-tab="about">About</button>
@@ -5343,6 +5406,10 @@
           <div class="mdo-src-switch" id="mdo-src-switch" role="group" aria-label="Source">
             <button type="button" class="mdo-src-btn active" id="mdo-src-price-btn"><span data-ic="srcPrice"></span>Price Data</button>
             <button type="button" class="mdo-src-btn" id="mdo-src-news-btn"><span data-ic="srcNews"></span>Economic News</button>
+          </div>
+          <div class="vh-lang" id="vh-lang" role="group" aria-label="Language">
+            <button type="button" class="active" data-l="en">English</button>
+            <button type="button" data-l="fa">Persian</button>
           </div>
           <span class="settings-close" id="settings-close">✕</span>
         </div>
@@ -5650,6 +5717,10 @@
               <div class="about-update-progress-label" id="about-update-progress-label"></div>
             </div>
           </div>
+          <!-- v134: Version History tab (tree of versions -> updates -> details). -->
+          <div class="settings-pane" id="settings-pane-version-history">
+            <ul class="vh-tree" id="vh-tree"></ul>
+          </div>
         </div>
       </div>
     </div>
@@ -5674,6 +5745,7 @@
       </div>
       <span id="dcm-title-text">Object</span>
       <span class="dcm-header-actions">
+        <button type="button" class="dcm-header-btn dcm-header-af" id="dcm-header-af" title="AutoFit - top = Highest High, bottom = Lowest Low of the range" style="display:none">AF</button>
         <button type="button" class="dcm-header-btn" id="dcm-header-lock" title="Lock"></button>
         <button type="button" class="dcm-header-btn" id="dcm-header-hide" title="Hide"></button>
         <button type="button" class="dcm-header-btn dcm-header-btn-danger" id="dcm-header-delete" title="Delete"></button>
@@ -5692,7 +5764,6 @@
         <span class="dcm-tf-header-left">
           <span class="dcm-tf-clock-icon" id="dcm-tf-clock-icon"></span>
           <span class="dcm-tf-title">Timeframes</span>
-          <button type="button" class="dcm-tf-pill dcm-tf-auto-btn" id="dcm-tf-auto-btn" title="Auto">Auto</button>
         </span>
         <span class="dcm-tf-caret" id="dcm-tf-caret">▼</span>
       </div>
@@ -5910,6 +5981,8 @@
 <script src="js/sessions.js"></script>
 <script src="js/app-config.js"></script>
 <script src="js/about-panel.js"></script>
+<script src="js/version-history-data.js"></script>
+<script src="js/version-history.js"></script>
 <script src="js/settings-panel.js"></script>
 <script src="js/log-panel.js"></script>
 <script src="js/main.js"></script>

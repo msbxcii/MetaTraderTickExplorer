@@ -99,6 +99,7 @@
           }) : undefined,
           showDescription: obj.style.levels ? !!obj.style.showDescription : undefined,
         },
+        autoFit: (obj.type === "rect" && obj.autoFit) ? true : undefined, // v133
         locked: !!obj.locked,
         hidden: (!!obj.hidden && !obj._replayHid) || (App.replayActive && !!replayIds[obj.folderId]), // v126: Replay's temporary hide is not saved
         // v33.1 Fix 3/4
@@ -109,10 +110,6 @@
         // drawing-engine.js) so an untouched object round-trips with no
         // extra bytes and still reads back as "visible everywhere".
         timeframes: obj.timeframes ? obj.timeframes : undefined,
-        // v71 Update 1: Auto toggle state. Omitted when off (the common
-        // case) for the same "no extra bytes for the default" reason as
-        // timeframes above.
-        autoTf: obj.autoTf ? true : undefined,
         // v108: text of a trend/h/v line (see drawing-engine.js).
         lineText: obj.lineText ? {
           text: String(obj.lineText.text || ""),
@@ -211,6 +208,7 @@
         points: points,
         style: sanitizedStyle,
         locked: !!(raw && raw.locked),
+        autoFit: type === "rect" && !!(raw && raw.autoFit), // v133
         hidden: !!(raw && raw.hidden),
         name: (raw && typeof raw.name === "string" && raw.name) || TYPE_LABELS[type] || type,
         folderId: folderId,
@@ -218,10 +216,6 @@
         // undefined (== "visible everywhere") if the saved value is
         // missing/malformed rather than guessing at a partial one.
         timeframes: sanitizeTimeframesMap(raw && raw.timeframes),
-        // v71 Update 1: Auto toggle state — missing/malformed reads back
-        // as off, same "fail to the pre-feature behavior" policy as
-        // timeframes above.
-        autoTf: !!(raw && raw.autoTf),
         // v108: missing/malformed reads back as "no text".
         lineText: sanitizeLineText(type, raw && raw.lineText),
       };

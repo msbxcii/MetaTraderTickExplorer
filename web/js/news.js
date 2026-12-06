@@ -1,3 +1,4 @@
+// v133: news lines keep a 15px gap above High / below Low of their candle.
 // v122: list hover and dot hover share one tooltip + highlight; dot click scrolls the list, list click jumps the chart(s).
 // v115: Pending/Refresh 3s after news time; All Day news on chart at 00:00 UTC; same-time news = one dot.
 // v114: news between candles always sits on the EARLIER candle (no mid-gap placement).
@@ -263,7 +264,11 @@
       for (var k = 0; k < groups.length; k++) {
         if (groups[k].top !== imp4) continue;
         var px = Math.round(groups[k].x) + 0.5;
-        ctx.moveTo(px, 0); ctx.lineTo(px, h);
+        var vg = App.VGap ? App.VGap(surface, groups[k].x) : null;   // v133: 15px gap around the candle's High/Low
+        if (vg) {
+          if (vg.a > 0) { ctx.moveTo(px, 0); ctx.lineTo(px, Math.min(h, vg.a)); }
+          if (vg.b < h) { ctx.moveTo(px, Math.max(0, vg.b)); ctx.lineTo(px, h); }
+        } else { ctx.moveTo(px, 0); ctx.lineTo(px, h); }
         any = true;
       }
       if (any) { ctx.strokeStyle = col[imp4]; ctx.globalAlpha = 0.85; ctx.stroke(); }

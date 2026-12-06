@@ -218,6 +218,7 @@ window.App = {
     dcmTitle: document.getElementById("dcm-title-text"),
     // v37 Fix 1: header action icons (lock/hide/delete) that now live next
     // to the ✕ close icon, mirroring the Object Tree panel's row buttons.
+    dcmHeaderAF: document.getElementById("dcm-header-af"), // v133
     dcmHeaderLock: document.getElementById("dcm-header-lock"),
     dcmHeaderHide: document.getElementById("dcm-header-hide"),
     dcmHeaderDelete: document.getElementById("dcm-header-delete"),
@@ -228,7 +229,6 @@ window.App = {
     dcmTfClockIcon: document.getElementById("dcm-tf-clock-icon"),
     dcmTfBody: document.getElementById("dcm-tf-body"),
     // v71 Update 1: Auto toggle pill, inline in the Timeframes header.
-    dcmTfAutoBtn: document.getElementById("dcm-tf-auto-btn"),
     dcmBorderColor: document.getElementById("dcm-border-color"),
     dcmBorderWidth: document.getElementById("dcm-border-width"),
     dcmBorderStyle: document.getElementById("dcm-border-style"),

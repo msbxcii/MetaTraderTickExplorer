@@ -35,7 +35,6 @@
 
   var LOCAL_DEFAULTS_KEY = "mt5te.styleDefaults.v1";
   var LOCAL_PRESETS_KEY = "mt5te.stylePresets.v1";
-  var LOCAL_AUTOTF_KEY = "mt5te.autoTfDefaults.v1";
   var VALID_TYPES = ["hline", "vline", "trend", "rect", "fib", "fibext"];
   var VALID_BORDER_STYLES = ["solid", "dashed", "dotted"];
   var VALID_LINE_STYLES = ["solid", "dashed", "dotted"];
@@ -75,14 +74,6 @@
   // and saving are both async pywebview calls.
   var defaultsCache = {};       // { type: rawStyle }
   var presetsCache = null;      // { hline: [...], vline: [...], trend: [...], rect: [...] }
-  // v71 Update 1: per-object-type memory for the Timeframes panel's Auto
-  // toggle — independent of style/presets above. Only the on/off state is
-  // remembered per type (never the resulting timeframe selection itself,
-  // which is always recomputed fresh per object — see drawing-engine.js's
-  // applyAutoTimeframes()). Persisted in the same style_settings.json file
-  // as a third top-level key so no new store/bridge round-trip is needed.
-  var autoTfCache = {};         // { type: boolean }
-
   var saveTimer = null;
   var saveInFlight = false;
   var saveAgainAfterInFlight = false;
@@ -226,20 +217,17 @@
       // a browser) — fall back to localStorage so the editor still works.
       defaultsCache = readLocalJson(LOCAL_DEFAULTS_KEY) || {};
       presetsCache = readLocalJson(LOCAL_PRESETS_KEY) || emptyPresetsAll();
-      autoTfCache = readLocalJson(LOCAL_AUTOTF_KEY) || {};
       normalizePresetsCache();
       return Promise.resolve();
     }
     return window.pywebview.api.get_style_settings().then(function (data) {
       defaultsCache = (data && typeof data.defaults === "object" && data.defaults) || {};
       presetsCache = (data && typeof data.presets === "object" && data.presets) || emptyPresetsAll();
-      autoTfCache = (data && typeof data.autoTf === "object" && data.autoTf) || {};
       normalizePresetsCache();
     }).catch(function (err) {
       console.error("Loading saved style settings failed:", err);
       defaultsCache = {};
       presetsCache = emptyPresetsAll();
-      autoTfCache = {};
     });
   }
 
@@ -248,11 +236,10 @@
     if (!window.pywebview || !window.pywebview.api || !window.pywebview.api.save_style_settings) {
       writeLocalJson(LOCAL_DEFAULTS_KEY, defaultsCache);
       writeLocalJson(LOCAL_PRESETS_KEY, presetsCache);
-      writeLocalJson(LOCAL_AUTOTF_KEY, autoTfCache);
       return;
     }
     saveInFlight = true;
-    window.pywebview.api.save_style_settings({ defaults: defaultsCache, presets: presetsCache, autoTf: autoTfCache })
+    window.pywebview.api.save_style_settings({ defaults: defaultsCache, presets: presetsCache })
       .catch(function (err) {
         console.error("Saving style settings failed:", err);
       }).then(function () {
@@ -391,20 +378,6 @@
     scheduleSave();
   }
 
-  // ---- v71 Update 1: per-type "Auto" toggle memory -----------------------
-  // Off by default for every type until the user turns it on once for that
-  // type (per spec's "نکته دوم"). hline/vline never call this (the Auto
-  // button is always disabled/off for them — see drawing-context-menu.js).
-  function getAutoDefault(type) {
-    return !!(autoTfCache && autoTfCache[type]);
-  }
-  function setAutoDefault(type, on) {
-    if (VALID_TYPES.indexOf(type) === -1) return;
-    if (!autoTfCache) autoTfCache = {};
-    autoTfCache[type] = !!on;
-    scheduleSave();
-  }
-
   App.StyleDefaults = {
     load: load,
     flushNow: flushNow,
@@ -417,7 +390,5 @@
     getPresetLineText: getPresetLineText,
     savePreset: savePreset,
     deletePreset: deletePreset,
-    getAutoDefault: getAutoDefault,
-    setAutoDefault: setAutoDefault,
   };
 })();

@@ -253,14 +253,6 @@
       });
       cb.checked = allOn;
     });
-    // v71 Update 1: Auto pill — hline/vline have no time span, so Auto is
-    // never available for them (always hidden, never clickable); every
-    // other drawable type reflects/toggles obj.autoTf.
-    if (dom.dcmTfAutoBtn) {
-      var autoApplies = obj.type !== "hline" && obj.type !== "vline";
-      dom.dcmTfAutoBtn.classList.toggle("dcm-tf-auto-hidden", !autoApplies);
-      dom.dcmTfAutoBtn.classList.toggle("active", autoApplies && !!obj.autoTf);
-    }
   }
 
   function setTfVisible(obj, tf, on) {
@@ -275,37 +267,12 @@
   (function bindTimeframesPanel() {
     if (!dom.dcmTfSection) return;
     dom.dcmTfSection.addEventListener("click", function (evt) {
-      // v71 Update 1: the Auto pill lives inside the header, so it must be
-      // checked BEFORE the header's own collapse-toggle handling below —
-      // clicking it must only flip Auto, never expand/collapse the panel.
-      var autoBtn = evt.target.closest && evt.target.closest(".dcm-tf-auto-btn");
-      if (autoBtn) {
-        evt.stopPropagation();
-        var obj = App.activeMenuObject;
-        if (!obj || obj.type === "hline" || obj.type === "vline") return;
-        var nextAuto = !obj.autoTf;
-        obj.autoTf = nextAuto;
-        if (App.StyleDefaults) App.StyleDefaults.setAutoDefault(obj.type, nextAuto);
-        // Turning Auto on immediately (re)computes the timeframe map from
-        // the object's current, already-final time span — per spec this
-        // is a one-shot calculation on toggle, not an ongoing mechanism.
-        if (nextAuto && App.DrawingEngine && App.DrawingEngine.applyAutoTimeframes) {
-          App.DrawingEngine.applyAutoTimeframes(obj);
-        }
-        renderTimeframesPanel(obj);
-        persistChange();
-        return;
-      }
       var pill = evt.target.closest && evt.target.closest(".dcm-tf-pill");
       if (pill) {
         if (!App.activeMenuObject) return;
         var tf = Number(pill.getAttribute("data-tf"));
         var next = !pill.classList.contains("active");
         setTfVisible(App.activeMenuObject, tf, next);
-        // v71 Update 1: any manual pill edit turns Auto off for this
-        // object (per spec's "نکته اول") — Auto and hand-editing are
-        // mutually exclusive states, never silently overridden.
-        if (App.activeMenuObject.autoTf) App.activeMenuObject.autoTf = false;
         renderTimeframesPanel(App.activeMenuObject);
         persistChange();
         return;
@@ -320,7 +287,6 @@
         // to every timeframe in the row, per spec's two-way binding.
         var next2 = groupCb.checked;
         tfs.forEach(function (tf) { setTfVisible(App.activeMenuObject, tf, next2); });
-        if (App.activeMenuObject.autoTf) App.activeMenuObject.autoTf = false;
         renderTimeframesPanel(App.activeMenuObject);
         persistChange();
         return;
@@ -756,6 +722,10 @@
   // active/danger styling) so an object can be locked/hidden/deleted
   // straight from the style editor without needing the tree panel open.
   function updateHeaderButtons(obj) {
+    if (dom.dcmHeaderAF) {  // v133: AutoFit toggle, rectangles only
+      dom.dcmHeaderAF.style.display = obj.type === "rect" ? "" : "none";
+      dom.dcmHeaderAF.classList.toggle("active", !!obj.autoFit);
+    }
     if (dom.dcmHeaderLock) {
       dom.dcmHeaderLock.classList.toggle("active", !!obj.locked);
       dom.dcmHeaderLock.title = obj.locked ? "Unlock" : "Lock";
@@ -904,15 +874,7 @@
     dom.dcmTimeFromTime.classList.toggle("dcm-dt-invalid", !valid);
     if (!valid) return;
     rectTimeEndpoints(App.activeMenuObject).startPoint.time = t;
-    // v71 Update 2: the Start/End Time fields fire "change" only once the
-    // user commits a full value (field loses focus / Enter), not per
-    // keystroke — same one-shot moment as a handle drag ending, so it's
-    // safe to recompute Auto here without giving up the "no per-digit
-    // recalculation" requirement.
-    if (App.DrawingEngine && App.DrawingEngine.applyAutoTimeframes) {
-      App.DrawingEngine.applyAutoTimeframes(App.activeMenuObject);
-      renderTimeframesPanel(App.activeMenuObject);
-    }
+    if (App.DrawingEngine && App.DrawingEngine.refitAuto) App.DrawingEngine.refitAuto(App.activeMenuObject);  // v133
     persistChange();
   }
   function handleTimeToChange() {
@@ -923,11 +885,7 @@
     dom.dcmTimeToTime.classList.toggle("dcm-dt-invalid", !valid);
     if (!valid) return;
     rectTimeEndpoints(App.activeMenuObject).endPoint.time = t;
-    // v71 Update 2: see the matching note in handleTimeFromChange() above.
-    if (App.DrawingEngine && App.DrawingEngine.applyAutoTimeframes) {
-      App.DrawingEngine.applyAutoTimeframes(App.activeMenuObject);
-      renderTimeframesPanel(App.activeMenuObject);
-    }
+    if (App.DrawingEngine && App.DrawingEngine.refitAuto) App.DrawingEngine.refitAuto(App.activeMenuObject);  // v133
     persistChange();
   }
   dom.dcmTimeFromDate.addEventListener("change", handleTimeFromChange);
@@ -975,6 +933,13 @@
       App.DrawingEngine.removeObject(App.activeMenuObject);
     }
     closeContextMenu();
+  });
+  if (dom.dcmHeaderAF) dom.dcmHeaderAF.addEventListener("click", function (evt) {  // v133
+    evt.stopPropagation();
+    var o = App.activeMenuObject;
+    if (!o || o.type !== "rect" || !App.DrawingEngine) return;
+    App.DrawingEngine.setAutoFit(o, !o.autoFit);
+    updateHeaderButtons(o);
   });
   if (dom.dcmHeaderLock) dom.dcmHeaderLock.addEventListener("click", function (evt) {
     evt.stopPropagation();

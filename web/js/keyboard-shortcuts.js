@@ -54,6 +54,16 @@
       default: { ctrl: false, shift: false, alt: false, code: "Space" },
     },
     {
+      // v133: sync the other panels' time to the hovered panel's current candle.
+      id: "syncPanels", label: "Sync Panels To Crosshair",
+      default: { ctrl: false, shift: false, alt: false, code: "KeyS" },
+      run: function () {
+        var h = App.FreeCrosshair && App.FreeCrosshair.hover;
+        if (!h || !h.chart || h.op === null || h.op === undefined || !App.MultiPanel || !App.MultiPanel.syncJumpFrom) return false;
+        App.MultiPanel.syncJumpFrom(h.chart, h.op);
+      },
+    },
+    {
       id: "jumpLatest", label: "Jump To Latest",
       default: { ctrl: false, shift: false, alt: false, code: "End" },
       run: function () {
@@ -213,12 +223,12 @@
     // the table below; whatever they pick is persisted the same way.
     {
       id: "objRect", label: "Object: Rectangle",
-      default: null,
+      default: { ctrl: true, shift: false, alt: false, code: "KeyR" },  // v133
       run: function () { if (App.DrawingEngine) App.DrawingEngine.setTool("rect"); },
     },
     {
       id: "objTrend", label: "Object: Trend Line",
-      default: null,
+      default: { ctrl: true, shift: false, alt: false, code: "KeyT" },  // v133
       run: function () { if (App.DrawingEngine) App.DrawingEngine.setTool("trend"); },
     },
     {
@@ -375,12 +385,26 @@
   }
 
   var saveTimer = null;
+  // v133: saved files carry a marker so the new Ctrl+R / Ctrl+T defaults are migrated only once.
+  var M133 = "__v133";
+  function payloadOut() { var o = {}; Object.keys(bindings).forEach(function (k) { o[k] = bindings[k]; }); o[M133] = true; return o; }
+  function applyV133(raw) {
+    if (raw && raw[M133]) return;
+    var changed = false;
+    ["objRect", "objTrend"].forEach(function (id) {
+      var d = ACTION_BY_ID[id].default;
+      if (bindings[id] || !d) return;
+      for (var i = 0; i < ACTIONS.length; i++) if (bindingsEqual(bindings[ACTIONS[i].id], d)) return;
+      bindings[id] = shallowCopy(d); changed = true;
+    });
+    if (changed) scheduleSave();
+  }
   function doSave() {
     if (!window.pywebview || !window.pywebview.api || !window.pywebview.api.save_keyboard_shortcuts) {
-      writeLocalJson(LOCAL_KEY, bindings);
+      writeLocalJson(LOCAL_KEY, payloadOut());
       return;
     }
-    window.pywebview.api.save_keyboard_shortcuts({ bindings: bindings }).catch(function (err) {
+    window.pywebview.api.save_keyboard_shortcuts({ bindings: payloadOut() }).catch(function (err) {
       console.error("Saving Keyboard Shortcuts failed:", err);
     });
   }
@@ -394,13 +418,16 @@
 
   function load() {
     if (!window.pywebview || !window.pywebview.api || !window.pywebview.api.get_keyboard_shortcuts) {
-      bindings = sanitizeBindings(readLocalJson(LOCAL_KEY));
+      var rawL = readLocalJson(LOCAL_KEY);
+      bindings = sanitizeBindings(rawL);
+      applyV133(rawL);
       renderTable();
       notifyShortcutsChanged();
       return Promise.resolve();
     }
     return window.pywebview.api.get_keyboard_shortcuts().then(function (data) {
       bindings = sanitizeBindings(data && data.bindings);
+      applyV133(data && data.bindings);
       renderTable();
       notifyShortcutsChanged();
     }).catch(function (err) {

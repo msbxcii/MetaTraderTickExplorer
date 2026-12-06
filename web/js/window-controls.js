@@ -52,14 +52,20 @@
     if (min) min.addEventListener("click", () => callApi("window_minimize"));
     if (max) max.addEventListener("click", toggleMaximize);
     if (close) close.addEventListener("click", () => callApi("window_close"));
-    if (drag) drag.addEventListener("dblclick", toggleMaximize);
   }
 
-  // v105: while maximized the window is topmost only when active, so Alt+Tab
-  // and other apps can come in front (Python ignores this unless maximized).
-  function initTopmostFollowsFocus() {
-    window.addEventListener("blur", () => callApi("window_set_topmost", false));
-    window.addEventListener("focus", () => callApi("window_set_topmost", true));
+  // v136: the window is a normal native window (no topmost). Snap/Win+Arrows
+  // can change its state, so keep the maximize icon in sync (debounced).
+  function initMaximizeIconSync() {
+    let t = null;
+    window.addEventListener("resize", () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        callApi("window_is_maximized").then((m) => {
+          if (typeof m === "boolean") setMaximizeIcon(m);
+        });
+      }, 150);
+    });
   }
 
   // --- Window drag ----------------------------------------------------
@@ -71,6 +77,16 @@
       // Left button only; the titlebar controls live outside this element.
       if (e.button !== 0) return;
       e.preventDefault();
+      // v136: double-click maximizes; single press uses the native move loop
+      // (Snap, FancyZones), with the manual drag below as fallback.
+      if (e.detail >= 2) { toggleMaximize(); return; }
+      callApi("window_native_drag").then((ok) => {
+        if (ok !== true) manualDrag(e);
+      });
+    });
+
+
+    function manualDrag(e) {
       const startX = e.screenX;
       const startY = e.screenY;
       let pending = null;
@@ -86,6 +102,7 @@
       }
 
       function onMove(ev) {
+        if (!(ev.buttons & 1)) { onUp(); return; }  // v137: lost mouseup
         pending = { dx: ev.screenX - startX, dy: ev.screenY - startY };
         if (rafId === null) rafId = requestAnimationFrame(flush);
       }
@@ -102,7 +119,7 @@
 
       document.addEventListener("mousemove", onMove);
       document.addEventListener("mouseup", onUp);
-    });
+    }
   }
 
   // --- Resize grips ---------------------------------------------------
@@ -118,6 +135,13 @@
       grip.addEventListener("mousedown", (e) => {
         e.preventDefault();
         const edge = grip.getAttribute("data-edge");
+        callApi("window_native_drag", edge).then((ok) => {
+          if (ok !== true) manualResize(e, edge);
+        });
+      });
+    });
+
+    function manualResize(e, edge) {
         const startX = e.screenX;
         const startY = e.screenY;
         let pending = null;
@@ -133,6 +157,7 @@
         }
 
         function onMove(ev) {
+          if (!(ev.buttons & 1)) { onUp(); return; }  // v137: lost mouseup
           pending = { dx: ev.screenX - startX, dy: ev.screenY - startY };
           if (rafId === null) rafId = requestAnimationFrame(flush);
         }
@@ -146,14 +171,13 @@
 
         document.addEventListener("mousemove", onMove);
         document.addEventListener("mouseup", onUp);
-      });
-    });
+    }
   }
 
   function init() {
     initButtons();
     initWindowDrag();
-    initTopmostFollowsFocus();
+    initMaximizeIconSync();
     initResizeGrips();
   }
 

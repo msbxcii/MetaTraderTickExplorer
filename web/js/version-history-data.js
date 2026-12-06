@@ -1,0 +1,1071 @@
+// v134: Version History data, newest first. Format: version -> updates.
+// Each update: t/b = English title + bullet lines, fa = the same update in Persian (t + b).
+// The Persian bullet list may be shorter than the English one (some lines are merged).
+window.VERSION_HISTORY = [
+  {
+    v: "5.1.0",
+    updates: [
+      { t: "Add AutoFit to rectangles", b: [
+        "New AF button in the rectangle's style window header, highlighted while it is On",
+        "With AutoFit on, the rectangle's top is the Highest High and its bottom is the Lowest Low of its time range",
+        "The values are calculated in the backend from the 1-second candle data, so the result is the same on every timeframe",
+        "A rectangle that reaches the last candle follows live data (refreshed at most every 0.5 seconds)",
+        "During Replay, the range is cut at the current Replay point",
+        "Moving the left or right middle handle keeps AutoFit on; any other handle turns it off",
+        "The AutoFit state is saved with the drawing and copied with it",
+      ], fa: { t: "افزودن AutoFit به مستطیل", b: [
+        "دکمه جدید AF در سربرگ پنجره تنظیمات مستطیل قرار گرفت و تا زمانی که روشن است هایلایت می‌ماند",
+        "با روشن بودن AutoFit، سقف مستطیل برابر بالاترین High و کف آن برابر پایین‌ترین Low بازه زمانی مستطیل می‌شود",
+        "مقادیر در BackEnd و از روی کندل‌های ۱ ثانیه‌ای محاسبه می‌شوند، بنابراین نتیجه در همه تایم‌فریم‌ها یکسان است",
+        "مستطیلی که شامل آخرین کندل Live و یا بازپخش Replay باشد ، داده زنده را برای پیدا کردن بالاترین سقف و پایین ترین کف ، تا اتمام بازه زمانی مستطیل دنبال می‌کند (حداکثر هر ۰٫۵ ثانیه یک‌بار به‌روز می‌شود)",
+        "جابه‌جایی نقاط وسط عرض مستطیل ، AutoFit را روشن نگه می‌دارد و جابجایی سایر نقاط سازنده مستطیل AutoFit را خاموش میکند",
+        "جابجایی مستطیل توسط کلیک + درگ مرز مستطیل حالت AutoFit را روشن نگه میدارد",
+        "وضعیت AutoFit همراه شیء ذخیره و کپی می‌شود",
+        "وضعیت AutoFit برای هر مستطیلی که به تازگی رسم میشود به صورت پیش فرض خاموش است",
+      ] } },
+      { t: "Remove the Auto button from the Timeframes panel", b: [
+        "The Auto button and its per-object-type memory were removed from the Timeframes panel of the style window",
+        "The timeframe pills are now always edited by hand",
+      ], fa: { t: "حذف دکمه Auto از پنل TimeFrames تنظیمات اشیاء", b: [
+        "دکمه Auto و حافظه آن برای هر نوع شیء ، از پنل Timeframes تنظیمات اشیاء حذف شد",
+        "انتخاب تایم‌فریم‌ نمایش اشیاء اکنون همیشه دستی است",
+        "در هر تایم فریم ، امکان ترسیم و یا نمایش شیء در بازه میان دو کندل متوالی وجود ندارد (ترسیمات فقط از راس کندل ها صورت میگیرند)",
+      ] } },
+      { t: "Snap drawing points to candles horizontally", b: [
+        "Trend Line, Rectangle, Vertical Line, Fib Retracement and Fib Expansion points now sit exactly on candles in the horizontal direction, while the price stays free",
+        "While placing or dragging, a point snaps to the nearest candle (it moves only after passing the candle's mid-point)",
+        "Each panel displays a stored time on the candle that contains it, so objects stay aligned on every timeframe",
+        "A Trend Line or Rectangle whose two ends fall on a single candle of a timeframe is not drawn on that timeframe",
+        "The Vertical Line time label shows the time of the candle it is drawn on",
+      ], fa: { t: "چسبیدن نقاط ترسیم اشیاء به راس کندل ها", b: [
+        "نقاط ترسیم اشیاء حالا فقط در راس کندل ها قرار میگیرند(امکان ترسیم در فضای میان دو کندل متوالی حذف شده است )",
+        "هنگام رسم یا کلیک+درگ نقاط سازنده شیء ، نقطه به نزدیک‌ترین کندل می‌چسبد",
+        "هر پنل ، موقعیت زمانی نقاط سازنده اشیاء را روی کندلی نمایش می‌دهد که آن زمان را در بر دارد",
+        "Trend Line یا Rectangle ای که در فضای بین دو کندل متوالی ترسیم شده باشد ، در آن تایم‌فریم دیده نمیشود ( در تایم فریم های پایین تر دیده خواهد شد)",
+      ] } },
+      { t: "Widen the gap in vertical lines", b: [
+        "Vertical lines (Vertical Line object, Daily Break and news lines) now leave a 15px empty gap above the High and below the Low of the candle under them, the same as the crosshair",
+        "The crosshair gap was also raised from 10px to 15px",
+      ], fa: { t: "فاصله خالی در ترسیم خطوط عمودی ، DailyBreak و News Events", b: [
+        "خطوط عمودی ، Daily Break و خطوط خبری بالای High و پایین Low کندل زیر خود ۱۵ پیکسل فاصله خالی می‌گذارند( مانند منطق کراس‌هیر در سابق ) تا مرز پایانی سایه های کندل به خوبی قابل مشاهده بماند",
+      ] } },
+      { t: "Add Sync Panels To Crosshair shortcut", b: [
+        "New \"Sync Panels To Crosshair\" action on the S key in Multichart mode",
+        "Every panel except the hovered one jumps to the time of the hovered candle, centered, with Auto Scale on and a fixed zoom",
+        "The shortcut can be changed in the Keyboard Shortcuts tab",
+      ], fa: { t: "افزودن میانبر Sync Panels To Crosshair در حالت مولتی چارت", b: [
+        "شورتکات جدید «Sync Panels To Crosshair» روی کلید S در حالت Multichart اضافه شده است",
+        "همه پنل‌ها به‌جز پنلی که موس در آن قرار دارد به زمان کندل زیر ماوس هماهنگ میشوند",
+        "این میانبر در تب Keyboard Shortcuts قابل تغییر است",
+      ] } },
+      { t: "Add default shortcuts for Rectangle and Trend Line", b: [
+        "Ctrl + R now selects the Rectangle tool and Ctrl + T selects the Trend Line tool",
+        "They are applied once to existing settings, and only if the keys are free and nothing was assigned to those tools",
+      ], fa: { t: "افزودن میانبرهای پیش‌فرض برای Rectangle و Trend Line", b: [
+        "Ctrl + R ابزار Rectangle و Ctrl + T ابزار Trend Line را انتخاب می‌کند",
+      ] } },
+      { t: "Keep Jump Time inside the Replay point", b: [
+        "While Replay is active, Jump Time never shows candles after the current Replay point, in the single chart and in every Multichart panel",
+        "A target time after the Replay point is moved back to it, and a window that reaches it ends exactly at the Replay point",
+      ], fa: { t: "محدود کردن Jump Time به نقطه Replay", b: [
+        "تا زمانی که Replay فعال است، Jump Time هرگز کندل‌های بعد از نقطه فعلی بازپخش را نشان نمی‌دهد",
+        "زمان مقصد بعد از نقطه Replay به همان نقطه برگردانده می‌شود و پنجره‌ای که به آن برسد دقیقاً در نقطه Replay تمام می‌شود",
+      ] } },
+      { t: "Add Version History tab and new app icon", b: [
+        "New Version History tab in Setting, placed above About, with its own icon",
+        "Versions, updates and details open as a tree, with an English / Persian switch",
+        "The Persian text uses the Vazirmatn font",
+        "New app icon in the title bar, still following the theme color",
+      ], fa: { t: "افزودن تب Version History و آیکون جدید برنامه", b: [
+        "تب جدید Version History در Setting، بالاتر از About و با آیکون مخصوص خودش قرار گرفت",
+        "نسخه‌ها، به‌روزرسانی‌ها و جزئیات به‌صورت درختی باز می‌شوند و کلید انتخاب زبان انگلیسی / فارسی دارند",
+        "متن فارسی با فونت Vazirmatn نمایش داده می‌شود",
+        "آیکون جدید برنامه در نوار عنوان قرار گرفت",
+      ] } },
+      { t: "Use a native Windows window", b: [
+        "The window is now a normal native window: Snap Layouts, edge snapping, Win + Arrow keys, FancyZones and the taskbar all work",
+        "Maximize now respects the taskbar, and the window is no longer always on top",
+        "Moving and resizing use Windows' own loops; double-clicking the title bar maximizes or restores",
+        "The maximize icon follows changes made by Snap or Win + Up",
+        "Fixed the native styles not being applied (they now run on the window's own thread) and a drag that could stick to the cursor",
+      ], fa: { t: "استفاده از پنجره بومی ویندوز", b: [
+        "پنجره حالا یک پنجره بومی عادی است؛ Snap Layouts، چسبیدن به لبه‌ها، کلیدهای Win + جهت‌نما و TaskBar درست کار می‌کنند",
+        "حالت Maximize برنامه را نهایتا تا TaskBar بزرگ میکند و پنجره دیگر همیشه روی بقیه نیست",
+        "جابه‌جایی و تغییر اندازه با سازوکار خود ویندوز انجام می‌شود و دابل‌کلیک روی نوار ، پنجره را بزرگ یا کوچک می‌کند",
+        "آیکون Maximize تغییراتی را که با Snap یا Win + Up ایجاد شود دنبال می‌کند",
+        "مشکل اعمال نشدن استایل‌های بومی (حالا روی ترد خود پنجره اجرا می‌شوند) و گیر کردن درگ به نشانگر ماوس رفع شد",
+      ] } },
+    ],
+  },
+  {
+    v: "5.0.3",
+    updates: [
+      { t: "Add Market Profile (TPO) overlay", b: [
+        "New Market Profile toolbar button in the header turns the profile on and off",
+        "Hovering a candle splits its Low–High range into price rows and draws a horizontal bar for each row, showing how much time price spent there",
+        "The most-traded row (POC) is highlighted, and the rows holding 70% of the time around it (Value Area) are tinted",
+        "Counts are calculated in the backend directly from the 1-second candle data, with the live candle updated about twice a second and finished candles cached",
+        "The profile is not drawn on 1s, 5s and 15s charts",
+        "During Replay, the profile never reads data past the current Replay point",
+      ], fa: { t: "افزودن لایه Market Profile", b: [
+        "دکمه جدید Market Profile در نوار بالا، پروفایل را روشن و خاموش می‌کند",
+        "با رفتن روی یک کندل، بازه Low تا High آن به ردیف‌های قیمتی تقسیم می‌شود و برای هر ردیف یک میله افقی رسم می‌شود که نشان می‌دهد قیمت چقدر در آنجا مانده است",
+        "پرتکرارترین ردیف (POC) پررنگ می‌شود و ردیف‌های اطراف آن که ۷۰٪ زمان را در بر دارند (Value Area) رنگ‌آمیزی می‌شوند",
+        "شمارش‌ها در بک‌اند و مستقیماً از کندل‌های ۱ ثانیه‌ای محاسبه می‌شوند؛ کندل زنده حدود دو بار در ثانیه به‌روز می‌شود و کندل‌های تمام‌شده در حافظه نگهداری (Cache) می‌شوند",
+        "پروفایل تک کندلی در تایم فریم های ۱، ۵ و ۱۵ ثانیه‌ای رسم نمی‌شود",
+        "در حالت Replay، پروفایل هرگز داده‌ای بعد از نقطه پخش Replay نمی‌خواند",
+      ] } },
+      { t: "Sync Market Profile in Multichart mode", b: [
+        "The hovered candle's Low/High travels with the synced crosshair, so the profile also appears on other panels",
+        "A panel with the same timeframe shows the profile next to the matching candle",
+        "A panel with a lower timeframe shows the profile over the range of the hovered higher-timeframe candle",
+        "Nothing is drawn on a panel when the hovered chart has a lower timeframe than that panel",
+      ], fa: { t: "همگام‌سازی Market Profile در حالت Multichart", b: [
+        "در حالت مولتی چارت پروفایل روی پنل‌های دیگر نیز نمایش داده می‌شود",
+        "پروفایل کندل زیر نشانگر موس در پنل تایم فریم بالاتر ، در بازه این کندل در پنل تایم فریم پایین تر نیز ترسیم میشود",
+        "اگر پروفایل کندل زیر نشانگر موس ، تایم‌فریم پایین‌تری از پنل مقصد داشته باشد، روی پنل مقصد چیزی رسم نمی‌شود",
+      ] } },
+      { t: "Add a Market Profile row count setting", b: [
+        "New \"Market Profile Rows\" option in the Configuration tab, default 12",
+        "Values above 100 are cut to 100 immediately, and values below 2 are raised to 2 when leaving the field",
+        "The change applies immediately, without restarting",
+      ], fa: { t: "افزودن تنظیم تعداد ردیف‌های Market Profile", b: [
+        "گزینه جدید «Market Profile Rows» در تب Configuration با مقدار پیش‌فرض ۱۲ قرار داده شده است",
+        "مقادیر بالای ۱۰۰ بلافاصله به ۱۰۰ تبدیل می‌شوند و مقادیر کمتر از ۲ هنگام خروج از فیلد به ۲ افزایش می‌یابند",
+        "تغییر بلافاصله و بدون نیاز به راه‌اندازی مجدد اعمال می‌شود",
+      ] } },
+      { t: "Add a Market Profile range profile to the Ruler", b: [
+        "While Market Profile is on, the Ruler draws a profile for its own time range, using the range's own Low and High",
+        "The same range is mirrored on every Multichart panel",
+        "The normal hover profile is hidden while the Ruler is active",
+        "The profile is also drawn on 1s, 5s and 15s charts",
+      ], fa: { t: "افزودن Market Profile به Ruler", b: [
+        "وقتی Market Profile روشن است، Ruler برای بازه زمانی خودش پروفایل رسم می‌کند و از Low و High همان بازه استفاده می‌کند",
+        "این بازه روی تمام پنل‌های Multichart هم نمایش داده می‌شود",
+        "تا زمانی که Ruler فعال است، نمایش پروفایل تک کندلی مخفی می‌ماند",
+        "این نوع پروفایل چند کندلی روی نمودارهای ۱، ۵ و ۱۵ ثانیه‌ای نیز رسم می‌شود",
+      ] } },
+      { t: "Add dynamic Fibonacci levels to the Ruler", b: [
+        "While Market Profile is off, the Ruler draws retracement levels from 10% to 100% in 10% steps",
+        "0% is the current mouse point and 100% is the Ruler's start point",
+        "Percentages are written to the left of the range, at the same size as the Ruler label (the Canvas text size), with no prices",
+        "The 50% level is drawn as a thicker solid gold line, and the others are thin dashed lines",
+        "The levels are mirrored on every Multichart panel",
+      ], fa: { t: "افزودن سطوح فیبوناچی پویا به Ruler", b: [
+        "وقتی Market Profile خاموش است، Ruler سطوح اصلاحی را از ۱۰٪ تا ۱۰۰٪ با گام‌های ۱۰٪ رسم می‌کند",
+        "۰٪ نقطه فعلی ماوس و ۱۰۰٪ نقطه شروع Ruler است",
+        "درصدها در سمت چپ بازه و هم‌اندازه با برچسب Ruler (اندازه متن در تنظیمات Canvas) نوشته می‌شوند",
+        "سطح ۵۰٪ با خط ضخیم‌تر، ممتد و طلایی و بقیه با خطوط نازک و خط‌چین رسم می‌شوند",
+        "سطوح روی تمام پنل‌های Multichart هم نمایش داده می‌شوند",
+      ] } },
+      { t: "Fix Ruler zoom and pan behavior", b: [
+        "The Ruler's start point now follows its time when you zoom or pan, instead of staying at a fixed screen position",
+        "The Ruler is repainted on zoom and pan on every panel",
+      ], fa: { t: "رفع مشکل زوم و پن در Ruler", b: [
+        "نقطه شروع Ruler حالا هنگام زوم یا پن همراه زمان خودش حرکت می‌کند و روی یک موقعیت ثابت صفحه نمی‌ماند",
+        "Ruler هنگام زوم و پن روی تمام پنل‌ها دوباره رسم می‌شود",
+      ] } },
+      { t: "Add keyboard shortcuts for Replay and Market Profile", b: [
+        "New Replay shortcuts: Play / Pause (→), Slower Speed (↑) and Faster Speed (↓)",
+        "Speed changes apply live while playing and stop at the first and last speed options",
+        "Replay shortcuts do nothing, and leave the key alone, when Replay is not active",
+        "New \"Market Profile: On / Off\" shortcut on the P key, working with any letter case and with a Persian keyboard layout",
+        "Holding a shortcut key no longer repeats the action for these shortcuts",
+        "The new actions are placed in the table after Fib Expansion",
+      ], fa: { t: "افزودن کلیدهای میانبر برای Replay و Market Profile", b: [
+        "میانبرهای جدید Replay: پخش / توقف (→)، سرعت کمتر (↑) و سرعت بیشتر (↓)",
+        "تغییر سرعت هنگام پخش به‌صورت زنده اعمال می‌شود",
+        "وقتی Replay فعال نیست، میانبرهای Replay هیچ کاری نمی‌کنند و کلید را آزاد می‌گذارند",
+        "میانبر جدید «Market Profile: On / Off» روی کلید P",
+        "نگه داشتن کلید میانبر عمل را برای این میانبرها تکرار نمی‌کند",
+      ] } },
+      { t: "Fix the Keyboard Shortcuts table layout", b: [
+        "The header row (Action / Shortcut) is now fixed, and the scrollbar runs beside the rows only",
+        "Removed the white strip above the scrollbar that broke the header background",
+        "The header and the rows share the same column widths and scrollbar gutter",
+      ], fa: { t: "رفع مشکل چیدمان جدول Keyboard Shortcuts", b: [
+        "ردیف سربرگ (Action / Shortcut) حالا ثابت است و اسکرول‌بار فقط کنار ردیف‌ها قرار دارد",
+        "نوار سفید بالای اسکرول‌بار که پس‌زمینه سربرگ را خراب می‌کرد حذف شد",
+        "سربرگ و ردیف‌ها عرض ستون‌ها و فضای اسکرول‌بار یکسانی دارند",
+      ] } },
+      { t: "Fix Replay not turning off when Select Date is dismissed", b: [
+        "Closing the Select Date window with X, Cancel, Esc or a click outside, before a start point is chosen, now turns Replay off completely",
+        "The bottom bar closes, the header icon returns to unselected, and the chart goes back to live data",
+        "If Replay is already running and you only reopen the window and cancel, Replay continues unchanged",
+      ], fa: { t: "رفع مشکل خاموش نشدن Replay هنگام بستن Select Date", b: [
+        "بستن پنجره انتخاب زمان با X، Cancel، Esc یا کلیک بیرون از آن، پیش از انتخاب نقطه شروع، حالا Replay را کاملاً خاموش می‌کند یعنی نوار پایین بسته می‌شود، آیکون نوار بالا به حالت انتخاب‌نشده برمی‌گردد و نمودار به داده زنده برمی‌گردد",
+        "اگر Replay از قبل در حال اجرا باشد و فقط پنجره انتخاب زمان را باز و بسته کنید، Replay بدون تغییر ادامه می‌یابد",
+      ] } },
+      { t: "Add a Ruler button to the toolbar", b: [
+        "New Ruler button with a ruler icon, placed right after Fib Expansion",
+        "Click the button, then click on a chart to start the Ruler and click again to end it; same as Shift+Left Click",
+        "The button is released after the start click, and also by Esc or by picking any other tool",
+        "New fixed \"Object: Ruler\" row in the Keyboard Shortcuts tab, after Vertical Line, showing Shift + Left Click; it cannot be changed or cleared",
+      ], fa: { t: "افزودن دکمه Ruler به نوار ابزار", b: [
+        "دکمه جدید Ruler با آیکون خط‌کش در نوار ابزار قرار گرفت",
+        "روی دکمه و سپس روی نمودار کلیک کنید تا Ruler شروع شود و با کلیک دوباره پایان یابد یا از طریق شورتکات Shift + کلیک چپ اقدام کنید",
+        "ردیف ثابت جدید «Object: Ruler» در تب Keyboard Shortcuts، قابل تغییر یا پاک کردن نیست",
+      ] } },
+      { t: "Show shortcuts in toolbar tooltips", b: [
+        "Hovering a toolbar button now shows the tool name followed by its shortcut in brackets, for example Horizontal Line (Ctrl + H) and Ruler (Shift + Left Click)",
+        "Tools without a shortcut show only their name",
+        "Shortcuts assigned, changed or cleared in the Keyboard Shortcuts tab are reflected in the tooltips immediately",
+      ], fa: { t: "نمایش میانبرها در راهنمای ابزارها", b: [
+        "با رفتن روی دکمه‌های نوار ابزار، نام ابزار و سپس میانبر آن داخل پرانتز نمایش داده می‌شود؛ مثلاً Horizontal Line (Ctrl + H) و Ruler (Shift + Left Click)",
+        "ابزارهای بدون میانبر فقط نامشان نمایش داده می‌شود",
+        "میانبرهایی که در تب Keyboard Shortcuts تنظیم، تغییر یا پاک شوند بلافاصله در راهنما اعمال می‌شوند",
+      ] } },
+      { t: "Update the Fib Retracement icon", b: [
+        "The Fib Retracement toolbar icon now shows three lines of equal length, so it no longer looks like the Market Profile icon",
+      ], fa: { t: "به‌روزرسانی آیکون Fib Retracement", b: [
+        "آیکون Fib Retracement در نوار ابزار حالا سه خط هم‌طول نشان می‌دهد تا دیگر شبیه آیکون Market Profile نباشد",
+      ] } },
+    ],
+  },
+  {
+    v: "5.0.2",
+    updates: [
+      { t: "Improve crosshair behavior and multichart sync", b: [
+        "The vertical crosshair line now has a 15px empty gap above the High and below the Low of the nearest candle, so the wicks stay visible",
+        "In Multichart mode, the synced crosshair time is rounded down to each panel's own timeframe",
+        "In Multichart mode, hovering a candle on a higher-timeframe chart now shows that candle's range on lower-timeframe charts",
+        "The default mouse pointer is hidden over the chart plot area so it doesn't overlap the crosshair (drawing and ruler cursors are unchanged)",
+      ], fa: { t: "بهبود رفتار کراس‌هیر و همگام‌سازی Multichart", b: [
+        "خط عمودی کراس‌هیر حالا بالای High و پایین Low کندل ، ۱۵ پیکسل فاصله خالی دارد تا مرز پایان سایه‌ها دیده شوند",
+        "در حالت Multichart، زمان کراس‌هیر همگام به پایین و بر اساس تایم‌فریم هر پنل گرد می‌شود",
+        "در حالت Multichart، رفتن روی یک کندل در پنل تایم‌فریم بالاتر، بازه آن کندل را روی پنل های تایم‌فریم پایین‌تر نشان می‌دهد",
+        "نشانگر پیش‌فرض ماوس روی نمودار مخفی می‌شود تا با نمایش کراس هیر تداخل نکند (نشانگرهای رسم و Ruler بدون تغییر مانده است)",
+      ] } },
+    ],
+  },
+  {
+    v: "5.0.1",
+    updates: [
+      { t: "Synced Crosshair", b: [
+        "Synced Crosshair Across Multi-Chart Panels: hovering any panel now shows the same time and price crosshair on all panels",
+      ], fa: { t: "کراس‌هیر همگام در حالت مولتی چارت", b: [
+        "رفتن روی هر پنل حالا همان زمان و قیمت را روی تمام پنل‌ها نشان می‌دهد",
+      ] } },
+    ],
+  },
+  {
+    v: "5.0.0",
+    updates: [
+      { t: "Economic News", b: [
+        "Economic News added: news lines and impact dots are drawn on the chart (color by impact level)",
+        "Hovering a dot shows the news details",
+        "News is also shown on all charts in Multi-Chart",
+        "New \"News\" tab in the Trade panel, with a day-by-day list",
+        "News tab: Impact and Currency filters (shared with the chart), date jump with a calendar, a Today button, and a Refresh button",
+        "News filters are saved and restored after restart",
+        "Hovering a news item in the list highlights its dot on the chart",
+        "Clicking a dot scrolls the list, and clicking a list item jumps the chart to it",
+        "New \"Economic News\" section in Market Data Overview, with a Price Data / Economic News switch",
+        "Weekly download status view, with a Chart / Log toggle",
+        "BackFill for missing weeks and Extend back to a chosen date",
+        "Proxy options for the news download (Auto / Manual, Socks5 / HTTP, port)",
+        "Min/Max wait time between downloaded weeks is now adjustable in settings",
+        "Missed news weeks are now synced automatically once a week",
+        "New required packages added: curl_cffi and beautifulsoup4",
+      ], fa: { t: "اخبار اقتصادی", b: [
+        "اخبار اقتصادی اضافه شد: خطوط عمودی خبر و نقطه‌های شدت تاثیر روی نمودار رسم می‌شوند (رنگ بر اساس میزان تاثیر خبر است : قرمز : زیاد - زرد : معمولی - خاکستری : بی اثر)",
+        "رفتن روی یک نقطه، جزئیات خبر را نشان می‌دهد",
+        "اخبار روی تمام پنل های Multi-Chart نیز نمایش داده می‌شوند",
+        "تب جدید «News» در پنل Trade، با فهرست روزبه‌روز",
+        "تب News: فیلترهای Impact و Currency ، پرش به تاریخ با تقویم، دکمه Today و دکمه Refresh",
+        "فیلترهای اخبار ذخیره می‌شوند و بعد از راه‌اندازی مجدد بازیابی می‌شوند",
+        "رفتن روی یک خبر در فهرست، نقطه آن را روی نمودار هایلایت می‌کند",
+        "کلیک روی یک نقطه خبری ، فهرست را به آن تاریخ جابجا می‌کند و کلیک روی یک خبر در فهرست، نمودار را به آن زمان جابجا میکند",
+        "بخش جدید «Economic News» در Market Data Overview قرار داده شد",
+        "نمای وضعیت دانلود هفتگی، با کلید Chart / Log",
+        "BackFill برای هفته‌های جاافتاده و Extend برای رفتن به عقب تا یک تاریخ دلخواه",
+        "گزینه‌های پروکسی برای دانلود اخبار (Auto / Manual، Socks5 / HTTP، پورت)",
+        "حداقل/حداکثر زمان انتظار بین دانلود هفته‌ها حالا در تنظیمات قابل تنظیم است",
+        "هفته‌های خبری جاافتاده هر هفته یک‌بار خودکار همگام می‌شوند",
+        "پکیج‌های مورد نیاز جدید اضافه شد: curl_cffi و beautifulsoup4",
+      ] } },
+      { t: "Replay Trading", b: [
+        "Practice trading inside Bar Replay with a simulated account, with no broker needed",
+        "Settings for Balance, Leverage, Commission and Spread, with \"Auto\" values taken from your real account",
+        "Live-like P/L, History and Cumulative P/L for replay trades",
+        "A simulated ASK line is drawn in Replay",
+        "Replay account strip (Balance / Equity) added to the Trade panel",
+        "Replay now proposes to resume from where the previous replay stopped",
+        "Replay start and timeframe change now show only the partial candle up to the playhead",
+        "The chart no longer jumps past the replay playhead",
+        "The playhead is saved while Replay runs and when the window closes",
+        "Objects drawn during Replay are now kept in a single \"Replay Objects\" folder",
+        "The folder is visible while Replay is on and hidden when it is off",
+        "Replay's temporary hiding is no longer saved to disk",
+      ], fa: { t: "معامله در Replay", b: [
+        "امکان ایجاد معامله در حالت Replay با حساب شبیه‌سازی‌شده و بدون نیاز به بروکر اضافه شد",
+        "تنظیمات Balance، Leverage، Commission و Spread، در گزینه «Auto» از مقادیر موجود در تاریخچه حساب واقعی استفاده میکند",
+        "P/L، History و Cumulative P/L شبیه حالت زنده برای معاملات Replay",
+        "خط ASK شبیه‌سازی‌شده در Replay نیز ترسیم می‌شود و از طریق تنظیمات Canvas قابل فعال سازی است",
+        "نوار خلاصه وضعیت حساب (Balance / Equity) به پنل Trade اضافه شد",
+        "تاریخ و زمان Replay قبلی در حافظه برنامه میماند و در اجراهای بعدی از همان زمان ادامه میابد",
+        "شروع Replay و تغییر تایم‌فریم حالا فقط کندل ناقص تا نقطه پخش را نشان می‌دهند",
+        "نمودار دیگر از نقطه پخش Replay جلو نمی‌پرد",
+        "اشیای رسم‌شده در Replay حالا در یک پوشه مجزا «Replay Objects» نگهداری می‌شوند",
+        "آبجکت های پوشه در حالت Replay دیده می‌شود و در خارچ شدن از آن مخفی میشود",
+      ] } },
+      { t: "Broker Clock & Timezone", b: [
+        "New \"Broker clock\" section in the Sessions & Timezone tab (Auto / US / Europe / Fixed UTC / Custom)",
+        "Automatic detection of the broker's clock rule, with a Detect button and a report",
+        "The broker clock rule is stored separately for each broker server",
+        "DST-aware time shifting across the chart, crosshair, sessions and trade lists",
+        "The app now warns when the broker clock stops matching the saved rule",
+        "The old constant daily time-offset check was removed",
+        "\"Enable Local Timezone\" is now off by default and only works once a broker clock rule is known",
+        "Sessions can now use their own exchange time zone (for example Europe/London)",
+        "Sessions preset is now recognised by its content",
+        "New tests added for broker timezone, session zones and the JS timezone code",
+      ], fa: { t: "ساعت بروکر و منطقه زمانی", b: [
+        "بخش جدید «Broker clock» در تب Sessions & Timezone",
+        "تشخیص خودکار قانون ساعت بروکر، با دکمه Detect و گزارش آن",
+        "قانون ساعت بروکر برای هر سرور بروکر جداگانه ذخیره می‌شود",
+        "جابجایی در زمان گذشته ، ساعت سشن ها و اخبار اقتصادی را منطبق با ساعات تابستانی به صورت خودکار تغیر میدهد",
+        "برنامه وقتی ساعت بروکر با قانون ذخیره‌شده نمی‌خواند هشدار می‌دهد",
+        "بررسی قدیمیِ ثابت اختلاف زمانی روزانه حذف شد",
+        "«Enable Local Timezone» حالا به‌صورت پیش‌فرض خاموش است و فقط وقتی قانون ساعت بروکر مشخص باشد کار می‌کند",
+        "سشن‌ها حالا می‌توانند براساس ساعت زمانی محلی خودشان تنظیم شوند ( بدون نیاز به تغیر در ساعات تابستانی)",
+        "پریست سشن‌ها حالا از روی محتوایش شناسایی می‌شود",
+        "تست‌های جدید برای منطقه زمانی بروکر، مناطق زمانی سشن‌ها و کد زمانی جاوااسکریپت اضافه شد",
+      ] } },
+      { t: "Trade Panel", b: [
+        "Focus Lock added: clicking a trade box locks the chart to that trade's lines",
+        "Locked trade lines are drawn thicker, and other trades can't be selected or dragged",
+        "Right-click ends Focus Lock",
+        "The \"Off\" option was removed from the Take Profit chips",
+        "A \"Take profit lock\" row was added under Commission",
+        "Open trades and History items were restyled with sharp boxes and a colored left bar (profit / loss / break-even)",
+        "A newly opened trade now starts selected",
+        "Live Commission row added",
+      ], fa: { t: "پنل معامله", b: [
+        "Focus Lock اضافه شد: کلیک روی باکس یک معامله، نمودار را روی خطوط همان معامله قفل می‌کند",
+        "خطوط معامله قفل‌شده ضخیم‌تر رسم می‌شوند و معاملات دیگر قابل انتخاب یا کشیدن نیستند",
+        "کلیک راست، Focus Lock را پایان می‌دهد",
+        "ردیف «Take profit lock» زیر Commission اضافه شد",
+        "معاملات باز و آیتم‌های History با باکس‌های گوشه‌تیز و نوار رنگی سمت چپ (سود / ضرر / سربه‌سر) بازطراحی شدند",
+        "معاملات تازه‌باز‌شده حالا از ابتدا به صورت انتخاب شده Selected است",
+        "ردیف Commission زنده اضافه شد",
+      ] } },
+      { t: "UI Improvements", b: [
+        "Settings dropdowns now use a themed popup instead of the native OS popup",
+        "The canvas preset dropdown shows the preset name when the current settings match one exactly",
+        "Object panel folders are now collapsed whenever the panel opens",
+        "Themed symbol dropdown for the broker clock detection",
+        "The log panel can now filter lines by category",
+        "Light themes got adjusted colors for the date picker and dropdown selection",
+      ], fa: { t: "بهبودهای رابط کاربری", b: [
+        "منوهای کشویی تنظیمات حالا به‌جای پاپ‌آپ بومی سیستم‌عامل از پاپ‌آپ هماهنگ با تم استفاده می‌کنند",
+        "منوی کشویی پریست Canvas وقتی تنظیمات فعلی دقیقاً با یک پریست یکی باشد، نام آن پریست را نشان می‌دهد",
+        "منوی کشویی Symbols هماهنگ با تم",
+        "پنل Log حالا می‌تواند لاگ ها را بر اساس دسته بندی فیلتر کند",
+        "تم‌های روشن برای انتخابگر تاریخ و انتخابگر منوی کشویی، رنگ‌های اصلاح‌شده گرفتند",
+      ] } },
+    ],
+  },
+  {
+    v: "4.1.0",
+    updates: [
+      { t: "Text on Lines", b: [
+        "Trend, horizontal and vertical lines can now carry their own text",
+        "Click the \"+ Add text\" button on a selected line, or double-click the text, to edit it directly on the chart",
+        "While a line and its text are both selected, the mouse wheel changes the font size",
+        "The line is drawn with a gap where the text sits",
+        "The text stays visible at the edge of the chart while you scroll (horizontal and vertical lines)",
+        "New \"Text\" section in the drawing context menu: font size, placement (Top / Middle / Bottom), position on the line, and a text box",
+        "Cloning a line also copies its text",
+        "Presets can now save and restore a line's text, and the text is saved with the drawings",
+      ], fa: { t: "متن روی خطوط", b: [
+        "امکان نوشتن متن در خطوط Trend، افقی و عمودی اضافه شد",
+        "روی دکمه «+ Add text» در یک خط انتخاب‌شده کلیک کنید یا روی متن دوبار کلیک کنید تا روی چارت مستقیما متن را وارد کنید یا آنرا ویرایش کنید",
+        "وقتی متن خط انتخاب شده‌ است، اسکرول غلطک ماوس اندازه فونت را تغییر می‌دهد",
+        "بخش جدید «Text» در منوی راست‌کلیک آبجکت ها اضافه شده: اندازه فونت، جایگاه (Top / Middle / Bottom)، موقعیت روی خط و باکس ورودی متن",
+        "کپی کردن یک خط، متن آن را هم کپی می‌کند",
+        "پریست‌ها حالا می‌توانند متن خط را ذخیره و بازیابی کنند",
+      ] } },
+      { t: "Ctrl Magnet for Drawing", b: [
+        "Holding Ctrl while placing or dragging a point snaps it to the nearest candle's High, body top, body bottom or Low",
+        "Works for horizontal and vertical lines too",
+        "The crosshair moves to the snapped point, and Ctrl shows the magnet crosshair even before the first click",
+      ], fa: { t: "آهنربای Ctrl برای رسم", b: [
+        "نگه داشتن Ctrl هنگام کشیدن یک نقطه، آن را به High، بالای بدنه، پایین بدنه یا Low نزدیک‌ترین کندل می‌چسباند",
+        "برای خطوط افقی هم کار می‌کند",
+      ] } },
+      { t: "Themes", b: [
+        "The \"Ivory White\" theme is replaced by a new light theme called \"Lavender\", with its own colors for the chart and the UI",
+        "The \"Emerald Black\" theme is removed",
+        "A new --on-accent color variable is added",
+      ], fa: { t: "تم‌ها", b: [
+        "تم «Ivory White» با یک تم روشن جدید به نام «Lavender» جایگزین شد که رنگ‌های مخصوص خودش را برای نمودار و رابط دارد",
+        "تم «Emerald Black» حذف شد",
+        "یک متغیر رنگی جدید به نام --on-accent اضافه شد",
+      ] } },
+    ],
+  },
+  {
+    v: "4.0.2",
+    updates: [
+      { t: "Interface Scale", b: [
+        "New \"Interface Scale\" dropdown (50% / 75% / 100% / 125% / 150%) added at the top of the Canvas tab in Settings",
+        "Whole UI (panels, icons, fonts, chart text) is zoomed natively, default 100%",
+        "Scale choice is saved in its own file and is not part of Canvas presets",
+        "Saved scale is applied at startup before the chart is built; page stays hidden until then to avoid a flash at the wrong size",
+        "Window minimum size and first-launch window size now follow the zoom level",
+        "Mouse-wheel chart zoom is corrected so it feels the same at any scale above 100%",
+        "New ui_scale module (Python) and ui-scale.js (frontend) added",
+      ], fa: { t: "مقیاس رابط کاربری", b: [
+        "منوی کشویی جدید «Interface Scale» (۵۰٪ / ۷۵٪ / ۱۰۰٪ / ۱۲۵٪ / ۱۵۰٪) بالای تب Canvas در تنظیمات اضافه شد",
+        "کل رابط (پنل‌ها، آیکون‌ها، فونت‌ها و متن نمودار) به‌صورت بومی زوم می‌شود؛ پیش‌فرض ۱۰۰٪",
+        "انتخاب مقیاس در فایل جداگانه‌ای ذخیره می‌شود و جزو پریست‌های Canvas نیست",
+        "مقیاس ذخیره‌شده هنگام شروع و پیش از ساخت نمودار اعمال می‌شود؛ صفحه تا آن زمان مخفی می‌ماند",
+        "زوم روی نمودار اصلاح شد تا در هر مقیاس بالای ۱۰۰٪ حس یکسانی داشته باشد",
+        "ماژول جدید ui_scale (پایتون) و ui-scale.js (فرانت‌اند) اضافه شد",
+      ] } },
+      { t: "Window Drag & Resize", b: [
+        "Window drag and edge/corner resize now use the real cursor position, so they stay exact at any zoom",
+        "Resize grips keep the same on-screen size at any scale",
+        "Log panel resize handle now uses CSS pixels so it works correctly when zoomed",
+      ], fa: { t: "کشیدن و تغییر اندازه پنجره", b: [
+        "کشیدن پنجره و تغییر اندازه از لبه/گوشه حالا از موقعیت واقعی نشانگر استفاده می‌کنند، پس در هر زومی دقیق می‌مانند",
+        "دستگیره‌های تغییر اندازه در هر مقیاس اندازه یکسانی روی صفحه دارند",
+        "دستگیره تغییر اندازه پنل Log حالا از پیکسل CSS استفاده می‌کند تا هنگام زوم درست کار کند",
+      ] } },
+      { t: "Maximized Window Behavior", b: [
+        "Maximized window is now topmost only while active, so Alt+Tab and other apps can come in front",
+        "Manual drag or resize now properly ends maximized mode and removes topmost",
+      ], fa: { t: "رفتار پنجره ماکسیمایز", b: [
+        "پنجره ماکسیمایز فقط وقتی فعال است Topmost می‌شود، پس Alt+Tab و برنامه‌های دیگر می‌توانند جلو بیایند",
+        "کشیدن یا تغییر اندازه دستی حالا حالت ماکسیمایز و Topmost را درست پایان می‌دهد",
+      ] } },
+      { t: "Candle Loading", b: [
+        "Initial candle count and lazy-load chunk size now scale with the Interface Scale (smaller scale loads more candles to avoid gaps)",
+      ], fa: { t: "بارگذاری کندل‌ها", b: [
+        "تعداد اولیه کندل‌ها و اندازه بسته‌های بارگذاری تدریجی حالا با Interface Scale مقیاس می‌گیرند (مقیاس کوچک‌تر کندل بیشتری برای جلوگیری از شکاف بارگذاری می‌کند)",
+      ] } },
+    ],
+  },
+  {
+    v: "4.0.1",
+    updates: [
+      { t: "Notifications", b: [
+        "New \"Disable Connection Notifications\" option added to Settings > Configuration (on by default)",
+        "MT5 connection toasts (connection lost / Connected / Sync) are now hidden when it is on; status dot unaffected",
+        "Default \"Max Notifications Shown\" changed from 12 to 2",
+      ], fa: { t: "اعلان‌ها", b: [
+        "گزینه جدید «Disable Connection Notifications» در Settings > Configuration اضافه شد (به‌صورت پیش‌فرض روشن)",
+        "توست‌های اتصال MT5 (قطع اتصال / Connected / Sync) وقتی این گزینه روشن است مخفی می‌شوند؛ نقطه وضعیت بدون تغییر است",
+        "پیش‌فرض «Max Notifications Shown» از ۱۲ به ۲ تغییر کرد",
+      ] } },
+      { t: "Sessions Presets", b: [
+        "Session preset names are now unique; saving with an existing name updates that preset instead of creating a duplicate",
+        "Duplicate-name presets saved by older versions are merged automatically on load (newest wins)",
+      ], fa: { t: "پریست‌های سشن", b: [
+        "نام پریست‌های سشن حالا یکتا است؛ ذخیره با نام تکراری، همان پریست را به‌روز می‌کند و پریست تکراری نمی‌سازد",
+        "پریست‌های هم‌نامِ ذخیره‌شده با نسخه‌های قدیمی هنگام بارگذاری خودکار ادغام می‌شوند (جدیدترین برنده است)",
+      ] } },
+      { t: "Drawing Fix", b: [
+        "Fixed Shift-drag on a rectangle corner: the rectangle no longer collapses to zero height",
+      ], fa: { t: "رفع مشکل رسم", b: [
+        "کشیدن با Shift روی گوشه مستطیل اصلاح شد: مستطیل دیگر به ارتفاع صفر جمع نمی‌شود",
+      ] } },
+      { t: "Live Reward & Stable Numbers", b: [
+        "Open-trade entry line label now shows live reward multiple (e.g. \"Sell#2.23\", \"Buy#0.00\"); pending orders keep their old label",
+        "Reward uses BID for Buy and ASK for Sell, never goes below 0.00, and updates on every price tick",
+        "Trade panel: new \"Reward #x.xx\" field next to BE on each open trade",
+        "New InterTab font (Inter with equal-width digits) added for chart canvas text",
+        "Chart is repainted once after the font loads so labels switch to it",
+        "Trade panel P/L, Net Profit and Reward now use tabular digits so they no longer jitter horizontally",
+      ], fa: { t: "Reward زنده و اعداد ثابت", b: [
+        "برچسب خط ورود معامله باز حالا ضریب Reward زنده را نشان می‌دهد (مثلاً «Sell#2.23»، «Buy#0.00»)؛ سفارش‌های Pending برچسب قبلی خود را نگه می‌دارند",
+        "Reward برای Buy از BID و برای Sell از ASK استفاده می‌کند، هرگز زیر ۰٫۰۰ نمی‌رود و با هر تیک قیمت به‌روز می‌شود",
+        "پنل Trade: فیلد جدید «Reward #x.xx» کنار BE در هر معامله باز",
+        "فونت جدید InterTab (Inter با ارقام هم‌عرض) برای متن Canvas نمودار اضافه شد",
+        "نمودار پس از بارگذاری فونت یک‌بار دوباره رسم می‌شود تا برچسب‌ها به آن تغییر کنند",
+        "P/L، Net Profit و Reward در پنل Trade حالا از ارقام جدولی استفاده می‌کنند، پس دیگر به‌صورت افقی نمی‌لرزند",
+      ] } },
+    ],
+  },
+  {
+    v: "4.0.0",
+    updates: [
+      { t: "Time & Timezone", b: [
+        "Display clock switched to system time (broker time kept internally)",
+        "Daily automatic broker/system offset detection",
+        "Time pickers, Jump-to-Time, Replay and axis labels use system time",
+      ], fa: { t: "زمان و منطقه زمانی", b: [
+        "ساعت نمایشی به ساعت سیستم تغییر کرد (ساعت بروکر به‌صورت داخلی نگه داشته می‌شود)",
+        "تشخیص خودکار روزانه اختلاف ساعت بروکر و سیستم",
+        "انتخابگرهای زمان، Jump-to-Time، Replay و برچسب‌های محور از ساعت سیستم استفاده می‌کنند",
+      ] } },
+      { t: "Sessions & Timezone Tab", b: [
+        "New \"Sessions & Timezone\" tab in Settings",
+        "Trading session bands drawn under candles",
+        "Session presets (built-in DST/Standard, custom save/rename/delete)",
+      ], fa: { t: "تب Sessions & Timezone", b: [
+        "تب جدید «Sessions & Timezone» در تنظیمات",
+        "نوارهای سشن معاملاتی زیر کندل‌ها رسم می‌شوند",
+        "پریست‌های سشن (داخلی DST/Standard، با ذخیره/تغییر نام/حذف سفارشی)",
+      ] } },
+      { t: "Settings Panel Redesign", b: [
+        "New table layout (Item / Color / Style / Size)",
+        "Grid line label and swatch cleanup",
+        "Sessions tab: built-in presets added, on by default",
+      ], fa: { t: "بازطراحی پنل تنظیمات", b: [
+        "چیدمان جدولی جدید (Item / Color / Style / Size)",
+        "پاکسازی برچسب خطوط شبکه و نمونه رنگ‌ها",
+        "تب Sessions: پریست‌های داخلی اضافه شد و به‌صورت پیش‌فرض روشن است",
+      ] } },
+      { t: "Settings Polish", b: [
+        "Keyboard Shortcuts: fixed header, scrolling table only",
+        "Sessions header scrollbar-gutter alignment fix",
+        "Row spacing and layout fixes",
+      ], fa: { t: "بهبود ظاهر تنظیمات", b: [
+        "Keyboard Shortcuts: سربرگ ثابت، فقط جدول اسکرول می‌شود",
+        "رفع ناهم‌ترازی فضای اسکرول‌بار در سربرگ Sessions",
+        "اصلاح فاصله ردیف‌ها و چیدمان",
+      ] } },
+      { t: "Sessions Dropdown Polish", b: [
+        "Floating preset dropdown lists",
+        "Extra spacing between Sessions & Timezone rows",
+      ], fa: { t: "بهبود دراپ‌داون Sessions", b: [
+        "فهرست‌های شناور دراپ‌داون پریست",
+        "فاصله بیشتر بین ردیف‌های Sessions & Timezone",
+      ] } },
+      { t: "Timeframe & Symbol Pickers", b: [
+        "Inline segmented timeframe picker with staggered animation",
+        "Redesigned symbol picker and pin icon",
+        "Neutral selection styling, minimal icons and tighter spacing",
+        "Larger icons in Settings sidebar",
+      ], fa: { t: "انتخابگرهای تایم‌فریم و نماد", b: [
+        "انتخابگر تایم‌فریم قطعه‌ای درون‌خطی با انیمیشن پله‌ای",
+        "انتخابگر نماد و آیکون پین بازطراحی شد",
+        "استایل انتخاب خنثی، آیکون‌های مینیمال و فاصله‌گذاری فشرده‌تر",
+        "آیکون‌های بزرگ‌تر در نوار کناری تنظیمات",
+      ] } },
+      { t: "Settings Alignment & Fonts", b: [
+        "Alignment fix across all tabs",
+        "About and Configuration pages restyled",
+        "Inter font bundled locally (offline-safe)",
+        "Unified font family across canvas drawings (ruler, trade hover, etc.)",
+      ], fa: { t: "هم‌ترازی و فونت‌ها در تنظیمات", b: [
+        "رفع ناهم‌ترازی در همه تب‌ها",
+        "صفحات About و Configuration با ظاهر جدید",
+        "فونت Inter به‌صورت محلی همراه برنامه شد (مناسب حالت آفلاین)",
+        "خانواده فونت یکسان برای ترسیمات Canvas (Ruler، Trade hover و غیره)",
+      ] } },
+      { t: "Object Settings Panel Redesign & Notifications", b: [
+        "Editable name with lock in the header",
+        "Simplified Fill/Border/Line rows and Middle Line layout",
+        "Eyedropper (\"Pick from screen\") removed",
+        "Color picker click-handling fix",
+        "Bottom-left toast stack with icons, close button and progress bar",
+        "Duplicate messages merged with ×N badge",
+        "Timer starts after mouse movement; pauses on hover",
+        "New Configuration options: toast duration and max count",
+        "Configuration page flat-list redesign",
+      ], fa: { t: "بازطراحی پنل تنظیمات اشیا و اعلان‌ها", b: [
+        "نام قابل ویرایش با قفل در سربرگ",
+        "ردیف‌های ساده‌شده Fill/Border/Line و چیدمان Middle Line",
+        "قطره‌چکان («Pick from screen») حذف شد",
+        "رفع مشکل مدیریت کلیک در انتخابگر رنگ",
+        "پشته توست پایین-چپ با آیکون، دکمه بستن و نوار پیشرفت",
+        "پیام‌های تکراری با نشان ×N ادغام می‌شوند",
+        "تایمر پس از حرکت ماوس شروع می‌شود و هنگام هاور متوقف می‌شود",
+        "گزینه‌های جدید Configuration: مدت نمایش توست و حداکثر تعداد",
+        "بازطراحی صفحه Configuration به‌صورت فهرست تخت",
+      ] } },
+      { t: "Docs & Files", b: [
+        "About.md rewritten (shorter, reorganized)",
+        "New files: sessions_store.py, time_offset_store.py, sessions.js, tz.js, vendor/fonts/",
+      ], fa: { t: "مستندات و فایل‌ها", b: [
+        "About.md بازنویسی شد (کوتاه‌تر و بازسازماندهی‌شده)",
+        "فایل‌های جدید: sessions_store.py، time_offset_store.py، sessions.js، tz.js، vendor/fonts/",
+      ] } },
+    ],
+  },
+  {
+    v: "3.0.3",
+    updates: [
+      { t: "History Card Hover", b: [
+        "Hovering a card in the History tab now highlights it (green for profit, red for loss). The hovered trade is drawn on every chart panel. Focus stays until the mouse leaves the whole list, so gaps and day labels no longer cause flicker.",
+      ], fa: { t: "هایلایت کارت در History", b: [
+        "رفتن روی یک کارت در تب History حالا آن را هایلایت می‌کند (سبز برای سود، قرمز برای ضرر). معامله هاورشده روی تمام پنل‌های نمودار رسم می‌شود. فوکوس تا زمانی که ماوس کل فهرست را ترک نکند باقی می‌ماند، پس فاصله‌ها و برچسب روزها دیگر باعث پرش و سوسو نمی‌شوند.",
+      ] } },
+      { t: "Click to Jump", b: [
+        "Clicking a History card jumps all panels to the trade's mid-time, using the same path as the Object Tree jump. A hint is shown if the time is outside the available data range.",
+      ], fa: { t: "کلیک برای پرش", b: [
+        "کلیک روی یک کارت History، تمام پنل‌ها را به زمان میانی معامله می‌برد و از همان مسیر پرش Object Tree استفاده می‌کند. اگر زمان خارج از بازه داده موجود باشد، یک راهنما نمایش داده می‌شود.",
+      ] } },
+      { t: "Trade Overlay on Chart", b: [
+        "A new trade-hover.js module was added. A light canvas is created per panel on hover and removed on leave. Price labels appear as native axis price lines, and time labels appear as axis pills that are pushed apart when close. Redraw happens only when the geometry changes (pan, zoom, live candle, resize, theme), and nothing runs while idle.",
+      ], fa: { t: "نمایش معامله روی نمودار", b: [
+        "ماژول جدید trade-hover.js اضافه شد. هنگام هاور برای هر پنل یک Canvas سبک ساخته می‌شود و هنگام خروج حذف می‌شود. برچسب‌های قیمت به‌صورت خطوط قیمت بومی محور و برچسب‌های زمان به‌صورت قرص‌های محور ظاهر می‌شوند که وقتی نزدیک هم باشند از هم فاصله می‌گیرند. بازترسیم فقط وقتی هندسه تغییر کند (پن، زوم، کندل زنده، تغییر اندازه، تم) انجام می‌شود و در حالت بیکار چیزی اجرا نمی‌شود.",
+      ] } },
+      { t: "Hline Price Max 2 Decimals", b: [
+        "The horizontal line price in the context menu is limited to 2 decimals. Extra digits are cut while typing, and the saved value is rounded.",
+      ], fa: { t: "حداکثر ۲ رقم اعشار برای قیمت Hline", b: [
+        "قیمت خط افقی در منوی راست‌کلیک به ۲ رقم اعشار محدود شد. ارقام اضافه هنگام تایپ بریده می‌شوند و مقدار ذخیره‌شده گرد می‌شود.",
+      ] } },
+      { t: "Cleanup on Tab/Panel Change", b: [
+        "The active hover is cleared when switching tabs, closing the trade panel, or rebuilding the History list.",
+      ], fa: { t: "پاکسازی هنگام تغییر تب/پنل", b: [
+        "هاور فعال هنگام تعویض تب‌ها، بستن پنل Trade یا بازسازی فهرست History پاک می‌شود.",
+      ] } },
+    ],
+  },
+  {
+    v: "3.0.2",
+    updates: [
+      { t: "Live Table Hover Focus", b: [
+        "When hovering over an open trade in the Open Positions table, focus is now maintained until the mouse leaves the entire Open Positions box. Previous behavior of losing focus when the mouse entered gaps between trade boxes was removed. This prevents unwanted flickering of all trades on the chart when navigating between rows.",
+      ], fa: { t: "فوکوس هاور در جدول زنده", b: [
+        "هنگام رفتن روی یک معامله باز در جدول Open Positions، فوکوس تا زمانی که ماوس کل باکس Open Positions را ترک نکند حفظ می‌شود. رفتار قبلی که با ورود ماوس به فاصله بین باکس‌های معامله فوکوس از دست می‌رفت حذف شد. این کار از سوسو زدن ناخواسته همه معاملات روی نمودار هنگام حرکت بین ردیف‌ها جلوگیری می‌کند.",
+      ] } },
+      { t: "Net Profit Display in Live Table", b: [
+        "A Net Profit header was added to the Open Positions section, showing the sum of all open trades' net results (profit + swap âˆ’ fees). This value is only updated when it actually changes to avoid unnecessary renders. When a Partial Close occurs, the banked profit from the closed portion is included in the P/L calculation.",
+      ], fa: { t: "نمایش Net Profit در جدول زنده", b: [
+        "سربرگ Net Profit به بخش Open Positions اضافه شد که مجموع نتیجه خالص تمام معاملات باز (سود + سواپ − کارمزد) را نشان می‌دهد. این مقدار فقط وقتی واقعاً تغییر کند به‌روز می‌شود تا رندر غیرضروری انجام نشود. هنگام Partial Close، سود ذخیره‌شده بخش بسته‌شده در محاسبه P/L لحاظ می‌شود.",
+      ] } },
+      { t: "Max Risk Basis Switch", b: [
+        "Max Risk is now offered in two modes: Open trades (default, previous behavior) and Daily DrawDown. In Open trades mode, only the combined risk of currently open positions is checked against the limit. In Daily DrawDown mode, today's realized loss (net of closed trades, per broker day) is added to the open risk. The mode is toggled with buttons below the Max risk input and persists with other settings.",
+      ], fa: { t: "سوئیچ مبنای Max Risk", b: [
+        "Max Risk حالا در دو حالت ارائه می‌شود: Open trades (پیش‌فرض، رفتار قبلی) و Daily DrawDown. در حالت Open trades فقط ریسک ترکیبی پوزیشن‌های باز فعلی با حد مقایسه می‌شود. در حالت Daily DrawDown ضرر محقق‌شده امروز (خالص معاملات بسته‌شده، بر اساس روز بروکر) به ریسک باز اضافه می‌شود. حالت با دکمه‌هایی زیر ورودی Max risk تغییر می‌کند و همراه سایر تنظیمات ذخیره می‌شود.",
+      ] } },
+      { t: "Max Risk Display in Selected Unit", b: [
+        "Open risk and Remaining are now displayed in the user-selected unit: percentage (%) when % mode is chosen, or dollar ($) when $ mode is chosen. Balance is used to compute percentages on the fly. This ensures the gauge display and the row labels use the same unit consistently.",
+      ], fa: { t: "نمایش Max Risk در واحد انتخاب‌شده", b: [
+        "Open risk و Remaining حالا در واحد انتخابی کاربر نمایش داده می‌شوند: درصد (٪) وقتی حالت ٪ انتخاب شده یا دلار ($) وقتی حالت $ انتخاب شده. برای محاسبه درصدها، Balance به‌صورت لحظه‌ای استفاده می‌شود. این کار تضمین می‌کند نمایشگر گیج و برچسب ردیف‌ها همواره از یک واحد استفاده کنند.",
+      ] } },
+      { t: "Margin Warning Before Order Send", b: [
+        "Before an order is sent, the UI now checks whether the required margin for the calculated lot size exceeds free margin. If margin is insufficient, \"no margin\" appears below the Calculated lot in red, and a tooltip shows the required vs. available margin. The order is not sent until the margin is sufficient. Error message text was also expanded to suggest remedies (lower risk or wider SL).",
+      ], fa: { t: "هشدار مارجین پیش از ارسال سفارش", b: [
+        "پیش از ارسال سفارش، رابط حالا بررسی می‌کند که آیا مارجین لازم برای حجم محاسبه‌شده از مارجین آزاد بیشتر است یا نه. اگر مارجین کافی نباشد، عبارت «no margin» با رنگ قرمز زیر Calculated lot ظاهر می‌شود و یک تولتیپ مارجین لازم را در برابر مارجین موجود نشان می‌دهد. تا کافی شدن مارجین، سفارش ارسال نمی‌شود. متن پیام خطا هم گسترش یافت تا راهکار پیشنهاد دهد (کاهش ریسک یا SL بازتر).",
+      ] } },
+      { t: "Toast Messages Repositioned", b: [
+        "Toast notifications (error, info, success messages) are now displayed at the top of the screen instead of the bottom, reducing visual clutter during trading.",
+      ], fa: { t: "جابه‌جایی جایگاه پیام‌های توست", b: [
+        "اعلان‌های توست (پیام‌های خطا، اطلاعات، موفقیت) حالا به‌جای پایین، در بالای صفحه نمایش داده می‌شوند تا شلوغی بصری هنگام معامله کمتر شود.",
+      ] } },
+      { t: "Open Positions Section Redesigned", b: [
+        "The Open Positions section was redesigned with a single-row layout: a \"Select Positions\" label with a checkbox, followed by four action buttons (RF, 25%, 50%, Close). The \"Open positions\" header now sits above the trade list and displays the total Net profit. When the list is scrolled, earlier trade boxes fade out smoothly via a CSS mask. When no trades are open, only \"No open trades\" is shown.",
+      ], fa: { t: "بازطراحی بخش Open Positions", b: [
+        "بخش Open Positions با چیدمان تک‌ردیفی بازطراحی شد: برچسب «Select Positions» با چک‌باکس و سپس چهار دکمه اکشن (RF، ۲۵٪، ۵۰٪، Close). سربرگ «Open positions» حالا بالای فهرست معاملات قرار دارد و مجموع Net profit را نشان می‌دهد. هنگام اسکرول فهرست، باکس‌های معاملات قبلی با یک ماسک CSS به‌آرامی محو می‌شوند. وقتی معامله‌ای باز نیست فقط «No open trades» نمایش داده می‌شود.",
+      ] } },
+      { t: "Bulk Actions with Eligibility Filters", b: [
+        "Bulk action buttons now validate trades before applying:",
+        "Risk-free (bulk): Only trades past break-even (price beyond BE, in profit) are affected. Others are skipped with a notification.",
+        "25% / 50% (bulk): Only trades in profit are closed at the specified fraction. Losing trades are not touched.",
+        "Per-trade buttons (inside each box) continue to work without filters.",
+      ], fa: { t: "اکشن‌های گروهی با فیلتر شرایط", b: [
+        "دکمه‌های اکشن گروهی حالا پیش از اعمال، معاملات را اعتبارسنجی می‌کنند:",
+        "Risk-free (گروهی): فقط معاملاتی که از سربه‌سر گذشته‌اند (قیمت فراتر از BE، در سود) تأثیر می‌گیرند. بقیه با یک اعلان رد می‌شوند.",
+        "۲۵٪ / ۵۰٪ (گروهی): فقط معاملات در سود به‌اندازه کسر مشخص‌شده بسته می‌شوند. معاملات زیان‌ده دست‌نخورده می‌مانند.",
+        "دکمه‌های هر معامله (داخل هر باکس) همچنان بدون فیلتر کار می‌کنند.",
+      ] } },
+      { t: "Break-Even Adjusted for Partial Closes", b: [
+        "When a position undergoes a Partial Close, the break-even price is recalculated to reflect the cost of the closed portion plus the banked result. This ensures that after closing 25% or 50% at a profit, the new BE for Risk-free properly accounts for the entire trade's economics. A cached lookup of closed deals avoids redundant reads.",
+      ], fa: { t: "تنظیم Break-Even پس از Partial Close", b: [
+        "وقتی یک پوزیشن Partial Close می‌شود، قیمت سربه‌سر دوباره محاسبه می‌شود تا هزینه بخش بسته‌شده به‌علاوه نتیجه ذخیره‌شده را منعکس کند. این کار تضمین می‌کند پس از بستن ۲۵٪ یا ۵۰٪ با سود، BE جدید برای Risk-free کل اقتصاد معامله را درست در نظر بگیرد. یک جست‌وجوی کش‌شده از معاملات بسته‌شده از خواندن‌های تکراری جلوگیری می‌کند.",
+      ] } },
+      { t: "P/L Row and Total Include Banked Partial Profit", b: [
+        "Each trade's P/L display now shows the whole-trade result: profit/loss of the remaining open portion plus the realized profit/loss from any Partial Close. A tooltip reveals the breakdown (open portion vs. banked by partial). The Net profit header uses the same calculation, ensuring consistency with the History tab.",
+      ], fa: { t: "ردیف P/L و مجموع شامل سود ذخیره‌شده Partial", b: [
+        "نمایش P/L هر معامله حالا نتیجه کل معامله را نشان می‌دهد: سود/زیان بخش باز باقی‌مانده به‌علاوه سود/زیان محقق‌شده از هر Partial Close. یک تولتیپ تفکیک را نشان می‌دهد (بخش باز در برابر ذخیره‌شده توسط Partial). سربرگ Net profit از همین محاسبه استفاده می‌کند تا با تب History هماهنگ باشد.",
+      ] } },
+      { t: "Break-Even Line with Focus", b: [
+        "A single gold-orange dashed line labeled \"BE\" is now drawn on the chart and shown only when a live open trade is hovered in the Open Positions table. The line moves when the BE price changes (due to Partial Close or swap) and disappears when the trade is closed or the hover ends. Pending orders do not show a BE line.",
+      ], fa: { t: "خط Break-Even با فوکوس", b: [
+        "یک خط‌چین طلایی-نارنجی با برچسب «BE» حالا روی نمودار رسم می‌شود و فقط وقتی یک معامله زنده باز در جدول Open Positions هاور شود نمایش داده می‌شود. خط هنگام تغییر قیمت BE (به‌دلیل Partial Close یا سواپ) جابه‌جا می‌شود و با بسته شدن معامله یا پایان هاور ناپدید می‌شود. سفارش‌های Pending خط BE نشان نمی‌دهند.",
+      ] } },
+      { t: "Cumulative P/L Chart in History Tab", b: [
+        "A minimal cumulative net P/L chart was added above the Recent Trades section in the History tab. The chart draws a single path showing the cumulative sum of net profits (with fees and swap deducted) over the selected period (Today, Last Week, Last Month). A dashed line marks zero. The chart is colored green for overall profit and red for overall loss. On hover, a tooltip shows the cumulative value at that point. When no trades exist in the period, the chart is hidden.",
+      ], fa: { t: "نمودار Cumulative P/L در تب History", b: [
+        "یک نمودار مینیمال Cumulative P/L خالص بالای بخش Recent Trades در تب History اضافه شد. نمودار یک مسیر واحد رسم می‌کند که مجموع تجمعی سودهای خالص (با کسر کارمزد و سواپ) را در بازه انتخابی (Today، Last Week، Last Month) نشان می‌دهد. یک خط‌چین، صفر را مشخص می‌کند. نمودار برای سود کلی سبز و برای زیان کلی قرمز است. هنگام هاور، یک تولتیپ مقدار تجمعی را در همان نقطه نشان می‌دهد. وقتی در بازه معامله‌ای نباشد، نمودار مخفی می‌شود.",
+      ] } },
+      { t: "Chart Scaling for Small Values", b: [
+        "The P/L chart enforces a minimum range of Â±$1 around the zero line. If the range of trade outcomes is smaller (e.g., a single $0.50 win), the chart uses the minimum range so that small, legitimate trades remain visually distinct and not lost as a flat line.",
+      ], fa: { t: "مقیاس نمودار برای مقادیر کوچک", b: [
+        "نمودار P/L یک بازه حداقلی ±$1 دور خط صفر اعمال می‌کند. اگر بازه نتایج معاملات کوچک‌تر باشد (مثلاً یک برد $0.50)، نمودار از بازه حداقلی استفاده می‌کند تا معاملات کوچک و معتبر از نظر بصری مشخص بمانند و به یک خط تخت تبدیل نشوند.",
+      ] } },
+      { t: "Daily Realized Loss in Max Risk", b: [
+        "The Max Risk limit now deducts today's realized loss when Daily DrawDown mode is active. This prevents new trades from being opened if the combined open risk plus the day's closed losses would exceed the limit. Client-side and server-side checks are unified so the UI display matches the actual blocking behavior.",
+      ], fa: { t: "ضرر محقق‌شده روزانه در Max Risk", b: [
+        "حد Max Risk حالا وقتی حالت Daily DrawDown فعال است ضرر محقق‌شده امروز را کسر می‌کند. این کار از باز شدن معاملات جدید جلوگیری می‌کند اگر مجموع ریسک باز و ضررهای بسته‌شده امروز از حد فراتر برود. بررسی‌های سمت کلاینت و سرور یکسان شدند تا نمایش رابط با رفتار واقعی مسدودسازی یکی باشد.",
+      ] } },
+      { t: "Visual Polish", b: [
+        "UI text was optimized for single-line display: \"Risk-free\" bulk button text shortened to \"RF\" to save space. \"Daily DD\" toggle option text expanded to \"Daily DrawDown\" for clarity. No-trade state handling, focus transitions, and responsive layout improvements ensure the panel remains compact and scannable at all times.",
+      ], fa: { t: "بهبود ظاهر", b: [
+        "متن رابط برای نمایش تک‌خطی بهینه شد: متن دکمه گروهی «Risk-free» برای صرفه‌جویی در فضا به «RF» کوتاه شد. متن گزینه «Daily DD» برای وضوح به «Daily DrawDown» گسترش یافت. مدیریت حالت بدون معامله، گذارهای فوکوس و بهبودهای چیدمان واکنش‌گرا تضمین می‌کنند پنل همیشه فشرده و خوانا بماند.",
+      ] } },
+    ],
+  },
+  {
+    v: "3.0.1",
+    updates: [
+      { t: "Right-Click Drawing Cancellation", b: [
+        "When any drawing tool is selected, right-clicking anywhere in the application now cancels the drawing and returns the mouse to Cursor mode. This works both before the first click and during an active drawing operation, including when the second or third point is floating. A page-level listener was added to detect right-clicks, and the context menu is prevented from opening in this state.",
+      ], fa: { t: "لغو رسم با کلیک راست", b: [
+        "وقتی هر ابزار رسمی انتخاب شده باشد، کلیک راست در هر جای برنامه حالا رسم را لغو می‌کند و ماوس را به حالت Cursor برمی‌گرداند. این هم پیش از اولین کلیک و هم حین رسم فعال کار می‌کند، از جمله وقتی نقطه دوم یا سوم شناور است. یک شنونده در سطح صفحه برای تشخیص کلیک راست اضافه شد و در این حالت از باز شدن منوی راست‌کلیک جلوگیری می‌شود.",
+      ] } },
+      { t: "SL/TP Movement Cancellation", b: [
+        "When a Stop Loss or Take Profit line is being dragged with the left mouse button and has not yet been released, right-clicking now restores the line to its previous position without sending any command to MT5. The mousedown event is used because the browser does not dispatch a pointerdown event for the right mouse button while the left button is still held down. The context menu is also blocked after this action.",
+      ], fa: { t: "لغو جابه‌جایی SL/TP", b: [
+        "وقتی خط Stop Loss یا Take Profit با دکمه چپ ماوس کشیده می‌شود و هنوز رها نشده، کلیک راست حالا خط را به موقعیت قبلی برمی‌گرداند بدون اینکه هیچ دستوری به MT5 ارسال شود. از رویداد mousedown استفاده می‌شود چون مرورگر تا وقتی دکمه چپ پایین است رویداد pointerdown را برای دکمه راست ارسال نمی‌کند. منوی راست‌کلیک هم پس از این اکشن مسدود می‌شود.",
+      ] } },
+      { t: "Ruler on All Charts", b: [
+        "With Shift+Click, the Ruler line and its label are now displayed across all charts in Multi Chart mode. Each chart displays the start and end points based on time and price using its own timeframe. The main chart continues to work as before.",
+      ], fa: { t: "Ruler روی تمام نمودارها", b: [
+        "با Shift+Click، خط Ruler و برچسب آن حالا روی تمام نمودارها در حالت Multi Chart نمایش داده می‌شود. هر نمودار نقاط شروع و پایان را بر اساس زمان و قیمت و با تایم‌فریم خودش نشان می‌دهد. نمودار اصلی مثل قبل کار می‌کند.",
+      ] } },
+      { t: "Shift+Click Interaction with Ruler", b: [
+        "Shift+Click no longer activates the Ruler in the following situations:",
+        "When a drawing tool is selected.",
+        "When an Object is currently being drawn.",
+        "When the click occurs on the point-edit handles of a selected Object.",
+        "In these situations, Shift+Click continues to perform the existing \"price lock\" and point confirmation function.",
+      ], fa: { t: "تعامل Shift+Click با Ruler (Shift+Click Interaction with Ruler)", b: [
+        "Shift+Click دیگر در موارد زیر Ruler را فعال نمی‌کند:",
+        "وقتی یک ابزار رسم انتخاب شده است.",
+        "وقتی یک Object در حال رسم است.",
+        "وقتی کلیک روی دستگیره‌های ویرایش نقطه یک Object انتخاب‌شده انجام شود.",
+        "در این موارد، Shift+Click همچنان عملکرد موجود «قفل قیمت» و تأیید نقطه را انجام می‌دهد.",
+      ] } },
+      { t: "Object Priority over SL/TP", b: [
+        "The selected tool and Object editing, including editing individual points or the entire Object, now have priority over SL/TP lines. This allows points to be placed on areas occupied by SL/TP lines. To move an SL/TP line, a location not occupied by an Object must be clicked. Locked Objects continue to be ignored as before and do not prevent SL/TP selection.",
+      ], fa: { t: "اولویت Object نسبت به SL/TP", b: [
+        "ابزار انتخاب‌شده و ویرایش Object، از جمله ویرایش نقاط جداگانه یا کل Object، حالا بر خطوط SL/TP اولویت دارند. این کار اجازه می‌دهد نقاط روی مناطقی که خطوط SL/TP اشغال کرده‌اند قرار بگیرند. برای جابه‌جایی یک خط SL/TP باید روی جایی کلیک شود که Object اشغال نکرده است. Objectهای قفل‌شده مثل قبل نادیده گرفته می‌شوند و مانع انتخاب SL/TP نمی‌شوند.",
+      ] } },
+      { t: "Rectangle Fill Below Candles", b: [
+        "The rectangle Fill is no longer rendered on the drawing layer. It is now rendered below the candles through the chart library's own Primitive mechanism using zOrder: \"bottom\". Clicking and selecting rectangle corners continues to work normally because only the Fill has been moved to the lower layer, while the border and handles remain on their original layer.",
+      ], fa: { t: "Fill مستطیل زیر کندل‌ها", b: [
+        "Fill مستطیل دیگر روی لایه رسم نمایش داده نمی‌شود. حالا از طریق مکانیزم Primitive خود کتابخانه نمودار و با zOrder: \"bottom\" زیر کندل‌ها رندر می‌شود. کلیک و انتخاب گوشه‌های مستطیل همچنان عادی کار می‌کند چون فقط Fill به لایه پایین رفته و حاشیه و دستگیره‌ها در لایه اصلی خود مانده‌اند.",
+      ] } },
+      { t: "Rectangle Clone", b: [
+        "The issue was caused by the Clone code copying only a limited number of style fields while omitting borderOpacity and the Middle Line opacity. The complete style is now copied exactly during cloning.",
+      ], fa: { t: "کلون مستطیل", b: [
+        "مشکل از این بود که کد Clone فقط تعداد محدودی از فیلدهای استایل را کپی می‌کرد و borderOpacity و شفافیت Middle Line را جا می‌انداخت. حالا استایل کامل هنگام کلون دقیقاً کپی می‌شود.",
+      ] } },
+      { t: "Crosshair in Presets", b: [
+        "The Crosshair value has been set to Solid in all four presets: Default Dark, Default Light, Ivory White, and Emerald Black. The default value of the overall settings has not been changed. To apply the change, the preset must be selected again.",
+      ], fa: { t: "کراس‌هیر در پریست‌ها", b: [
+        "مقدار Crosshair در هر چهار پریست Default Dark، Default Light، Ivory White و Emerald Black روی Solid تنظیم شد. مقدار پیش‌فرض تنظیمات کلی تغییر نکرده است. برای اعمال تغییر، باید پریست دوباره انتخاب شود.",
+      ] } },
+      { t: "Symbol-Specific Object Persistence", b: [
+        "Object persistence is now fully isolated by symbol. Loaded Objects are saved using their original symbol, preventing Objects from a previous symbol from appearing in the new chart or Object Tree. Saving is also blocked until the initial Object loading is complete, preventing empty data from overwriting existing files.",
+        "The backend now validates the stored symbol before displaying Objects, ensuring that each symbol only shows its own Objects.",
+        "Note: Previously corrupted files in output/drawings/ cannot be automatically identified because they do not contain the symbol information. Any unwanted Objects remaining from the previous bug must be removed manually once. The issue will not recur going forward.",
+      ], fa: { t: "ماندگاری Object مخصوص هر نماد", b: [
+        "ماندگاری Object حالا کاملاً بر اساس نماد جدا شده است. Objectهای بارگذاری‌شده با نماد اصلی خودشان ذخیره می‌شوند و از ظاهر شدن Objectهای نماد قبلی در نمودار یا Object Tree جدید جلوگیری می‌شود. ذخیره‌سازی هم تا پایان بارگذاری اولیه Objectها مسدود است تا داده خالی روی فایل‌های موجود نوشته نشود.",
+        "بک‌اند حالا پیش از نمایش Objectها نماد ذخیره‌شده را اعتبارسنجی می‌کند تا هر نماد فقط Objectهای خودش را نشان دهد.",
+        "نکته: فایل‌های خراب قبلی در output/drawings/ را نمی‌توان خودکار شناسایی کرد چون اطلاعات نماد ندارند. هر Object ناخواسته‌ای که از باگ قبلی مانده باید یک‌بار به‌صورت دستی حذف شود. این مشکل از این پس تکرار نخواهد شد.",
+      ] } },
+    ],
+  },
+  {
+    v: "3.0.0",
+    updates: [
+      { t: "Trade Panel", b: [
+        "Added Trade panel (Trade / History tabs) toggled from a new header icon",
+        "Added risk-based lot sizing with risk in % or $, floored to the symbol's volume step and checked against min/max lot",
+        "Added Max Risk limit with a live gauge that blocks new trades once combined open risk reaches the limit",
+        "Added Take Profit lock (Off / TP1 / TP2 / TP3…) as a risk-reward multiple of the SL distance",
+        "Added per-symbol commission setting ($/lot or % of trade value), with auto-detection from recent closed deals when left empty",
+        "Added live open positions list with P/L, entry, SL/TP, estimated commission tag and break-even price",
+        "Added bulk actions on open positions: Select all, Risk-free selected, Close selected",
+        "Added Risk-free that moves SL to true break-even (entry + round-trip commission + negative swap)",
+        "Added History tab with Today / Last Week / Last Month filters, Net P/L, trade count, win rate and total fees",
+        "Added trade result toasts (success / error / info)",
+        "Trade panel settings are now saved to disk and survive restarts",
+      ], fa: { t: "پنل معامله", b: [
+        "پنل Trade (تب‌های Trade / History) اضافه شد که با یک آیکون جدید در نوار بالا باز و بسته می‌شود",
+        "تعیین حجم بر اساس ریسک اضافه شد، با ریسک به ٪ یا $، گرد شده به پایین بر اساس گام حجم نماد و بررسی‌شده در برابر حداقل/حداکثر لات",
+        "حد Max Risk با گیج زنده اضافه شد که وقتی ریسک ترکیبی باز به حد برسد معاملات جدید را مسدود می‌کند",
+        "قفل Take Profit (Off / TP1 / TP2 / TP3…) به‌صورت ضریب ریسک به ریوارد از فاصله SL اضافه شد",
+        "تنظیم کارمزد مخصوص هر نماد ($/لات یا ٪ ارزش معامله) اضافه شد، با تشخیص خودکار از معاملات بسته‌شده اخیر وقتی خالی بماند",
+        "فهرست زنده پوزیشن‌های باز با P/L، ورود، SL/TP، برچسب کارمزد تخمینی و قیمت سربه‌سر اضافه شد",
+        "اکشن‌های گروهی روی پوزیشن‌های باز اضافه شد: Select all، Risk-free selected، Close selected",
+        "Risk-free اضافه شد که SL را به سربه‌سر واقعی می‌برد (ورود + کارمزد رفت‌وبرگشت + سواپ منفی)",
+        "تب History با فیلترهای Today / Last Week / Last Month، Net P/L، تعداد معاملات، نرخ برد و مجموع کارمزدها اضافه شد",
+        "توست‌های نتیجه معامله (موفقیت / خطا / اطلاعات) اضافه شد",
+        "تنظیمات پنل Trade حالا روی دیسک ذخیره می‌شوند و بعد از راه‌اندازی مجدد باقی می‌مانند",
+      ] } },
+      { t: "Fast Trading on Chart", b: [
+        "Added Fast Market Order: middle-click to arm, left-click to place the SL and send the order",
+        "Added automatic direction detection (SL below BID = Long, above ASK = Short)",
+        "Added pending orders (Buy/Sell Limit and Stop) via Shift + middle-click, with the type picked automatically from entry vs price",
+        "Added TradingView-style risk/reward boxes while an order is being placed",
+        "Added dashed Entry / SL / TP lines for open positions and pending orders on the chart",
+        "Added drag-to-modify for SL/TP lines, applied to MT5 on release",
+        "Added pending order entry drag that moves SL/TP with it, and SL drag that re-sizes lots",
+        "Added pending orders pinned on top of the position list, with Cancel",
+        "Trade lines are mirrored on all multi-chart panels of the same symbol",
+      ], fa: { t: "معامله سریع روی نمودار", b: [
+        "Fast Market Order اضافه شد: کلیک وسط برای آماده‌سازی، کلیک چپ برای قرار دادن SL و ارسال سفارش",
+        "تشخیص خودکار جهت اضافه شد (SL زیر BID = Long، بالای ASK = Short)",
+        "سفارش‌های Pending (Buy/Sell Limit و Stop) با Shift + کلیک وسط اضافه شد، با نوع انتخاب‌شده خودکار بر اساس ورود در برابر قیمت",
+        "باکس‌های ریسک/ریوارد به سبک TradingView هنگام قرار دادن سفارش اضافه شد",
+        "خطوط خط‌چین Entry / SL / TP برای پوزیشن‌های باز و سفارش‌های Pending روی نمودار اضافه شد",
+        "کشیدن برای تغییر خطوط SL/TP اضافه شد که هنگام رها کردن روی MT5 اعمال می‌شود",
+        "کشیدن ورود سفارش Pending اضافه شد که SL/TP را هم با خود می‌برد و کشیدن SL که حجم را دوباره تنظیم می‌کند",
+        "سفارش‌های Pending بالای فهرست پوزیشن‌ها سنجاق شدند، با دکمه Cancel",
+        "خطوط معامله روی تمام پنل‌های Multi-Chart همان نماد نمایش داده می‌شوند",
+      ] } },
+      { t: "Trade Safety", b: [
+        "Added checks for terminal connection, Algo Trading state and account permissions before every trade action",
+        "Added stale-command protection: queued trade commands older than 5 seconds are refused",
+        "Added duplicate-order protection: after an unknown result (timeout / no result) the order is looked up by its unique comment before any retry",
+        "Added automatic retry on requote / price changed / off quotes with a fresh price",
+        "Pending orders are now included in the open risk calculation",
+      ], fa: { t: "ایمنی معامله", b: [
+        "بررسی اتصال ترمینال، وضعیت Algo Trading و مجوزهای حساب پیش از هر اکشن معاملاتی اضافه شد",
+        "محافظت در برابر دستور کهنه اضافه شد: دستورهای معاملاتی صف‌شده که بیش از ۵ ثانیه قدمت دارند رد می‌شوند",
+        "محافظت در برابر سفارش تکراری اضافه شد: پس از نتیجه نامشخص (تایم‌اوت / بدون نتیجه)، پیش از هر تلاش مجدد سفارش با کامنت یکتایش جست‌وجو می‌شود",
+        "تلاش مجدد خودکار هنگام requote / تغییر قیمت / off quotes با قیمت تازه اضافه شد",
+        "سفارش‌های Pending حالا در محاسبه ریسک باز لحاظ می‌شوند",
+      ] } },
+      { t: "Chart Tools", b: [
+        "Added Candle Countdown (time to candle close) under the live price label, based on broker time",
+        "Added Ruler tool (Shift + Left Click) showing time, points and % between two points, on any panel",
+        "Added free (non-magnetic) vertical crosshair with an interpolated time label",
+      ], fa: { t: "ابزارهای نمودار", b: [
+        "Candle Countdown (زمان تا بسته شدن کندل) زیر برچسب قیمت زنده اضافه شد، بر اساس زمان بروکر",
+        "ابزار Ruler (Shift + کلیک چپ) اضافه شد که زمان، پوینت و ٪ بین دو نقطه را روی هر پنل نشان می‌دهد",
+        "کراس‌هیر عمودی آزاد (غیرآهنربایی) با برچسب زمان درون‌یابی‌شده اضافه شد",
+      ] } },
+      { t: "UX Improvements", b: [
+        "Trade panel follows Dark/Light theme and always opens on the Trade tab",
+        "Hovering a trade in the list focuses it on the chart and dims the other trades",
+        "Countdown freezes when the market is closed or the connection drops, and never jumps backwards",
+        "Trade line labels show the reward multiple (e.g. TP#2.54), short SL labels and an \"SL < min lot\" warning",
+        "Added trade-specific cursors (crosshair when armed, ns-resize on hover over lines)",
+        "Long history lists render in chunks on scroll, so the panel opens and closes smoothly",
+      ], fa: { t: "بهبودهای تجربه کاربری", b: [
+        "پنل Trade از تم Dark/Light پیروی می‌کند و همیشه روی تب Trade باز می‌شود",
+        "رفتن روی یک معامله در فهرست، آن را روی نمودار فوکوس می‌کند و بقیه معاملات را کم‌رنگ می‌کند",
+        "شمارنده وقتی بازار بسته است یا اتصال قطع می‌شود متوقف می‌شود و هرگز به عقب نمی‌پرد",
+        "برچسب خطوط معامله ضریب ریوارد (مثلاً TP#2.54)، برچسب‌های کوتاه SL و هشدار «SL < min lot» را نشان می‌دهند",
+        "نشانگرهای مخصوص معامله اضافه شد (کراس‌هیر هنگام آماده‌سازی، ns-resize هنگام هاور روی خطوط)",
+        "فهرست‌های طولانی History هنگام اسکرول تکه‌تکه رندر می‌شوند، پس پنل روان باز و بسته می‌شود",
+      ] } },
+      { t: "Bug Fixes", b: [
+        "Fixed blank chart (view scrolled past the data) after an internet/MT5 drop; the view now recovers by itself",
+        "Fixed missing candles after a lost reload; the live edge is rebuilt automatically when a gap is detected",
+        "Fixed chart error on live candle update by auto-healing the live edge",
+        "Fixed 2–4 second gap on the 1s timeframe after jumping to the live edge or paging forward (unflushed live seconds are now merged in)",
+        "Fixed wrong Open/High/Low on the closing candle at the largest timeframe's bucket rollover (top of the hour/day)",
+        "Fixed half-hidden view after Jump Time on companion panels caused by edge loads re-anchoring the view",
+        "Fixed edge loader staying locked on companion panels after a superseded page load",
+        "Fixed History tab timestamps to use broker time",
+        "Fixed History profit to match MT5's own Profit column",
+      ], fa: { t: "رفع باگ‌ها", b: [
+        "نمودار خالی (نما به فراتر از داده اسکرول شده) پس از قطع اینترنت/MT5 اصلاح شد؛ نما حالا خودش بازیابی می‌شود",
+        "کندل‌های جاافتاده پس از بارگذاری ناموفق اصلاح شد؛ لبه زنده هنگام تشخیص شکاف خودکار بازسازی می‌شود",
+        "خطای نمودار هنگام به‌روزرسانی کندل زنده با ترمیم خودکار لبه زنده اصلاح شد",
+        "شکاف ۲ تا ۴ ثانیه‌ای در تایم‌فریم ۱ ثانیه پس از پرش به لبه زنده یا صفحه‌بندی به جلو اصلاح شد (ثانیه‌های زنده فلش‌نشده حالا ادغام می‌شوند)",
+        "Open/High/Low نادرست روی کندل در حال بسته شدن هنگام چرخش باکت بزرگ‌ترین تایم‌فریم (ابتدای ساعت/روز) اصلاح شد",
+        "نمای نیمه‌پنهان پس از Jump Time روی پنل‌های همراه که ناشی از لنگر شدن دوباره نما توسط بارگذاری لبه‌ها بود اصلاح شد",
+        "قفل ماندن بارگذارِ لبه روی پنل‌های همراه پس از یک بارگذاری صفحه منسوخ‌شده اصلاح شد",
+        "زمان‌های تب History اصلاح شد تا از زمان بروکر استفاده کنند",
+        "سود History اصلاح شد تا با ستون Profit خود MT5 یکی باشد",
+      ] } },
+      { t: "Performance", b: [
+        "Derived timeframe tables are now rebuilt from the next-smaller timeframe instead of all 1s rows (e.g. 1D reads at most 6 4h rows instead of up to 86,400 1s rows)",
+        "Live candles per timeframe are now kept in RAM and updated in O(1) per tick instead of re-merging the whole bucket",
+        "Live position updates are coalesced so only the newest state is delivered to the UI",
+        "Off-screen history rows skip layout and paint",
+      ], fa: { t: "عملکرد", b: [
+        "جدول‌های تایم‌فریم مشتق‌شده حالا از تایم‌فریم کوچک‌تر بعدی بازسازی می‌شوند، نه از همه ردیف‌های ۱ ثانیه‌ای (مثلاً 1D حداکثر ۶ ردیف 4h می‌خواند به‌جای تا ۸۶٬۴۰۰ ردیف ۱ ثانیه‌ای)",
+        "کندل‌های زنده هر تایم‌فریم حالا در RAM نگه داشته می‌شوند و با هر تیک در O(1) به‌روز می‌شوند، نه با ادغام دوباره کل باکت",
+        "به‌روزرسانی‌های زنده پوزیشن‌ها ادغام می‌شوند تا فقط جدیدترین وضعیت به رابط برسد",
+        "ردیف‌های History خارج از صفحه، چیدمان و رسم را رد می‌کنند",
+      ] } },
+      { t: "Internal", b: [
+        "Added trade_engine.py (order execution, lot sizing, commission learning) running inside the sync process, the only MT5 owner",
+        "Added new bridge APIs for trade open / pending / modify / cancel / close / risk-free, history requests and settings load/save",
+        "Added new live-queue message types for positions, trade results, symbol specs and trade history",
+        "Live candle push now carries the broker clock (server_msc)",
+      ], fa: { t: "داخلی", b: [
+        "trade_engine.py (اجرای سفارش، تعیین حجم، یادگیری کارمزد) اضافه شد که داخل فرایند sync، تنها مالک MT5، اجرا می‌شود",
+        "APIهای جدید Bridge برای باز کردن / Pending / تغییر / لغو / بستن / Risk-free معامله، درخواست‌های History و بارگذاری/ذخیره تنظیمات اضافه شد",
+        "انواع جدید پیام صف زنده برای پوزیشن‌ها، نتایج معاملات، مشخصات نماد و تاریخچه معاملات اضافه شد",
+        "ارسال کندل زنده حالا ساعت بروکر (server_msc) را هم حمل می‌کند",
+      ] } },
+    ],
+  },
+  {
+    v: "2.0.0",
+    updates: [
+      { t: "Preset & UI Improvements", b: [
+        "Changed preset dropdown placeholders from \"Default\" to \"-\" for Object and Canvas presets.",
+        "Reset the preset label to \"-\" whenever a style or appearance field is manually edited, preventing stale preset matches.",
+        "Added a Modify action to Object and Canvas preset rows for renaming or updating existing presets without applying them.",
+        "Updated duplicate preset handling to overwrite the existing preset instead of creating a duplicate.",
+        "Adjusted the Canvas Settings preset caret size to match the Object preset dropdown.",
+      ], fa: { t: "بهبود پریست و رابط", b: [
+        "متن جایگزین دراپ‌داون پریست از «Default» به «-» برای پریست‌های Object و Canvas تغییر کرد.",
+        "برچسب پریست هر بار که یک فیلد استایل یا ظاهر به‌صورت دستی ویرایش شود به «-» بازنشانی می‌شود تا از تطبیق کهنه پریست جلوگیری شود.",
+        "اکشن Modify به ردیف‌های پریست Object و Canvas اضافه شد تا بتوان پریست‌های موجود را بدون اعمال، تغییر نام داد یا به‌روز کرد.",
+        "مدیریت پریست تکراری به‌روز شد: به‌جای ساختن پریست تکراری، پریست موجود بازنویسی می‌شود.",
+        "اندازه فلش پریست در تنظیمات Canvas با دراپ‌داون پریست Object هماهنگ شد.",
+      ] } },
+      { t: "Axis Lock Improvements", b: [
+        "Added Shift-based axis locking for Trend Line points during placement and dragging, dynamically snapping horizontally or vertically based on the cursor angle relative to the anchor point.",
+        "Added Shift-based horizontal locking for Rectangle, Fib Retracement, and Fib Expansion corner points.",
+        "Rectangle edge-midpoint handles remain unaffected.",
+        "Fib Expansion axis locking applies only to the third floating point; the first two clicks remain unchanged.",
+        "Price is frozen at the moment Shift is pressed during horizontal locking.",
+      ], fa: { t: "بهبود قفل محور", b: [
+        "قفل محور مبتنی بر Shift برای نقاط Trend Line هنگام قرار دادن و کشیدن اضافه شد، که بر اساس زاویه نشانگر نسبت به نقطه لنگر به‌صورت پویا افقی یا عمودی می‌چسبد.",
+        "قفل افقی مبتنی بر Shift برای نقاط گوشه Rectangle، Fib Retracement و Fib Expansion اضافه شد.",
+        "دستگیره‌های نقطه میانی لبه مستطیل بدون تغییر می‌مانند.",
+        "قفل محور Fib Expansion فقط برای نقطه شناور سوم اعمال می‌شود؛ دو کلیک اول بدون تغییرند.",
+        "قیمت هنگام قفل افقی در لحظه فشردن Shift ثابت می‌شود.",
+      ] } },
+      { t: "Line Selection & Axis Interaction", b: [
+        "Replaced the selected horizontal line highlight glow with a native price-axis label.",
+        "Replaced the selected vertical line highlight glow with a native time-axis label.",
+        "Added a small anchor-dot handle at the axis border for selected horizontal and vertical lines.",
+        "Added a Price field to the Horizontal Line settings panel for direct price editing, rounded to two decimal places.",
+        "Fixed axis-decoration rendering to correctly apply the DPR transform, preventing misplaced anchor dots and time labels.",
+      ], fa: { t: "انتخاب خط و تعامل با محور", b: [
+        "درخشش هایلایت خط افقی انتخاب‌شده با برچسب بومی محور قیمت جایگزین شد.",
+        "درخشش هایلایت خط عمودی انتخاب‌شده با برچسب بومی محور زمان جایگزین شد.",
+        "یک دستگیره کوچک نقطه لنگر روی مرز محور برای خطوط افقی و عمودی انتخاب‌شده اضافه شد.",
+        "فیلد Price به پنل تنظیمات Horizontal Line اضافه شد تا قیمت مستقیم ویرایش شود، گرد شده تا دو رقم اعشار.",
+        "رندر دکوراسیون محور اصلاح شد تا تبدیل DPR درست اعمال شود و از جابه‌جایی نقاط لنگر و برچسب‌های زمان جلوگیری شود.",
+      ] } },
+      { t: "Delete Behavior & Tool Guide", b: [
+        "Updated Delete to remove only the currently selected object(s); Shift + Delete now clears all objects.",
+        "Made the tool-hint toast theme-aware for both light and dark themes.",
+        "Added a Show Tool Guide Text option to the Configuration tab.",
+        "Tool guide visibility can now be toggled instantly without restarting the application.",
+      ], fa: { t: "رفتار حذف و راهنمای ابزار", b: [
+        "Delete به‌روز شد تا فقط شیء(های) انتخاب‌شده فعلی را حذف کند؛ Shift + Delete حالا همه اشیا را پاک می‌کند.",
+        "توست راهنمای ابزار برای هر دو تم روشن و تیره هماهنگ با تم شد.",
+        "گزینه Show Tool Guide Text به تب Configuration اضافه شد.",
+        "نمایش راهنمای ابزار حالا بدون راه‌اندازی مجدد برنامه بلافاصله قابل تغییر است.",
+      ] } },
+      { t: "Cursor & Rectangle Selection", b: [
+        "Updated the object-hover cursor from \"move\" to \"pointer\" for clearer selection behavior.",
+        "Changed Rectangle hit-testing to border-only, preventing the filled area from triggering selection.",
+        "Kept rectangle borders selectable even when their opacity is set to 0%.",
+      ], fa: { t: "انتخاب نشانگر و مستطیل", b: [
+        "نشانگر هاور شیء برای وضوح بیشتر انتخاب از «move» به «pointer» تغییر کرد.",
+        "تشخیص برخورد Rectangle فقط روی حاشیه شد تا ناحیه پرشده انتخاب را فعال نکند.",
+        "حاشیه مستطیل‌ها حتی وقتی شفافیتشان روی ۰٪ باشد قابل انتخاب ماند.",
+      ] } },
+      { t: "Extended Timeframes", b: [
+        "Added 4H and 1D candle timeframes with dedicated candles_4h and candles_1d cache tables.",
+        "Integrated the new timeframes into the existing aggregation pipeline used by lower timeframes.",
+        "Disabled the Daily Break vertical-line overlay for 4H and 1D to prevent excessive line rendering.",
+        "Updated the timeframe label so 86400s is displayed as 1D instead of 24h.",
+      ], fa: { t: "تایم‌فریم‌های گسترش‌یافته", b: [
+        "تایم‌فریم‌های کندل 4H و 1D با جدول‌های کش اختصاصی candles_4h و candles_1d اضافه شد.",
+        "تایم‌فریم‌های جدید در خط لوله تجمیع موجود که تایم‌فریم‌های پایین‌تر استفاده می‌کنند ادغام شدند.",
+        "پوشش خط عمودی Daily Break برای 4H و 1D غیرفعال شد تا از رسم بیش از حد خطوط جلوگیری شود.",
+        "برچسب تایم‌فریم به‌روز شد تا ۸۶۴۰۰ ثانیه به‌جای 24h به‌صورت 1D نمایش داده شود.",
+      ] } },
+      { t: "Per-Object Timeframe Visibility", b: [
+        "Added a Timeframes panel to object settings with Seconds, Minutes, and Hours groups and nine timeframe toggles.",
+        "Added timeframe-based object visibility, allowing objects to be shown or hidden independently for each timeframe.",
+        "Multi-Chart panels now evaluate object visibility independently according to their own active timeframe.",
+        "Persisted per-object timeframe visibility across save/load operations.",
+        "Preserved timeframe visibility when cloning objects with Alt + Drag.",
+        "Existing objects remain fully visible on all timeframes until explicitly configured.",
+      ], fa: { t: "نمایش Object بر اساس تایم‌فریم", b: [
+        "پنل Timeframes با گروه‌های Seconds، Minutes و Hours و نه کلید تایم‌فریم به تنظیمات Object اضافه شد.",
+        "نمایش Object بر اساس تایم‌فریم اضافه شد که اجازه می‌دهد اشیا برای هر تایم‌فریم مستقل نمایش یا مخفی شوند.",
+        "پنل‌های Multi-Chart حالا نمایش Object را مستقل و بر اساس تایم‌فریم فعال خودشان ارزیابی می‌کنند.",
+        "نمایش Object بر اساس تایم‌فریم در عملیات ذخیره/بارگذاری ماندگار شد.",
+        "نمایش تایم‌فریم هنگام کلون کردن اشیا با Alt + Drag حفظ می‌شود.",
+        "اشیای موجود تا زمانی که صریحاً تنظیم نشوند روی همه تایم‌فریم‌ها کاملاً قابل مشاهده می‌مانند.",
+      ] } },
+      { t: "Canvas Presets & Theme Refinements", b: [
+        "Replaced the single Default Canvas preset with four built-in presets: Default Dark, Default Light, Ivory White, and Emerald Black.",
+        "Each built-in preset now includes its own theme, candle, grid, ask, and Daily Break colors.",
+        "Built-in presets are protected from deletion and modification.",
+        "Removed the standalone Enable Dark Theme checkbox; theme selection is now managed directly through Canvas presets.",
+        "Updated the default candle palette to match the Default Dark preset and increased defaultsRev to 3.",
+        "Updated the default Daily Break line color to match the Default Dark theme.",
+        "Reserved built-in preset names to prevent custom presets from using conflicting names.",
+        "Updated the titlebar icon to use a CSS mask so it dynamically follows the active theme.",
+        "Updated symbol dropdown and object-panel selection highlights to use the theme-aware Selector color.",
+        "Decoupled selected UI accents from the user-editable Selector color where appropriate.",
+        "Removed dashed selection outlines from rectangles; selected rectangles now display only their handles.",
+        "Removed the unused canvasDarkThemeCheckbox DOM reference.",
+      ], fa: { t: "پریست‌های Canvas و بهبود تم‌ها", b: [
+        "پریست واحد Default Canvas با چهار پریست داخلی جایگزین شد: Default Dark، Default Light، Ivory White و Emerald Black.",
+        "هر پریست داخلی حالا تم، کندل، شبکه، ask و رنگ‌های Daily Break خودش را دارد.",
+        "پریست‌های داخلی از حذف و تغییر محافظت می‌شوند.",
+        "چک‌باکس مستقل Enable Dark Theme حذف شد؛ انتخاب تم حالا مستقیماً از طریق پریست‌های Canvas مدیریت می‌شود.",
+        "پالت کندل پیش‌فرض با پریست Default Dark هماهنگ شد و defaultsRev به ۳ افزایش یافت.",
+        "رنگ پیش‌فرض خط Daily Break با تم Default Dark هماهنگ شد.",
+        "نام‌های پریست داخلی رزرو شدند تا پریست‌های سفارشی از نام‌های متداخل استفاده نکنند.",
+        "آیکون نوار عنوان به‌روز شد تا از ماسک CSS استفاده کند و به‌صورت پویا از تم فعال پیروی کند.",
+        "هایلایت انتخاب دراپ‌داون نماد و پنل Object به‌روز شد تا از رنگ Selector هماهنگ با تم استفاده کند.",
+        "لهجه‌های رنگی انتخاب رابط، در جاهایی که مناسب بود، از رنگ Selector قابل ویرایش کاربر جدا شدند.",
+        "طرح‌های خط‌چین انتخاب از مستطیل‌ها حذف شد؛ مستطیل‌های انتخاب‌شده حالا فقط دستگیره‌هایشان را نشان می‌دهند.",
+        "ارجاع DOM بلااستفاده canvasDarkThemeCheckbox حذف شد.",
+      ] } },
+      { t: "Precision Time Mapping", b: [
+        "Fixed continuous Pixel-to-Logical time mapping to eliminate timeframe-dependent drag snapping.",
+        "Preserved precise object positioning consistently when switching between timeframes.",
+      ], fa: { t: "نگاشت دقیق زمان", b: [
+        "نگاشت پیوسته زمان Pixel-to-Logical اصلاح شد تا چسبیدن کشیدن وابسته به تایم‌فریم حذف شود.",
+        "موقعیت‌دهی دقیق اشیا هنگام جابه‌جایی بین تایم‌فریم‌ها به‌طور یکنواخت حفظ می‌شود.",
+      ] } },
+      { t: "Automatic Timeframe Visibility", b: [
+        "Added an Auto toggle to the Timeframes section for Rectangle, Trend Line, Fib Retracement, and Fib Extension objects.",
+        "Added automatic timeframe selection based on object duration using seven predefined duration tiers.",
+        "Persisted the Auto state per object type in style_settings.json.",
+        "New objects inherit the last saved Auto state for their respective object type.",
+        "Auto timeframe calculations now run only after placement is finalized, single-point drag commits, or Start/End Time field commits.",
+        "Prevented recalculation during live dragging, typing, or whole-object movement.",
+        "Automatically disables Auto when any timeframe row or toggle is manually edited.",
+        "Preserved Auto state and timeframe mappings when cloning objects with Alt + Drag.",
+        "Added backward-compatible autoTf persistence to saved drawn objects.",
+      ], fa: { t: "نمایش خودکار بر اساس تایم‌فریم", b: [
+        "کلید Auto به بخش Timeframes برای اشیای Rectangle، Trend Line، Fib Retracement و Fib Extension اضافه شد.",
+        "انتخاب خودکار تایم‌فریم بر اساس مدت Object با هفت رده از پیش تعیین‌شده اضافه شد.",
+        "وضعیت Auto برای هر نوع Object در style_settings.json ماندگار شد.",
+        "اشیای جدید آخرین وضعیت ذخیره‌شده Auto نوع خودشان را به ارث می‌برند.",
+        "محاسبات خودکار تایم‌فریم فقط پس از نهایی شدن قرارگیری، تأیید کشیدن تک‌نقطه‌ای یا تأیید فیلدهای Start/End Time اجرا می‌شوند.",
+        "از محاسبه مجدد هنگام کشیدن زنده، تایپ یا جابه‌جایی کل Object جلوگیری شد.",
+        "وقتی هر ردیف یا کلید تایم‌فریم به‌صورت دستی ویرایش شود، Auto خودکار غیرفعال می‌شود.",
+        "وضعیت Auto و نگاشت تایم‌فریم‌ها هنگام کلون کردن اشیا با Alt + Drag حفظ می‌شود.",
+        "ماندگاری autoTf سازگار با نسخه‌های قبلی به اشیای رسم‌شده ذخیره‌شده اضافه شد.",
+      ] } },
+      { t: "Replay Stability & Range Preservation", b: [
+        "Fixed replay-mode candle-close jitter on the primary chart, preventing drawn objects from briefly shifting sideways after each bar close.",
+        "Applied the same jitter fix to Multi-Chart companion panels during both tick-rollover and window-resynchronization flows.",
+        "Refactored preserveLogicalRange() into module scope within chart-core.js.",
+        "Exposed preserveLogicalRange() through App.ChartCore so replay-related components can reuse the same range-preservation logic.",
+      ], fa: { t: "پایداری Replay و حفظ بازه", b: [
+        "لرزش بسته شدن کندل در حالت Replay روی نمودار اصلی اصلاح شد و از جابه‌جایی لحظه‌ای افقی اشیای رسم‌شده پس از هر بسته شدن بار جلوگیری می‌کند.",
+        "همین اصلاح لرزش برای پنل‌های همراه Multi-Chart هم در جریان‌های چرخش تیک و همگام‌سازی مجدد پنجره اعمال شد.",
+        "preserveLogicalRange() به محدوده ماژول در chart-core.js بازسازی (Refactor) شد.",
+        "preserveLogicalRange() از طریق App.ChartCore در دسترس گذاشته شد تا اجزای مرتبط با Replay از همان منطق حفظ بازه استفاده کنند.",
+      ] } },
+      { t: "Configurable Project Root", b: [
+        "Added support for selecting the project root path during the initial setup process.",
+        "The selected root path is now used as the default location for project data and configuration.",
+      ], fa: { t: "ریشه پروژه قابل تنظیم", b: [
+        "پشتیبانی از انتخاب مسیر ریشه پروژه در فرایند راه‌اندازی اولیه اضافه شد.",
+        "مسیر ریشه انتخاب‌شده حالا به‌عنوان محل پیش‌فرض داده‌ها و پیکربندی پروژه استفاده می‌شود.",
+      ] } },
+    ],
+  },
+  {
+    v: "1.0.0",
+    updates: [
+      { t: "Changes", b: [
+        "Initial stable release of MetaTrader Tick Explorer for Windows.",
+      ], fa: { t: "انتشار اولیه", b: [
+        "انتشار پایدار اولیه MetaTrader Tick Explorer برای ویندوز.",
+      ] } },
+    ],
+  },
+];

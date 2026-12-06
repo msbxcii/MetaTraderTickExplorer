@@ -105,7 +105,9 @@ if _IS_WINDOWS:
     # swallowed it into a debug-log line the user never saw. Declaring the
     # real prototypes below fixes that at the root instead of guessing at
     # symptoms again.
-    _user32 = ctypes.windll.user32
+    # v137: PRIVATE handle (see win_drag.py): ctypes.windll.user32 is one shared
+    # object per process and pywebview/pythonnet may re-declare its prototypes.
+    _user32 = ctypes.WinDLL("user32", use_last_error=True)
 
     class _RECT(ctypes.Structure):
         _fields_ = [
@@ -201,6 +203,110 @@ if _IS_WINDOWS:
         _user32.GetMonitorInfoW(monitor, ctypes.byref(info))
         rm = info.rcMonitor
         return rm.left, rm.top, rm.right - rm.left, rm.bottom - rm.top
+
+    # v136: make the frameless window a normal native top-level window:
+    # thick-frame/maximize styles (Snap, Win+Arrows, FancyZones, taskbar
+    # respect), no client-area frame, native move/resize loops, no topmost.
+    _comctl32 = ctypes.WinDLL("comctl32", use_last_error=True)
+    _LRESULT = ctypes.c_ssize_t
+    _SUBCLASSPROC = ctypes.WINFUNCTYPE(
+        _LRESULT, _wintypes.HWND, ctypes.c_uint, _wintypes.WPARAM,
+        _wintypes.LPARAM, ctypes.c_size_t, ctypes.c_size_t,
+    )
+    _comctl32.SetWindowSubclass.restype = _wintypes.BOOL
+    _comctl32.SetWindowSubclass.argtypes = [
+        _wintypes.HWND, _SUBCLASSPROC, ctypes.c_size_t, ctypes.c_size_t]
+    _comctl32.DefSubclassProc.restype = _LRESULT
+    _comctl32.DefSubclassProc.argtypes = [
+        _wintypes.HWND, ctypes.c_uint, _wintypes.WPARAM, _wintypes.LPARAM]
+    _user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+    _user32.GetWindowLongPtrW.argtypes = [_wintypes.HWND, ctypes.c_int]
+    _user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+    _user32.SetWindowLongPtrW.argtypes = [
+        _wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+    _user32.IsZoomed.restype = _wintypes.BOOL
+    _user32.IsZoomed.argtypes = [_wintypes.HWND]
+    _user32.ShowWindow.restype = _wintypes.BOOL
+    _user32.ShowWindow.argtypes = [_wintypes.HWND, ctypes.c_int]
+    _user32.PostMessageW.restype = _wintypes.BOOL
+    _user32.PostMessageW.argtypes = [
+        _wintypes.HWND, ctypes.c_uint, _wintypes.WPARAM, _wintypes.LPARAM]
+    _user32.ReleaseCapture.restype = _wintypes.BOOL
+
+    class _MINMAXINFO(ctypes.Structure):
+        _fields_ = [
+            ("ptReserved", _wintypes.POINT), ("ptMaxSize", _wintypes.POINT),
+            ("ptMaxPosition", _wintypes.POINT),
+            ("ptMinTrackSize", _wintypes.POINT),
+            ("ptMaxTrackSize", _wintypes.POINT),
+        ]
+
+    _GWL_STYLE = -16
+    _WS_THICKFRAME, _WS_MAXIMIZEBOX = 0x00040000, 0x00010000
+    _WS_MINIMIZEBOX, _WS_SYSMENU = 0x00020000, 0x00080000
+    _WM_GETMINMAXINFO, _WM_NCCALCSIZE = 0x0024, 0x0083
+    _WM_NCLBUTTONDOWN = 0x00A1
+    _SW_MAXIMIZE, _SW_RESTORE = 3, 9
+    _HT = {"w": 10, "e": 11, "n": 12, "nw": 13, "ne": 14, "s": 15,
+           "sw": 16, "se": 17}
+    _subclass_refs = {}  # keep callbacks alive
+
+    def _win32_make_native(hwnd, min_size):
+        """Add the native frame styles and drop the visible frame."""
+        def proc(h, msg, wp, lp, uid, ref):
+            if msg == _WM_NCCALCSIZE and wp:
+                return 0  # client area = whole window (no native frame)
+            r = _comctl32.DefSubclassProc(h, msg, wp, lp)
+            if msg == _WM_GETMINMAXINFO:
+                try:
+                    mm = ctypes.cast(lp, ctypes.POINTER(_MINMAXINFO)).contents
+                    mon = _user32.MonitorFromWindow(h, _MONITOR_DEFAULTTONEAREST)
+                    info = _MONITORINFO()
+                    info.cbSize = ctypes.sizeof(_MONITORINFO)
+                    _user32.GetMonitorInfoW(mon, ctypes.byref(info))
+                    wa, rm = info.rcWork, info.rcMonitor
+                    mm.ptMaxPosition.x = wa.left - rm.left  # taskbar respected
+                    mm.ptMaxPosition.y = wa.top - rm.top
+                    mm.ptMaxSize.x = wa.right - wa.left
+                    mm.ptMaxSize.y = wa.bottom - wa.top
+                    mw, mh = min_size()
+                    mm.ptMinTrackSize.x, mm.ptMinTrackSize.y = int(mw), int(mh)
+                except Exception:
+                    pass
+                return 0
+            return r
+        cb = _SUBCLASSPROC(proc)
+        _subclass_refs[hwnd] = cb
+        if not _comctl32.SetWindowSubclass(hwnd, cb, 1, 0):
+            return False
+        st = _user32.GetWindowLongPtrW(hwnd, _GWL_STYLE)
+        st |= (_WS_THICKFRAME | _WS_MAXIMIZEBOX | _WS_MINIMIZEBOX | _WS_SYSMENU)
+        _user32.SetWindowLongPtrW(hwnd, _GWL_STYLE, st)
+        # SWP_NOMOVE|NOSIZE|NOZORDER|NOACTIVATE|FRAMECHANGED, and no topmost
+        _user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0004 | 0x0010 | 0x0020)
+        _win32_set_topmost(hwnd, False)
+        return True
+
+    def _win32_is_zoomed(hwnd):
+        return bool(_user32.IsZoomed(hwnd))
+
+    def _win32_show(hwnd, maximize):
+        _user32.ShowWindow(hwnd, _SW_MAXIMIZE if maximize else _SW_RESTORE)
+
+    _user32.GetAsyncKeyState.restype = ctypes.c_short
+    _user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+
+    def _win32_native_nc_drag(hwnd, ht):
+        """Hand the current mouse press to Windows' own move/size loop.
+        v137: does nothing if the button was already released (the JS->Python
+        call is async); otherwise the OS loop would stick to the cursor."""
+        if not (_user32.GetAsyncKeyState(0x01) & 0x8000):
+            return
+        pt = _wintypes.POINT()
+        _user32.GetCursorPos(ctypes.byref(pt))
+        _user32.ReleaseCapture()
+        lp = ((pt.y & 0xFFFF) << 16) | (pt.x & 0xFFFF)
+        _user32.PostMessageW(hwnd, _WM_NCLBUTTONDOWN, ht, lp)
 
     def _win32_find_hwnd(title):
         hwnd = _user32.FindWindowW(None, title)
@@ -455,6 +561,34 @@ class ChartBridge:
             counts.append(opened - closed)
             closed += last[i]
         return {"c": counts, "lo": lo, "hi": hi}
+
+    def get_range_hl(self, start, end):
+        """v133: exact Highest High / Lowest Low of the 1s candles in [start, end] (seconds, both ends inclusive).
+        Used by rectangle AutoFit so the result never depends on the timeframe the rectangle is viewed on.
+        Unflushed live tail (overlay) is merged. Returns {"hi", "lo"} or None when the range holds no candle."""
+        try:
+            start = int(start); end = int(end)
+        except (TypeError, ValueError):
+            return None
+        if end < start:
+            return None
+        with self._live_overlay_lock:
+            per_tf = self._live_overlay.get(1)
+            ov = [(c["low"], c["high"]) for t, c in per_tf.items() if start <= t <= end] if per_tf else []
+        try:
+            with self._lock:
+                mn, mx = self._conn.execute(
+                    "SELECT MIN(low), MAX(high) FROM candles_1s WHERE bucket_start_ms >= ? AND bucket_start_ms < ?",
+                    (start * 1000, (end + 1) * 1000)).fetchone()
+        except Exception as e:
+            self._logger.warning(f"get_range_hl: failed: {e}")
+            return None
+        for l, h in ov:
+            mn = l if mn is None else min(mn, l)
+            mx = h if mx is None else max(mx, h)
+        if mn is None or mx is None:
+            return None
+        return {"hi": float(mx), "lo": float(mn)}
 
     def get_history_set(self, timeframe_seconds=None, limit=None):
         """Return a bounded latest partition.
@@ -947,17 +1081,16 @@ class ChartBridge:
         frontend at startup (style-defaults.js) to repopulate its in-memory
         cache."""
         if self._style_store is None:
-            return {"defaults": {}, "presets": {}, "autoTf": {}}
+            return {"defaults": {}, "presets": {}}
         try:
             return self._style_store.load()
         except Exception as e:
             self._logger.warning(f"get_style_settings: failed: {e}")
-            return {"defaults": {}, "presets": {}, "autoTf": {}}
+            return {"defaults": {}, "presets": {}}
 
     def save_style_settings(self, settings):
         """Overwrite the on-disk store with the frontend's current full set
-        of per-type default styles, named presets, and (v71 Update 1) the
-        per-type Timeframes-panel Auto toggle memory. Called (debounced)
+        of per-type default styles, and named presets. Called (debounced)
         whenever any of these change — see style-defaults.js."""
         if self._style_store is None:
             return False
@@ -965,11 +1098,9 @@ class ChartBridge:
             settings = settings or {}
             defaults = settings.get("defaults") if isinstance(settings, dict) else None
             presets = settings.get("presets") if isinstance(settings, dict) else None
-            auto_tf = settings.get("autoTf") if isinstance(settings, dict) else None
             return self._style_store.save(
                 defaults if isinstance(defaults, dict) else {},
                 presets if isinstance(presets, dict) else {},
-                auto_tf if isinstance(auto_tf, dict) else {},
             )
         except Exception as e:
             self._logger.warning(f"save_style_settings: failed: {e}")
@@ -1079,7 +1210,7 @@ class ChartBridge:
         if not self._ui_zoom_first:
             return
         self._ui_zoom_first = False
-        if zoom <= 1.05 or self._maximized:
+        if zoom <= 1.05 or self.window_is_maximized():
             return
         l, t, r, b = _win32_get_rect(hwnd)
         wl, wt, ww, wh = _win32_work_area(hwnd)
@@ -1695,6 +1826,69 @@ class ChartBridge:
         # this stays valid for the whole run even after a symbol switch.
         self._window_title = title
         self._hwnd_cache = None
+        self._native = False
+        # v137: apply the native frame styles ON THE WINDOW'S OWN GUI THREAD.
+        # v136 used only events.shown, but pywebview runs 'shown' handlers on a
+        # fresh worker thread, and SetWindowSubclass() fails when called from a
+        # thread that does not own the window. So _win32_make_native() returned
+        # False, self._native stayed False and the page silently fell back to
+        # the manual SetWindowPos drag - which Windows never treats as a real
+        # window move, so Snap Layouts / edge-snap never appeared.
+        # 'before_show' runs synchronously on the GUI thread; 'shown' stays as a
+        # retry and marshals itself onto that thread.
+        if _IS_WINDOWS:
+            for ev in ("before_show", "shown"):
+                try:
+                    getattr(self._window.events, ev).__iadd__(self._v136_make_native)
+                except Exception as e:
+                    self._logger.warning(f"native window hook '{ev}' failed: {e}")
+
+    def _run_on_gui_thread(self, fn):
+        """Run fn on the thread that owns the WinForms window."""
+        native = getattr(self._window, "native", None)
+        if native is not None:
+            try:
+                if native.InvokeRequired:
+                    from System import Func, Type
+                    native.Invoke(Func[Type](fn))
+                    return
+            except Exception as e:
+                self._logger.warning(f"native window: GUI-thread dispatch failed: {e}")
+                return  # never run it off-thread: it would fail again
+        fn()
+
+    def _hwnd_from_native(self):
+        native = getattr(self._window, "native", None)
+        try:
+            return int(native.Handle.ToInt64()) if native is not None else None
+        except Exception:
+            return None
+
+    def _v136_make_native(self, *a):
+        if not _IS_WINDOWS or self._native:
+            return
+
+        def work():
+            if self._native:
+                return
+            hwnd = self._hwnd_from_native() or self._hwnd()
+            if not hwnd:
+                self._logger.warning("native window: HWND not found yet, will retry")
+                return
+            try:
+                ok = bool(_win32_make_native(
+                    hwnd, lambda: (self._min_w, self._min_h)))
+            except Exception as e:
+                self._logger.warning(f"native window setup failed: {e}")
+                return
+            if ok:
+                self._hwnd_cache = hwnd
+                self._native = True
+                self._logger.info("native window styles applied (Snap / Win+Arrows enabled)")
+            else:
+                self._logger.warning("native window setup returned False (SetWindowSubclass failed)")
+
+        self._run_on_gui_thread(work)
 
     def _hwnd(self):
         if not _IS_WINDOWS or not self._window_title:
@@ -1726,42 +1920,27 @@ class ChartBridge:
             self._logger.debug(f"window_close failed: {e}")
 
     def window_toggle_maximize(self):
-        """Pseudo-maximize/restore. pywebview frameless windows don't wire
-        up to the OS's real maximize (see project notes / upstream
-        pywebview issue #1420 - it behaves like fullscreen instead), so
-        this fakes it: remembers the current geometry, then resizes/moves
-        the window to cover the current monitor's work area; a second
-        call restores the remembered geometry. Returns the new
-        is_maximized state so the frontend can flip the button's icon.
-
-        Goes through the real Win32 HWND (see _win32_* helpers above)
-        rather than pywebview's own move()/resize(), which is what was
-        causing the persistent few-pixel offset (window creeping right,
-        a barely-visible gap on the left) - pywebview's Window.x/y/width/
-        height on WinForms just echo back the last values *we* set, so
-        self-calibrating against them corrected nothing. GetWindowRect/
-        SetWindowPos read and set the OS's actual pixel geometry.
-        """
+        """v136: real OS maximize/restore (work area, taskbar visible).
+        Returns the new is-maximized state."""
         if self._window is None:
             return False
         hwnd = self._hwnd()
         try:
-            if hwnd:
+            if hwnd and self._native:
+                _win32_show(hwnd, not _win32_is_zoomed(hwnd))
+                return _win32_is_zoomed(hwnd)
+            if hwnd:  # fallback if native styles could not be applied
                 if self._maximized and self._restore_geometry:
                     x, y, w, h = self._restore_geometry
-                    _win32_set_rect(hwnd, x, y, w, h, topmost=False)
+                    _win32_set_rect(hwnd, x, y, w, h)
                     self._maximized = False
                 else:
                     l, t, r, b = _win32_get_rect(hwnd)
                     self._restore_geometry = (l, t, r - l, b - t)
-                    x, y, w, h = _win32_full_monitor(hwnd)
-                    _win32_set_rect(hwnd, x, y, w, h, topmost=True)
+                    x, y, w, h = _win32_work_area(hwnd)
+                    _win32_set_rect(hwnd, x, y, w, h)
                     self._maximized = True
             else:
-                # Non-Windows (or HWND not found) fallback: the older,
-                # pywebview-only approach. Still self-calibrates once,
-                # which is enough on platforms without the WinForms
-                # echo-back quirk.
                 if self._maximized and self._restore_geometry:
                     w, h, x, y = self._restore_geometry
                     self._window.resize(w, h)
@@ -1780,28 +1959,44 @@ class ChartBridge:
             self._logger.debug(f"window_toggle_maximize failed: {e}")
         return self._maximized
 
-    def window_set_topmost(self, on):
-        """v105: while pseudo-maximized the window is topmost only when it is
-        the active one, so Alt+Tab / other apps can come in front of it."""
-        if self._window is None or not self._maximized:
-            return
+    def window_is_maximized(self):
+        """v136: lets the page sync its icon after Snap / Win+Up."""
+        hwnd = self._hwnd()
+        if hwnd and self._native:
+            return _win32_is_zoomed(hwnd)
+        return bool(self._maximized)
+
+    def window_native_drag(self, edge=None):
+        """v136: start the OS move (edge None) or resize loop; returns
+        False if unavailable so the page uses the manual drag fallback."""
+        hwnd = self._hwnd()
+        if not (hwnd and self._native):
+            return False
         try:
-            hwnd = self._hwnd()
-            if hwnd:
-                _win32_set_topmost(hwnd, bool(on))
+            if edge is None:
+                ht = 2  # HTCAPTION
+            elif edge in _HT:
+                if _win32_is_zoomed(hwnd):
+                    return True
+                ht = _HT[edge]
+            else:
+                return False
+            # v137: the press was captured by the WebView2 child window, which
+            # shares the form's input queue. ReleaseCapture() only works from
+            # the GUI thread (js_api calls arrive on a worker thread, where it
+            # silently did nothing and the OS move loop never started).
+            self._run_on_gui_thread(lambda: _win32_native_nc_drag(hwnd, ht))
+            return True
         except Exception as e:
-            self._logger.debug(f"window_set_topmost failed: {e}")
+            self._logger.debug(f"window_native_drag failed: {e}")
+            return False
+
+    def window_set_topmost(self, on):
+        """v136: kept for compatibility; the window is never topmost."""
+        return None
 
     def _leave_maximized(self):
-        """v105: a manual drag/resize ends pseudo-maximize, so drop topmost too."""
-        if self._maximized:
-            self._maximized = False
-            try:
-                hwnd = self._hwnd()
-                if hwnd:
-                    _win32_set_topmost(hwnd, False)
-            except Exception as e:
-                self._logger.debug(f"_leave_maximized failed: {e}")
+        self._maximized = False
 
     _MIN_W, _MIN_H = 800, 500
 

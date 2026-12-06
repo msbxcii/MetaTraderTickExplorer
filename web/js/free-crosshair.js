@@ -1,3 +1,5 @@
+// v133: GAP = 15px (shared by vertical lines / Daily Break / news lines, see drawing-engine.js App.VGap).
+// v133: magnet {hOnly:true} = horizontal-only snap (x -> nearest candle, mid-point rule; y stays free).
 // v131: Market Profile hook - the hovered candle's Low/High + live flag travel with the sync (pf) and are drawn via market-profile.js.
 // v130: multichart - if the hovered panel's tf is HIGHER than a panel's own, that panel shows
 // only the horizontal price line + 2 vertical lines (open/close of the reference candle nearest
@@ -29,8 +31,10 @@
   // v127: every attached chart joins this list; the hovered chart broadcasts
   // its (time, price) so all other charts draw a synced crosshair.
   var ALL = [];
+  // v133: hovered panel + its current (nearest) candle open - read by the S shortcut (panel sync).
+  var HOVER = { chart: null, op: null, tf: 0 };
   var DASH = { 0: "solid", 1: "dotted", 2: "dashed", 3: "dashed", 4: "dotted" };
-  // v128: vertical line breaks 10px above High / below Low of the nearest candle.
+  // v128: vertical line breaks 15px (v133) above High / below Low of the nearest candle.
   var GAP = 15;
 
   // Hide only the plain default (arrow) pointer while it is over the plot
@@ -265,6 +269,7 @@
       if (t !== null) { var sd0 = getData && getData(); stf = (sd0 && sd0.tf) || 0; }  // v129
       if (op === undefined) op = null;
       if (pf === undefined) pf = null;  // v131
+      if (t === null) { if (HOVER.chart === chart) HOVER.chart = null; } else { HOVER.chart = chart; HOVER.op = op; HOVER.tf = stf; }  // v133
       for (var k = 0; k < ALL.length; k++) {
         if (!ALL[k].container.isConnected) { ALL.splice(k--, 1); continue; }  // destroyed panel
         if (ALL[k] !== inst) { if (t === null) ALL[k].clear(); else ALL[k].set(t, price, stf, op, pf); }
@@ -318,6 +323,14 @@
       if (price === null) return;
       try { chart.setCrosshairPosition(price, arr[i].time, d.series); } catch (_) {}
     }
+    // v133: fractional logical index under x (same two-coordinate method as timeAt).
+    function logicalAtX(x) {
+      var ts = chart.timeScale(), ref = ts.coordinateToLogical(x);
+      if (ref === null || !isFinite(ref)) return null;
+      var x0 = ts.logicalToCoordinate(ref), x1 = ts.logicalToCoordinate(ref + 1);
+      if (x0 === null || x1 === null || x0 === undefined || x1 === undefined || !(x1 - x0)) return null;
+      return ref + (x - x0) / (x1 - x0);
+    }
     container._fcRefresh = function () { if (pending && !raf) raf = requestAnimationFrame(paint); };
 
     function paint() {
@@ -326,14 +339,20 @@
       var x = pending.x, y = pending.y;
       var ts = chart.timeScale();
       var mg = container._magnet, mdata = mg ? getData() : null, mx = null;
-      if (mg && mdata && mdata.candles) {
+      if (mg && mg.hOnly) {  // v133
+        var hl = mdata && mdata.candles && mdata.candles.length ? logicalAtX(x) : null;
+        var hp = (mdata && mdata.series && y <= container.clientHeight - ts.height()) ? mdata.series.coordinateToPrice(y) : null;
+        var ht = hl === null ? null : nearestOpen(hl, mdata.candles, mdata.tf);
+        mx = hl === null ? null : ts.logicalToCoordinate(Math.round(hl));
+        mg = (ht === null || mx === null || mx === undefined || hp === null || hp === undefined) ? null : { time: ht, price: hp, ct: mdata.candles[Math.max(0, Math.min(mdata.candles.length - 1, Math.round(hl)))].time };
+      } else if (mg && mdata && mdata.candles) {
         // v109: Ctrl magnet - draw the crosshair on the snapped candle point.
         var li = indexOfTime(mdata.candles, mg.time);
         mx = li < 0 ? null : ts.logicalToCoordinate(li);
         if (mx === null || mx === undefined) mg = null;
       } else mg = null;
       if (mg && mdata.series) {
-        try { chart.setCrosshairPosition(mg.price, mg.time, mdata.series); } catch (_) {}
+        try { chart.setCrosshairPosition(mg.price, mg.ct || mg.time, mdata.series); } catch (_) {}  // v133: ct = existing candle time
       } else if (container._fcWasMagnet || (window.App && ((App.currentTool && App.currentTool !== "cursor") || App.interaction))) {
         // Ctrl released, or a drawing tool / handle drag has the overlay canvas
         // on top (the chart's own crosshair gets no mouse events then): drive
@@ -384,5 +403,5 @@
   }
 
   window.App = window.App || {};
-  App.FreeCrosshair = { attach: attach };
+  App.FreeCrosshair = { attach: attach, hover: HOVER };
 })();

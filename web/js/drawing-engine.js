@@ -114,46 +114,6 @@
     return (surface && surface.getTf) ? surface.getTf() : App.currentTf;
   }
 
-  // v71 Update 1/2: "Auto" — when an object's `autoTf` flag is on, its
-  // Timeframes map (above) is derived from its own time span instead of
-  // being hand-edited. hline/vline are excluded everywhere (no time span,
-  // no Auto concept for them at all — see drawing-context-menu.js).
-  // Thresholds are strictly "more than" (per spec), so a duration exactly
-  // on a boundary stays in the lower bucket.
-  var AUTO_THRESHOLDS = [60, 300, 900, 3600, 14400, 86400];
-  function computeAutoMap(durationSeconds) {
-    var enabledCount = 3; // Seconds row (1s/5s/15s) is always included
-    AUTO_THRESHOLDS.forEach(function (t) { if (durationSeconds > t) enabledCount++; });
-    var map = {};
-    TF_SECONDS.forEach(function (tf, i) { map[tf] = i < enabledCount; });
-    return map;
-  }
-  // The object's own time span — start/end don't need to be labeled;
-  // min/max across whatever real-time points it has (2 for trend/rect/fib,
-  // 3 for fibext) is enough and works identically for all of them.
-  function objectDuration(obj) {
-    if (!obj || obj.type === "hline" || obj.type === "vline" || !obj.points) return null;
-    var lo = null, hi = null;
-    obj.points.forEach(function (p) {
-      if (p && typeof p.time === "number") {
-        if (lo === null || p.time < lo) lo = p.time;
-        if (hi === null || p.time > hi) hi = p.time;
-      }
-    });
-    if (lo === null || hi === null) return null;
-    return Math.abs(hi - lo);
-  }
-  // Called only at the moments spec allows: a placement's final click, or
-  // an existing point's drag ending (resize) — NEVER on a live in-progress
-  // placement/drag position or on a whole-object move, which must stay
-  // completely free of this calculation (see onCanvasMouseUp/
-  // handleCursorMouseUp below).
-  function applyAutoTimeframes(obj) {
-    if (!obj || !obj.autoTf) return;
-    var dur = objectDuration(obj);
-    if (dur === null) return;
-    obj.timeframes = computeAutoMap(dur);
-  }
 
   // v70.2 Update 1/2/3: holding Shift snaps an in-progress trend-line
   // point (placement OR dragging an existing endpoint) to whichever axis
@@ -268,9 +228,24 @@
 
   // v109: tell the surface's crosshair to draw on the snapped point instead
   // of the raw mouse position (null = back to normal).
+  // v133: trend / rect / vline points always sit on candles (horizontal only). Stored times
+  // may be anywhere; each panel DISPLAYS them on the candle that contains the time (floor), while
+  // placing/dragging snaps to the nearest candle (mid-point rule, Math.round).
+  var SNAP_TYPES = { trend: 1, rect: 1, vline: 1, fib: 1, fibext: 1 };
+  var HSNAP = { hOnly: true };  // crosshair magnet: x on candles, y free
+  function snapLogical(C, time) {
+    var l = C.timeToLogical(time);
+    return l === null || l === undefined ? null : Math.floor(l + 1e-7);
+  }
+  function snapTimeAtX(C, x) {
+    var lg = C.xToLogical(x);
+    return lg === null || lg === undefined ? null : C.logicalToTime(Math.round(lg));
+  }
+
   function setMagnet(surface, pt) {
     var el = surface.container;
     if (!el || (!el._magnet && !pt)) return;
+    if (pt && el._magnet === pt) return;  // v133: same constant snap, nothing to refresh
     el._magnet = pt;
     if (el._fcRefresh) el._fcRefresh();
   }
@@ -758,6 +733,7 @@
       App.interaction = null;
     }
     App.currentTool = toolId;
+    if (SNAP_TYPES[toolId] === 1 && lastHover && lastHover.surface) setMagnet(lastHover.surface, HSNAP);  // v133
     updateToolbarUI();
     surfaces.forEach(function (s) {
       s.canvas.classList.toggle("drawing", toolId !== "cursor");
@@ -939,7 +915,7 @@
       // v21: vline points are stored as real {time, price} — convert the
       // real time into the current timeframe's logical coordinate first,
       // exactly as trend/rect do below.
-      var vl = C.timeToLogical(obj.points[0].time);
+      var vl = snapLogical(C, obj.points[0].time);  // v133
       if (vl === null) return null;
       var x = C.logicalToX(vl);
       if (x === null) return null;
@@ -951,14 +927,14 @@
       // confirmed (see onCanvasMouseDown) — x3/y3 are simply omitted
       // until the third click lands, and every caller that needs them
       // (rendering, hit-testing) already checks for that.
-      var el1 = C.timeToLogical(obj.points[0].time), el2 = C.timeToLogical(obj.points[1].time);
+      var el1 = snapLogical(C, obj.points[0].time), el2 = snapLogical(C, obj.points[1].time);  // v133
       if (el1 === null || el2 === null) return null;
       var ex1 = C.logicalToX(el1), ey1 = C.priceToY(obj.points[0].price);
       var ex2 = C.logicalToX(el2), ey2 = C.priceToY(obj.points[1].price);
       if (ex1 === null || ey1 === null || ex2 === null || ey2 === null) return null;
       var result = { x1: ex1, y1: ey1, x2: ex2, y2: ey2 };
       if (obj.points.length > 2) {
-        var el3 = C.timeToLogical(obj.points[2].time);
+        var el3 = snapLogical(C, obj.points[2].time);  // v133
         var ex3 = el3 !== null ? C.logicalToX(el3) : null;
         var ey3 = C.priceToY(obj.points[2].price);
         if (ex3 !== null && ey3 !== null) { result.x3 = ex3; result.y3 = ey3; }
@@ -969,8 +945,12 @@
     // each point's real time into the current timeframe's logical
     // coordinate first, then to a pixel, exactly as if it were a native
     // logical point.
-    var l1 = C.timeToLogical(obj.points[0].time), l2 = C.timeToLogical(obj.points[1].time);
+    var l1, l2;
+    if (SNAP_TYPES[obj.type] === 1) { l1 = snapLogical(C, obj.points[0].time); l2 = snapLogical(C, obj.points[1].time); }  // v133
+    else { l1 = C.timeToLogical(obj.points[0].time); l2 = C.timeToLogical(obj.points[1].time); }
     if (l1 === null || l2 === null) return null;
+    // v133: trend/rect whose two ends fall on ONE candle of this timeframe are not drawn here.
+    if (l1 === l2 && (obj.type === "trend" || obj.type === "rect") && !obj._preview) return null;
     var x1 = C.logicalToX(l1), y1 = C.priceToY(obj.points[0].price);
     var x2 = C.logicalToX(l2), y2 = C.priceToY(obj.points[1].price);
     if (x1 === null || y1 === null || x2 === null || y2 === null) return null;
@@ -1026,11 +1006,12 @@
       for (var i = 0; i < th.length; i++) {
         var dx = x - th[i].x, dy = y - th[i].y;
         if (Math.sqrt(dx * dx + dy * dy) <= App.HANDLE_HIT) {
-          return { role: "pt" + i };
+          return { role: "pt" + i, movTime: obj.points[i].time };
         }
       }
     } else if (obj.type === "rect") {
       var px = objectPixels(surface, obj);
+      if (!px) return null;  // v133
       var minX = Math.min(px.x1, px.x2), maxX = Math.max(px.x1, px.x2);
       var minY = Math.min(px.y1, px.y2), maxY = Math.max(px.y1, px.y2);
       var corners = [
@@ -1044,9 +1025,12 @@
         if (Math.sqrt(cdx * cdx + cdy * cdy) <= App.HANDLE_HIT) {
           // Find the fixed opposite corner's real {time, price} by
           // matching which stored point is farthest from the dragged one.
-          var oppTime = surface.C.logicalToTime(surface.C.xToLogical(corners[j].opp.x));
-          var oppPrice = surface.C.yToPrice(corners[j].opp.y);
-          return { role: "corner", fixed: { time: oppTime, price: oppPrice } };
+          // v133: display is snapped, so keep the stored point nearest the opposite corner as-is.
+          // v133 Update 4: the opposite corner is not always a stored point (anti-diagonal corners) - take its
+          // time from the stored point on that side in X and its price from the one on that side in Y.
+          var o = corners[j].opp;
+          var fx = Math.abs(px.x1 - o.x) <= Math.abs(px.x2 - o.x) ? 0 : 1, fy = Math.abs(px.y1 - o.y) <= Math.abs(px.y2 - o.y) ? 0 : 1;
+          return { role: "corner", fixed: { time: obj.points[fx].time, price: obj.points[fy].price }, movTime: obj.points[1 - fx].time };
         }
       }
       // v36.9 Fix 2: edge-midpoint handles — checked after the corners
@@ -1070,7 +1054,7 @@
           } else {
             movingIdx = (Math.abs(px.y1 - mids[k].y) <= Math.abs(px.y2 - mids[k].y)) ? 0 : 1;
           }
-          return { role: "mid-" + side, axis: axis, midPointIndex: movingIdx };
+          return { role: "mid-" + side, axis: axis, midPointIndex: movingIdx, movTime: obj.points[movingIdx].time };
         }
       }
     }
@@ -1097,11 +1081,9 @@
       // "the same kind of thing", just a second copy of it.
       name: obj.name,
       folderId: obj.folderId !== undefined ? obj.folderId : null,
+      autoFit: obj.type === "rect" && obj.autoFit ? true : undefined,  // v133
       // v70.7: a clone keeps the source's per-timeframe visibility too.
       timeframes: obj.timeframes ? Object.assign({}, obj.timeframes) : undefined,
-      // v71 Update 1: a clone also keeps the source's Auto on/off state —
-      // it's still a copy of "this exact object's settings".
-      autoTf: !!obj.autoTf,
       // v108: a clone keeps the line's text too.
       lineText: obj.lineText ? { text: obj.lineText.text, size: obj.lineText.size, place: obj.lineText.place, align: obj.lineText.align } : undefined,
     };
@@ -1115,7 +1097,7 @@
     // the equivalent plain-move case just below.
     if (App.selectedObject && !App.selectedObject.locked && App.drawObjects.indexOf(App.selectedObject) !== -1) {
       var handleHit = hitTestHandles(surface, App.selectedObject, x, y);
-      if (handleHit) return { obj: App.selectedObject, kind: "resize", role: handleHit.role, fixed: handleHit.fixed, axis: handleHit.axis, midPointIndex: handleHit.midPointIndex };
+      if (handleHit) return { obj: App.selectedObject, kind: "resize", role: handleHit.role, fixed: handleHit.fixed, axis: handleHit.axis, midPointIndex: handleHit.midPointIndex, movTime: handleHit.movTime };
     }
     // v108: "+ Add text" pill of the selected trend/h/v line.
     var ps = App.selectedObject;
@@ -1327,7 +1309,7 @@
     }
 
     if (hit.kind === "resize") {
-      App.interaction = { kind: "resize", obj: workObj, role: hit.role, fixed: hit.fixed, axis: hit.axis, midPointIndex: hit.midPointIndex, surface: surface };
+      App.interaction = { kind: "resize", obj: workObj, role: hit.role, fixed: hit.fixed, axis: hit.axis, midPointIndex: hit.midPointIndex, movTime: hit.movTime, surface: surface };  // v133: movTime = dragged point's original time
       // v70.2: Shift may already be held down before the handle is picked
       // up (same "before or during" allowance as a fresh placement).
       if (shiftDown) captureShiftLock();
@@ -1370,7 +1352,7 @@
       // snapshot each point's *current* logical position up front so the
       // move can be applied as a pure, pixel-rigid translation.
       startPointsLogical: (workObj.type === "trend" || workObj.type === "rect" || workObj.type === "fib" || workObj.type === "fibext")
-        ? workObj.points.map(function (p) { return C.timeToLogical(p.time); })
+        ? workObj.points.map(function (p) { return SNAP_TYPES[workObj.type] === 1 ? snapLogical(C, p.time) : C.timeToLogical(p.time); })  // v133
         : null
       // v21: workObjIsTimeBased now covers vline too, so its startPoints
       // and startTime are captured on the {time, price} branch above.
@@ -1413,7 +1395,7 @@
       // line jumps to the snapped point as if it were the floating mouse.
       var mgM = ((obj.type === "hline" || obj.type === "vline") && (evt.ctrlKey || evt.metaKey) && !shiftDown)
         ? magnetPoint(surface, pos) : null;
-      if (!mgM) setMagnet(surface, null);
+      if (!mgM) setMagnet(surface, obj.type === "vline" ? HSNAP : null);  // v133
       if (mgM && obj.type === "hline") {
         obj.points[0].price = mgM.price;
       } else if (mgM && obj.type === "vline") {
@@ -1425,9 +1407,8 @@
         // v21: a vertical line only moves along its own axis (time), and
         // — like trend/rect — the delta is tracked in real time, not
         // logical, so it doesn't drift if the timeframe changes mid-drag.
-        var vCurTime = C.logicalToTime(curLogical);
-        var vdt = (vCurTime !== null && App.interaction.startTime !== null) ? (vCurTime - App.interaction.startTime) : 0;
-        obj.points[0].time = App.interaction.startPoints[0].time + vdt;
+        var vSnap = C.logicalToTime(Math.round(curLogical));  // v133: vline follows the cursor's candle
+        if (vSnap !== null && vSnap !== undefined) obj.points[0].time = vSnap;
       } else {
         // Fix (rect/trend growing or shrinking while being dragged): track
         // the move as a pure LOGICAL delta — xToLogical is a direct,
@@ -1436,23 +1417,38 @@
         // each point's *snapshotted* start-of-drag logical position
         // (captured once in handleCursorMouseDown), then convert only the
         // final result to a real time for storage.
+        var noShift = SNAP_TYPES[obj.type] === 1 && Math.round(dl) === 0;  // v133 Update 2: no snap before the mid-point
         for (var i = 0; i < obj.points.length; i++) {
-          var newLogical = App.interaction.startPointsLogical[i] + dl;
-          var newTime = C.logicalToTime(newLogical);
+          var newLogical = App.interaction.startPointsLogical[i] + (SNAP_TYPES[obj.type] === 1 ? Math.round(dl) : dl);  // v133: whole candles
+          var newTime = noShift ? App.interaction.startPoints[i].time : C.logicalToTime(newLogical);
           if (newTime !== null && newTime !== undefined) obj.points[i].time = newTime;
           obj.points[i].price = App.interaction.startPoints[i].price + dp;
         }
+        // v133: AutoFit rectangle - only time moves, top/bottom follow the new range live.
+        if (obj.type === "rect" && obj.autoFit) {
+          for (var ai = 0; ai < obj.points.length; ai++) obj.points[ai].price = App.interaction.startPoints[ai].price;
+          afFit(obj, surface.getCandles());
+        }
       }
     } else if (App.interaction.kind === "resize") {
+      var afMid = obj.type === "rect" && obj.autoFit && (App.interaction.role === "mid-left" || App.interaction.role === "mid-right");  // v133 Update 3: time-only handles keep AutoFit
+      if (obj.type === "rect" && obj.autoFit && !afMid) { obj.autoFit = false; obj._afc = null; obj._afx = null; }  // v133: other handles turn AutoFit off
       // v14: the dragged handle's new position is stored as real time
       // (via logicalToTime), the fixed opposite corner keeps its own
       // stored real time untouched.
       var curTimeR = C.logicalToTime(curLogical);
       if (curTimeR === null) return;
+      var snapR = SNAP_TYPES[obj.type] === 1;  // v133
+      if (snapR) {
+        curTimeR = C.logicalToTime(Math.round(curLogical));
+        // v133 Update 2: still inside the point's own candle (before its mid-point) -> keep the original time, no snap.
+        var mt = App.interaction.movTime;
+        if (mt !== undefined && mt !== null && Math.round(curLogical) === snapLogical(C, mt)) curTimeR = mt;
+      }
       if ((evt.ctrlKey || evt.metaKey) && !shiftDown) { // v109: Ctrl magnet
         var mgR = magnetPoint(surface, pos);
         if (mgR) { curTimeR = mgR.time; curPrice = mgR.price; }
-      } else setMagnet(surface, null);
+      } else setMagnet(surface, snapR ? HSNAP : null);
       if (obj.type === "trend") {
         // v70.2 Update 1: same dynamic horizontal/vertical snap as
         // placement, relative to the OTHER (still-fixed) endpoint.
@@ -1481,6 +1477,7 @@
         var mi = App.interaction.midPointIndex;
         if (App.interaction.axis === "x") {
           obj.points[mi].time = curTimeR;
+          if (afMid) afFit(obj, surface.getCandles());  // v133 Update 3
         } else {
           obj.points[mi].price = curPrice;
         }
@@ -1519,12 +1516,6 @@
     // plain click that never hit anything leaves App.interaction null, so
     // this doesn't fire on every idle click, only on an actual change.
     if (App.interaction && App.interaction.surface === surface) {
-      // v71 Update 1/2 (نکته چهارم): recompute Auto's timeframe map only
-      // when a single anchor POINT was just dragged ("resize") — a
-      // whole-object MOVE changes both endpoints' coordinates together
-      // while leaving the span essentially unchanged, and per spec must
-      // never trigger this calculation at all.
-      if (App.interaction.kind === "resize") applyAutoTimeframes(App.interaction.obj);
       persistChange();
     }
     App.interaction = null;
@@ -1673,6 +1664,119 @@
   }
 
   // A line stroked in two pieces, leaving a gap where the text sits.
+  // v133: vertical lines (Vertical Line object, Daily Break, news) leave a 15px
+  // gap above High / below Low of the candle under them (same as the crosshair).
+  var V_GAP = 15;
+  function vGap(surface, x) {
+    var arr = surface.getCandles && surface.getCandles();
+    if (!arr || !arr.length) return null;
+    var l = surface.C.xToLogical(x);
+    if (l === null || l === undefined || !isFinite(l)) return null;
+    var i = Math.round(l);
+    if (i < 0 || i >= arr.length) return null;
+    var yh = surface.C.priceToY(arr[i].high), yl = surface.C.priceToY(arr[i].low);
+    if (yh === null || yh === undefined || yl === null || yl === undefined || !isFinite(yh) || !isFinite(yl)) return null;
+    return { a: yh - V_GAP, b: yl + V_GAP };
+  }
+  // Strokes x from y0 to y1 minus the gap g (null = no gap).
+  function strokeVGap(ctx, x, y0, y1, g) {
+    if (!g) { strokeSeg(ctx, x, y0, x, y1); return; }
+    if (Math.min(y1, g.a) > y0) strokeSeg(ctx, x, y0, x, Math.min(y1, g.a));
+    if (y1 > Math.max(y0, g.b)) strokeSeg(ctx, x, Math.max(y0, g.b), x, y1);
+  }
+
+  // v133: Rectangle AutoFit - top = Highest High, bottom = Lowest Low of the
+  // candles inside the rectangle's time range (incremental: only new candles
+  // are scanned; only the live last candle is re-read each time).
+  function lbTime(arr, t) { var a = 0, b = arr.length; while (a < b) { var m = (a + b) >> 1; if (arr[m].time >= t) b = m; else a = m + 1; } return a; }
+  function afFitLocal(obj, arr) {
+    if (!arr || !arr.length || obj.points.length < 2) return false;
+    var p0 = obj.points[0], p1 = obj.points[1], n = arr.length;
+    var t0 = Math.min(p0.time, p1.time), t1 = Math.max(p0.time, p1.time);
+    var i0 = lbTime(arr, t0), i1 = lbTime(arr, t1 + 1) - 1;
+    if (i0 >= n || i1 < i0) return false;
+    var stable = Math.min(i1, n - 2), hi = -Infinity, lo = Infinity, from = i0, c = obj._afc, i;
+    if (c && c.arr === arr && c.sT === arr[i0].time) {
+      var ce = lbTime(arr, c.eT);
+      if (ce <= stable && arr[ce] && arr[ce].time === c.eT) { hi = c.hi; lo = c.lo; from = ce + 1; }
+    }
+    for (i = from; i <= stable; i++) { if (arr[i].high > hi) hi = arr[i].high; if (arr[i].low < lo) lo = arr[i].low; }
+    if (stable >= i0) obj._afc = { arr: arr, sT: arr[i0].time, eT: arr[stable].time, hi: hi, lo: lo };
+    if (i1 > stable) { if (arr[i1].high > hi) hi = arr[i1].high; if (arr[i1].low < lo) lo = arr[i1].low; }
+    if (!isFinite(hi) || !isFinite(lo)) return false;
+    var upFirst = p0.price >= p1.price, nA = upFirst ? hi : lo, nB = upFirst ? lo : hi;
+    if (p0.price === nA && p1.price === nB) return false;
+    p0.price = nA; p1.price = nB;
+    return true;
+  }
+  // v133 Update 1: AutoFit uses the rectangle's EXACT time span (not the viewing timeframe's rounded candles).
+  // High/Low come from the 1s data in the backend (async, coalesced to one request per rectangle; closed ranges
+  // are cached by key). Replay: the span is capped at the playhead. Without the backend the old local scan is used.
+  function afSpan(obj) {
+    var p0 = obj.points[0], p1 = obj.points[1], t0 = Math.min(p0.time, p1.time), t1 = Math.max(p0.time, p1.time), capped = false;
+    if (App.replayActive && App.ReplayBar && App.ReplayBar.getReplayPointTime) {
+      var cap = Number(App.ReplayBar.getReplayPointTime());
+      if (isFinite(cap)) { if (t0 > cap) return null; if (t1 >= cap) { t1 = cap; capped = true; } }
+    }
+    return { t0: t0, t1: t1, capped: capped };
+  }
+  function afApply(obj, hi, lo) {
+    var p0 = obj.points[0], p1 = obj.points[1], upFirst = p0.price >= p1.price, nA = upFirst ? hi : lo, nB = upFirst ? lo : hi;
+    if (p0.price === nA && p1.price === nB) return false;
+    p0.price = nA; p1.price = nB;
+    return true;
+  }
+  function afFit(obj, arr) {
+    var api = window.pywebview && window.pywebview.api;
+    if (!api || !api.get_range_hl) return afFitLocal(obj, arr);
+    if (!arr || !arr.length || obj.points.length < 2) return false;
+    var sp = afSpan(obj);
+    if (!sp) return false;
+    var key = sp.t0 + "|" + sp.t1, x = obj._afx;
+    var live = sp.capped || (!App.replayActive && sp.t1 >= arr[arr.length - 1].time);
+    if (x && x.key === key && !x.live) return afApply(obj, x.hi, x.lo);
+    var q = obj._afq || (obj._afq = { busy: false });
+    if (q.busy) return false;  // the finishing request re-checks the current span
+    q.busy = true; obj._afT = performance.now();
+    api.get_range_hl(sp.t0, sp.t1).then(function (r) {
+      q.busy = false;
+      if (!obj.autoFit || !r || App.drawObjects.indexOf(obj) < 0) return;
+      var cur = afSpan(obj);
+      if (cur && cur.t0 + "|" + cur.t1 === key) {
+        obj._afx = { key: key, hi: r.hi, lo: r.lo, live: live };
+        if (afApply(obj, r.hi, r.lo)) {
+          requestRender(); refreshSessions();
+          if (!(App.interaction && App.interaction.obj === obj) && App.DrawingPersistence) App.DrawingPersistence.scheduleSave();
+        }
+      } else if (primarySurface) afFit(obj, primarySurface.getCandles());  // span moved meanwhile
+    }, function () { q.busy = false; });
+    return false;
+  }
+  // Open rectangles (end at/after the last candle: Live or Replay) follow the data every frame.
+  function afLive(surface) {
+    var arr = surface.getCandles && surface.getCandles(), changed = false;
+    if (!arr || !arr.length) return;
+    var lastT = arr[arr.length - 1].time;
+    for (var i = 0; i < App.drawObjects.length; i++) {
+      var o = App.drawObjects[i];
+      if (o.type !== "rect" || !o.autoFit || o.hidden || (App.interaction && App.interaction.obj === o)) continue;
+      if (o._afT && performance.now() - o._afT < 500) continue;  // v133: live refresh at most every 0.5s
+      if (afFit(o, arr)) changed = true;
+    }
+    if (changed) refreshSessions();
+  }
+  function setAutoFit(obj, on) {
+    if (!obj || obj.type !== "rect") return;
+    obj.autoFit = !!on;
+    obj._afc = null; obj._afx = null;
+    if (obj.autoFit && primarySurface) afFit(obj, primarySurface.getCandles());
+    persistChange();
+    refreshSessions();
+  }
+  function refitAuto(obj) {
+    if (obj && obj.type === "rect" && obj.autoFit && primarySurface) { obj._afc = null; obj._afx = null; afFit(obj, primarySurface.getCandles()); refreshSessions(); }
+  }
+
   function strokeSeg(ctx, x1, y1, x2, y2) {
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   }
@@ -1788,15 +1892,13 @@
       if (tg && !skipText) drawLineText(ctx, obj, tg);
     } else if (obj.type === "vline") {
       if (hasBorder) {
+        var vgp = vGap(surface, px.x);  // v133: 15px gap around the candle's High/Low
         if (tg && tg.gap > 0) {
           var vhg = tg.gap / 2;
-          strokeSeg(ctx, px.x + 0.5, 0, px.x + 0.5, tg.my - vhg);
-          strokeSeg(ctx, px.x + 0.5, tg.my + vhg, px.x + 0.5, h);
+          strokeVGap(ctx, px.x + 0.5, 0, tg.my - vhg, vgp);
+          strokeVGap(ctx, px.x + 0.5, tg.my + vhg, h, vgp);
         } else {
-          ctx.beginPath();
-          ctx.moveTo(px.x + 0.5, 0);
-          ctx.lineTo(px.x + 0.5, h);
-          ctx.stroke();
+          strokeVGap(ctx, px.x + 0.5, 0, h, vgp);
         }
       }
       if (tg && !skipText) drawLineText(ctx, obj, tg);
@@ -2069,8 +2171,11 @@
     ctx.beginPath();
     for (var k = 0; k < xs.length; k++) {
       var px = Math.round(xs[k]) + off;
-      ctx.moveTo(px, 0);
-      ctx.lineTo(px, plotH);
+      var dg = vGap(surface, xs[k]);  // v133: 15px gap around the candle's High/Low
+      if (dg) {
+        if (dg.a > 0) { ctx.moveTo(px, 0); ctx.lineTo(px, Math.min(plotH, dg.a)); }
+        if (dg.b < plotH) { ctx.moveTo(px, Math.max(0, dg.b)); ctx.lineTo(px, plotH); }
+      } else { ctx.moveTo(px, 0); ctx.lineTo(px, plotH); }
     }
     ctx.stroke();
     ctx.restore();
@@ -2112,6 +2217,7 @@
     ctx.beginPath();
     ctx.rect(0, 0, plot.w, plot.h);
     ctx.clip();
+    if (surface === primarySurface) afLive(surface);  // v133: open AutoFit rectangles follow Live/Replay
     // V64.2: Daily Break lines sit underneath every drawn object.
     drawDailyBreaks(surface, ctx, plot.w, plot.h);
     if (App.News) App.News.paint(surface, ctx, plot.w, plot.h);  // v111: news lines + dots
@@ -2211,9 +2317,9 @@
   // canvas-only equivalent of what createPriceLine()'s axisLabelVisible
   // gives an hline for free on the price axis (lightweight-charts has no
   // matching "time line" API, so this one has to be hand-painted).
-  function drawVlineTimeLabel(ctx, obj, x, plotTop, timeScaleH, cssW) {
+  function drawVlineTimeLabel(ctx, obj, x, plotTop, timeScaleH, cssW, shownTime) {
     if (timeScaleH < 10) return;
-    var text = formatAxisTime(obj.points[0].time);
+    var text = formatAxisTime(shownTime !== undefined && shownTime !== null ? shownTime : obj.points[0].time);  // v133
     var color = (obj.style && obj.style.borderColor) || "#2962ff";
     ctx.save();
     ctx.font = "11px " + App.FONT_FAMILY;
@@ -2244,7 +2350,8 @@
         var pv = objectPixels(surface, obj);
         if (!pv || pv.x < 0 || pv.x > plot.w) return;
         drawAxisAnchorDot(ctx, pv.x, plot.h, handleStrokeColor(obj));
-        drawVlineTimeLabel(ctx, obj, pv.x, plot.h, timeScaleH, cssW);
+        var shL = snapLogical(surface.C, obj.points[0].time);  // v133: label = displayed candle time
+        drawVlineTimeLabel(ctx, obj, pv.x, plot.h, timeScaleH, cssW, shL === null ? null : surface.C.logicalToTime(shL));
       }
     });
   }
@@ -2422,10 +2529,6 @@
     // v120: objects drawn during Replay are kept (no longer temporary) in
     // the shared "On Replay" folder (hidden outside Replay, see below).
     if (App.replayActive) obj.folderId = ensureReplayFolder().id;
-    // v71 Update 1/2: placement just finished (this is the exact "not
-    // during drawing, only after confirmation" moment spec calls for) —
-    // if Auto is on for this object, compute its timeframe map now, once.
-    applyAutoTimeframes(obj);
     App.drawObjects.push(obj);
     App.pendingObject = null;
     App.dragStart = null;
@@ -2514,10 +2617,12 @@
   // but the finalized object snapped back to the unlocked cursor spot).
   function computePendingPointValue(surface, pos, t, price, evt) {
     var tool = App.pendingObject.type;
+    var snapP = SNAP_TYPES[tool] === 1;  // v133
+    if (snapP) { var ts0 = snapTimeAtX(surface.C, pos.x); if (ts0 !== null) t = ts0; }
     if (evt && (evt.ctrlKey || evt.metaKey) && !shiftDown) { // v109: Ctrl magnet
       var mgP = magnetPoint(surface, pos);
       if (mgP) return mgP;
-    } else setMagnet(surface, null);
+    } else setMagnet(surface, snapP ? HSNAP : null);
     var lastIdx = App.pendingObject.points.length - 1;
     if (shiftDown && tool === "trend") {
       return trendLockedPoint(surface, App.pendingObject.points[0], pos, t, price);
@@ -2549,7 +2654,7 @@
     } else if (App.currentTool === "vline") {
       // v21: store real time (like trend/rect), not a timeframe-relative
       // logical index, so the line stays put on every timeframe/panel.
-      var vt0 = C.logicalToTime(logical);
+      var vt0 = C.logicalToTime(Math.round(logical));  // v133
       if (vt0 === null) return;
       if (mgL) { vt0 = mgL.time; price = mgL.price; }
       finalizeObject({ type: "vline", points: [{ time: vt0, price: price }], style: defaultStyle("vline") });
@@ -2569,7 +2674,7 @@
       // i.e. this IS the first click. App.dragStart doubles as the
       // "awaiting the next click" flag.
       if (!App.pendingObject) {
-        var t0 = C.logicalToTime(logical);
+        var t0 = C.logicalToTime(SNAP_TYPES[App.currentTool] === 1 ? Math.round(logical) : logical);  // v133
         if (t0 === null) return;
         if (evt.ctrlKey || evt.metaKey) { // v109: Ctrl magnet on the first point too
           var mg0 = magnetPoint(surface, pos);
@@ -2580,12 +2685,6 @@
           type: App.currentTool,
           points: [{ time: t0, price: price }, { time: t0, price: price }],
           style: defaultStyle(App.currentTool),
-          // v71 Update 1: a freshly drawn object of this type starts with
-          // whatever Auto on/off state was last set for that type (per-type
-          // memory, same pattern as defaultStyle() above) — hline/vline
-          // never reach this branch (they finalize on a single click via
-          // placeInstant()), so no exclusion needed here.
-          autoTf: App.StyleDefaults ? App.StyleDefaults.getAutoDefault(App.currentTool) : false,
           _preview: true,
         };
         // v70.2: Shift may already be held down before this very first
@@ -2597,7 +2696,7 @@
       // (the last one in `points`) at the mouse position. Only the same
       // surface the placement started on tracks/confirms it.
       if (App.dragStart && App.dragStart.surface !== surface) return;
-      var tN = C.logicalToTime(logical);
+      var tN = C.logicalToTime(SNAP_TYPES[App.currentTool] === 1 ? Math.round(logical) : logical);  // v133
       if (tN !== null) App.pendingObject.points[App.pendingObject.points.length - 1] = computePendingPointValue(surface, pos, tN, price, evt);
 
       if (App.currentTool === "fibext" && App.pendingObject.points.length === 2) {
@@ -2625,7 +2724,7 @@
     if (!App.pendingObject) {
       // v109: before the first click, Ctrl still shows the magnet crosshair.
       if (App.currentTool !== "cursor" && (evt.ctrlKey || evt.metaKey) && !shiftDown) magnetPoint(surface, mousePos(surface, evt));
-      else setMagnet(surface, null);
+      else setMagnet(surface, SNAP_TYPES[App.currentTool] === 1 ? HSNAP : null);  // v133
       return;
     }
     if (App.dragStart && App.dragStart.surface !== surface) return;
@@ -2842,7 +2941,7 @@
     if (type === "hline") {
       finalizeObject({ type: "hline", points: [{ logical: logical, price: price }], style: defaultStyle("hline") });
     } else if (type === "vline") {
-      var vt0 = C.logicalToTime(logical);
+      var vt0 = C.logicalToTime(Math.round(logical));  // v133
       if (vt0 === null) return false;
       finalizeObject({ type: "vline", points: [{ time: vt0, price: price }], style: defaultStyle("vline") });
     } else {
@@ -2945,6 +3044,7 @@
     if (primarySurface) resizeSurfaceCanvasAndRepaint(primarySurface, cssWidth, cssHeight);
   }
 
+  App.VGap = vGap;  // v133: used by news.js
   App.DrawingEngine = {
     init: init,
     createPanelSurface: createPanelSurface,
@@ -2970,6 +3070,9 @@
     removeObject: removeObject,
     setLocked: setLocked,
     setHidden: setHidden,
+    setAutoFit: setAutoFit,  // v133
+    refitAuto: refitAuto,    // v133
+    vGap: vGap,              // v133
     setReplayFolderHidden: setReplayFolderHidden, // v120
     getAnchorTime: getAnchorTime,
     // v41 perf: any external code that changes what should appear on the
@@ -2986,7 +3089,6 @@
     TF_SECONDS: TF_SECONDS,
     ensureTimeframesMap: ensureTimeframesMap,
     isObjectVisibleAtTf: isObjectVisibleAtTf,
-    applyAutoTimeframes: applyAutoTimeframes,
     // v108: Text on trend/h/v lines — used by drawing-context-menu.js.
     LINE_TEXT_MIN: LT_MIN,
     LINE_TEXT_MAX: LT_MAX,

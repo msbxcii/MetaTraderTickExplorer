@@ -441,6 +441,22 @@
     }).catch(function () { return candles; });
   }
 
+  // v133: Jump while Replay is active - a Jump Time window (before/after) may never show candles past the
+  // playhead. Clips both sides; if the window reaches the playhead candle, its tail is rebuilt only up to
+  // the playhead (reached = true -> caller marks the window as the Replay edge).
+  function clipJump(tf, before, after) {
+    var cp = Number(App.ReplayBar.getReplayPointTime());
+    if (!isFinite(cp)) return Promise.resolve({ before: before, after: after, reached: false, cp: null });
+    var b = before.filter(function (c) { return Number(c.time) <= cp; });
+    var a = after.filter(function (c) { return Number(c.time) <= cp; });
+    var all = a.length ? a : b, last = all[all.length - 1];
+    var reached = !!last && Number(last.time) >= Math.floor(cp / tf) * tf;
+    if (!reached) return Promise.resolve({ before: b, after: a, reached: false, cp: cp });
+    return fitTailToPlayhead(tf, all, cp).then(function (fit) {
+      return a.length ? { before: b, after: fit, reached: true, cp: cp } : { before: fit, after: a, reached: true, cp: cp };
+    });
+  }
+
   function cloneC(c) {
     return c ? { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close } : null;
   }
@@ -869,6 +885,7 @@
     togglePlay: togglePlay,   // v132: keyboard shortcuts
     stepSpeed: stepSpeed,
     fitTailToPlayhead: fitTailToPlayhead, // v124: shared with multi-panel.js
+    clipJump: clipJump,  // v133
     // v40 Update 2: lets multi-panel.js seed a companion panel opened (or
     // switched to a new timeframe) mid-replay at the correct point.
     getReplayPointTime: function () { return lastFedTime !== null ? lastFedTime : cursorTime; },

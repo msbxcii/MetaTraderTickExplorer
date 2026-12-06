@@ -34,6 +34,7 @@
     "keyboard-shortcuts": { title: "Keyboard Shortcuts", module: "KeyboardShortcuts" },
     "configuration": { title: "Configuration", module: "AppConfig" },
     "about": { title: "About", module: "AboutPanel" },
+    "version-history": { title: "Version History", module: "VersionHistory" },  // v134
   };
 
   var isOpen = false;
@@ -51,6 +52,7 @@
       "keyboard-shortcuts": App.Icons.tabKeyboard,
       "configuration": App.Icons.tabConfiguration,
       "about": App.Icons.tabAbout,
+      "version-history": App.Icons.tabVersionHistory,
     };
     Object.keys(map).forEach(function (tab) {
       var el = document.getElementById("settings-tab-icon-" + tab);

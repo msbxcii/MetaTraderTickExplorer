@@ -235,7 +235,7 @@
   // vertical price range is left exactly as the user had it. v33.5: the
   // horizontal framing below (now centered, not right-edge) is shared and
   // identical for both callers regardless of this flag.
-  function executeJump(tf, target, bounds, autoFit) {
+  function executeJump(tf, target, bounds, autoFit, bars) {  // v133: bars = forced zoom (bars on screen)
     var requestGeneration = ++App.historyGeneration;
     var jumpGeneration = ++App.jumpTimeRequestGeneration;
     // v57 Update 17: the in-flight history lock is token-owned now (see
@@ -254,6 +254,14 @@
     }
 
     return window.pywebview.api.get_history_window(tf, target, App.LAZY_LOAD_CHUNK).then(function (payload) {
+      // v133: in Replay the window is clipped to the playhead first.
+      if (!App.replayActive || !App.ReplayBar || !App.ReplayBar.clipJump || !payload) return [payload, null];
+      var pb = Array.isArray(payload.before) ? payload.before : [], pa = Array.isArray(payload.after) ? payload.after : [];
+      return App.ReplayBar.clipJump(tf, pb, pa).then(function (r) {
+        return [{ before: r.before, after: r.after, target_time: payload.target_time }, r];
+      });
+    }).then(function (pr) {
+      var payload = pr[0], rp = pr[1];
       if (requestGeneration !== App.historyGeneration || jumpGeneration !== App.jumpTimeRequestGeneration || App.currentTf !== tf) {
         releaseJumpLock();
         return false;
@@ -273,6 +281,7 @@
         firstTime: Number(bounds.first_time),
         lastTime: Number(bounds.last_time),
       });
+      if (rp) { w.rightIsLive = false; w.rightIsReplay = !!rp.reached; }  // v133
       App.windowByTf[tf] = w;
       App.candlesByTf[tf] = combinePartsForJump(tf);
       App.edgeLoadArmed.older = true;
@@ -312,6 +321,7 @@
       var visible = App.chart.timeScale().getVisibleLogicalRange();
       var barsOnScreen = visible ? (visible.to - visible.from) : Math.min(before.length - 1, 100);
       if (!(barsOnScreen > 0)) barsOnScreen = Math.min(before.length - 1, 100);
+      if (bars > 0) barsOnScreen = bars;  // v133
       var half = barsOnScreen / 2;
       var from = targetIndex - half;
       var to = targetIndex + half;
@@ -395,7 +405,7 @@
   // constant's note above). Always re-fetches bounds rather than trusting
   // a stale App.jumpTimeBounds (the dialog may never have been opened
   // this session). Returns a Promise<boolean>.
-  function jumpToTimestamp(ts) {
+  function jumpToTimestamp(ts, bars) {  // v133: optional forced zoom
     if (App.currentTf === null || !App.chart || !window.pywebview || !window.pywebview.api) {
       return Promise.resolve(false);
     }
@@ -414,6 +424,7 @@
       // allows, matching how every other bounded jump in this file
       // degrades (see performJump()'s own range check).
       if (offsetTs > Number(bounds.last_time)) offsetTs = Number(bounds.last_time);
+      if (App.replayActive && App.ReplayBar) { var rcp = Number(App.ReplayBar.getReplayPointTime()); if (isFinite(rcp) && offsetTs > rcp) offsetTs = rcp; }  // v133
       if (offsetTs < Number(bounds.first_time)) return false;
       App.jumpTimeBounds = bounds;
       var target = floorToTimeframe(offsetTs, tf);
@@ -424,7 +435,7 @@
       // screen (dead center, any zoom) and vertically on screen (autoScale
       // fits to it). The Jump Time dialog's own performJump() above
       // passes no 4th arg but now shares the same centered framing.
-      return executeJump(tf, target, bounds, true);
+      return executeJump(tf, target, bounds, true, bars);
     }).catch(function (err) {
       console.error("jumpToTimestamp failed:", err);
       return false;
