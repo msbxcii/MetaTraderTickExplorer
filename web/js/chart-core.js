@@ -898,7 +898,10 @@
       if (!name || name === App.symbol) return;
       if (window.pywebview && window.pywebview.api && window.pywebview.api.set_symbol) {
         window.pywebview.api.set_symbol(name).then(function (result) {
-          if (result && result.ok) window.location.reload();
+          if (result && result.ok) {
+            try { if (App.journalMode) sessionStorage.setItem("jnReopen", "1"); } catch (e) { /* ignore */ }   // v141: Journal panel stays open across the symbol switch
+            window.location.reload();
+          }
         });
       }
     }
@@ -1147,20 +1150,31 @@
     if (ic && App.Icons && App.Icons.clock) ic.innerHTML = App.Icons.clock();
   })();
 
-  dom.tfDropdownBtn.addEventListener("click", function (e) {
-    e.stopPropagation();
+  // v149: the click reaches document, so any other open picker closes.
+  dom.tfDropdownBtn.addEventListener("click", function () {
     if (dom.tfDropdownEl.classList.contains("open")) closeTfDropdown();
     else openTfDropdown();
   });
 
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") { closeTfDropdown(); }
+    if (e.key !== "Escape") return;
+    closeTfDropdown();
+    // v149: companion panels' docked pickers close on Esc too.
+    Array.prototype.forEach.call(document.querySelectorAll(".tf-dock.open"), function (el) {
+      el.classList.remove("open");
+    });
   });
 
   document.addEventListener("click", function (e) {
     if (!dom.tfDropdownEl.contains(e.target)) closeTfDropdown();
     if (dom.symbolDropdownEl && !dom.symbolDropdownEl.contains(e.target)) closeSymbolDropdown();
   });
+
+  // v149: in a narrow panel the row scrolls sideways - let the wheel do it.
+  document.addEventListener("wheel", function (e) {
+    var list = e.target.closest && e.target.closest(".tf-dock > .tf-dropdown-list");
+    if (list) list.scrollLeft += e.deltaY || e.deltaX;
+  }, { passive: true });
 
   // ---- Loading history from Python ---------------------------------------
   // v30: only one timeframe is fetched at startup. Other timeframes are
@@ -1346,7 +1360,8 @@
       updateSymbolDropdownUI();
       buildTfDropdown();
 
-      var firstTf = App.TIMEFRAMES[0];
+      // v149.3: default start timeframe is 15m.
+      var firstTf = 900;
       loadHistorySet(firstTf).then(function (candles) {
         App.currentTf = firstTf;
         updateTfDropdownUI();
@@ -1579,6 +1594,7 @@
     // label/active-state after it changes App.currentTf itself (bypassing
     // showTimeframe(), which would otherwise re-fetch real live data).
     syncTfUI: updateTfDropdownUI,
+    showTimeframe: showTimeframe,  // v151: multi-panel restores saved primary tf
     // v57 Update 17: jump-time.js takes the same in-flight history lock, so
     // it uses the same token-based acquire/release rather than writing the
     // flag directly.

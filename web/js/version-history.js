@@ -50,12 +50,12 @@
         var nb = Math.max(u.b.length, u.fa && u.fa.b ? u.fa.b.length : 0);
         var items = [];
         for (var k = 0; k < nb; k++) items.push('<li data-k="' + i + "," + j + "," + k + '"></li>');
-        ups.push(node("vh-up" + (i === 0 && j === 0 ? " open" : ""),
+        ups.push(node("vh-up",  // v139: all closed by default
           '<button type="button" class="vh-up-head"><span data-k="' + i + "," + j +
           '"></span><span class="vh-chev"></span></button>',
           '<ul class="vh-items">' + items.join("") + "</ul>"));
       }
-      html.push(node("vh-ver" + (i === 0 ? " open" : ""),
+      html.push(node("vh-ver",
         '<button type="button" class="vh-ver-head"><span class="vh-dot"></span>' +
         '<span class="vh-name">v' + esc(v.v) + "</span>" +
         (i === 0 ? '<span class="vh-badge" data-k="badge"></span>' : "") +
@@ -147,6 +147,12 @@
     });
   }
 
+  // v169: open branches + scroll position are kept while the app runs (plain variables, nothing
+  // saved to disk, so every new launch starts collapsed). The tree is built once and only hidden.
+  var panes = document.querySelector("#settings-backdrop .settings-panes");
+  var savedTop = 0, tracking = false;
+  if (panes) panes.addEventListener("scroll", function () { if (tracking) savedTop = panes.scrollTop; }, { passive: true });
+
   App.VersionHistory = {
     activate: function () {
       if (!built) {
@@ -157,8 +163,11 @@
         setLangInstant(saved);
       }
       if (langBox) langBox.style.display = "flex";
+      if (panes) panes.scrollTop = savedTop;   // v169: back to where the reader left off
+      tracking = true;
     },
     deactivate: function () {
+      tracking = false;
       if (langBox) langBox.style.display = "none";
     },
   };

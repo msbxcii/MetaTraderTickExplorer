@@ -438,3 +438,22 @@
 
   App.SessionsSettings = { activate: function () { fillSymbols(); paintTz(); }, deactivate: function () { closeDropdown(); closeSymDd(); closeSaveBox(); } };
 })();
+
+// v152: titlebar sessions On/Off switch (only hides/shows the chart bands; session settings unchanged)
+// v166: the state is remembered across restarts (see ui-toggles.js)
+(function () {
+  var off = false;
+  var A = window.App;
+  function refresh() { try { if (A && A.DrawingEngine && A.DrawingEngine.refreshSessions) A.DrawingEngine.refreshSessions(); } catch (e) { /* engine not ready yet */ } }
+  function applyOff(v) { off = !!v; document.body.classList.toggle("sess-off", off); refresh(); }
+  if (A && A.UiToggles) A.UiToggles.bind("sess-off", "sess-off", applyOff);
+  else { try { off = localStorage.getItem("sess-off") === "1"; } catch (e) { /* default on */ } document.body.classList.toggle("sess-off", off); }
+  var b = document.getElementById("titlebar-sess");
+  if (!b) return;
+  b.addEventListener("click", function () {
+    off = !off; document.body.classList.toggle("sess-off", off);
+    if (A && A.UiToggles) A.UiToggles.save("sess-off", "sess-off", off);
+    else { try { localStorage.setItem("sess-off", off ? "1" : "0"); } catch (e) { /* ignore */ } }
+    refresh();
+  });
+})();

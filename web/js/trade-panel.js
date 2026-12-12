@@ -669,9 +669,8 @@
     panel.querySelectorAll(".tp-tab").forEach(function (t) { t.classList.toggle("active", t.getAttribute("data-tab") === name); });
     $("tp-tab-trade").style.display = name === "trade" ? "" : "none";
     $("tp-tab-history").style.display = name === "history" ? "" : "none";
-    if ($("tp-tab-news")) $("tp-tab-news").style.display = name === "news" ? "" : "none";  // v111
     if (name === "history") loadHistory();
-    if (App.News) App.News.setTabActive(name === "news" && isOpen);  // v111
+
   }
   // V84: live risk controls (saved locally, used by the fast market order).
   function bindUnit(id, key) {
@@ -764,7 +763,7 @@
     if (focusEl) focusTicket(null, focusEl);
     histSet(null); // V91
     setFeed();
-    if (App.News) App.News.setTabActive(false);  // v111
+
   }
 
   toggleBtn.innerHTML = App.Icons && App.Icons.trade ? App.Icons.trade() : "T";

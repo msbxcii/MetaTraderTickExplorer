@@ -317,7 +317,7 @@ class ChartBridge:
         """Compatibility no-op for retired verbose frontend diagnostics."""
         return None
 
-    def __init__(self, db_path, logger, drawing_store=None, style_store=None, canvas_settings_store=None, keyboard_shortcuts_store=None, config_store=None, backfill_cmd_queue=None, symbol=None, server="unknown-server", symbol_list=None, switch_symbol_callback=None, log_path=None):
+    def __init__(self, db_path, logger, drawing_store=None, style_store=None, canvas_settings_store=None, keyboard_shortcuts_store=None, panel_timeframes_store=None, config_store=None, backfill_cmd_queue=None, symbol=None, server="unknown-server", symbol_list=None, switch_symbol_callback=None, log_path=None, journal_store=None, journal_share_store=None):
         self._db_path = db_path
         # v67.3: the in-app Log feed is backed by this process's bounded
         # in-memory session buffer, not by the shared daily disk file. This
@@ -342,6 +342,9 @@ class ChartBridge:
         self._window = None
         self._maximized = False
         self._restore_geometry = None
+        self._fullscreen = False  # v151
+        self._fs_rect = None
+        self._fs_was_zoomed = False
         # v104: interface scale (see ui_scale_apply) + min window size that
         # follows it, and the cursor snapshots for zoom-independent drag.
         self._ui_scale_lock = threading.Lock()
@@ -358,6 +361,8 @@ class ChartBridge:
         # required) so any other embedder of ChartBridge that doesn't care
         # about drawing persistence still works unchanged.
         self._drawing_store = drawing_store
+        self._journal_store = journal_store  # v138: Journal Mode persistence
+        self._journal_share_store = journal_share_store  # v140: journal export / import storage
         # v37: optional, same reasoning — persists the drawing tool's style
         # defaults/presets (see style_store.py).
         self._style_store = style_store
@@ -373,6 +378,7 @@ class ChartBridge:
             pass
         # v51: Keyboard Shortcuts tab bindings (see keyboard_shortcuts_store.py).
         self._keyboard_shortcuts_store = keyboard_shortcuts_store
+        self._panel_timeframes_store = panel_timeframes_store  # v151
         # v52: optional, same reasoning — persists the Setting panel's
         # Configuration tab overrides (see config_store.py).
         self._config_store = config_store
@@ -457,6 +463,8 @@ class ChartBridge:
             self.clear_live_overlay()
             if self._drawing_store is not None and hasattr(self._drawing_store, "set_symbol"):
                 self._drawing_store.set_symbol(symbol)
+            if self._journal_store is not None:  # v138
+                self._journal_store.set_symbol(symbol)
 
     def get_symbols(self):
         return {"server": self._server, "symbols": list(self._symbol_list), "selected": self._symbol}
@@ -479,6 +487,8 @@ class ChartBridge:
                 self.clear_live_overlay()
                 if self._drawing_store is not None and hasattr(self._drawing_store, "set_symbol"):
                     self._drawing_store.set_symbol(symbol)
+                if self._journal_store is not None:  # v138
+                    self._journal_store.set_symbol(symbol)
             symbol_manager.save_selected_symbol(OUTPUT_DIR, self._server, symbol, self._logger)
             return {"ok": True, "symbol": symbol, "changed": True}
         except Exception as e:
@@ -589,6 +599,56 @@ class ChartBridge:
         if mn is None or mx is None:
             return None
         return {"hi": float(mx), "lo": float(mn)}
+
+    def find_point_time(self, start, end, price, mode):
+        """v138: exact second of a journal Point inside the higher-timeframe candle [start, end] (seconds).
+        mode "hi"/"lo": first 1s candle holding the range's Highest High / Lowest Low; otherwise the first 1s candle
+        whose Low..High contains `price` (nearest one if the price sits in a gap between two seconds).
+        Unflushed live tail is merged. Returns the second (int) or None."""
+        try:
+            start = int(start); end = int(end); price = float(price)
+        except (TypeError, ValueError):
+            return None
+        if end < start:
+            return None
+        eps = 1e-8
+        with self._live_overlay_lock:
+            per_tf = self._live_overlay.get(1)
+            ov = sorted((t, c["low"], c["high"]) for t, c in per_tf.items() if start <= t <= end) if per_tf else []
+        a, b = start * 1000, (end + 1) * 1000
+        best = None  # (rank, second); smaller rank wins, ties -> earlier second
+        try:
+            with self._lock:
+                q = self._conn.execute
+                if mode == "hi":
+                    r = q("SELECT bucket_start_ms, high FROM candles_1s WHERE bucket_start_ms >= ? AND bucket_start_ms < ? "
+                          "ORDER BY high DESC, bucket_start_ms LIMIT 1", (a, b)).fetchone()
+                    if r: best = (-r[1], r[0] // 1000)
+                elif mode == "lo":
+                    r = q("SELECT bucket_start_ms, low FROM candles_1s WHERE bucket_start_ms >= ? AND bucket_start_ms < ? "
+                          "ORDER BY low, bucket_start_ms LIMIT 1", (a, b)).fetchone()
+                    if r: best = (r[1], r[0] // 1000)
+                else:
+                    r = q("SELECT bucket_start_ms FROM candles_1s WHERE bucket_start_ms >= ? AND bucket_start_ms < ? "
+                          "AND low <= ? AND high >= ? ORDER BY bucket_start_ms LIMIT 1",
+                          (a, b, price + eps, price - eps)).fetchone()
+                    if r: best = (0.0, r[0] // 1000)
+                    else:
+                        r = q("SELECT bucket_start_ms, CASE WHEN low > ? THEN low - ? ELSE ? - high END AS d FROM candles_1s "
+                              "WHERE bucket_start_ms >= ? AND bucket_start_ms < ? ORDER BY d, bucket_start_ms LIMIT 1",
+                              (price, price, price, a, b)).fetchone()
+                        if r: best = (r[1], r[0] // 1000)
+        except Exception as e:
+            self._logger.warning(f"find_point_time: failed: {e}")
+            return None
+        for t, l, h in ov:
+            if mode == "hi": rk = -h
+            elif mode == "lo": rk = l
+            elif l <= price + eps and h >= price - eps: rk = 0.0
+            else: rk = (l - price) if l > price else (price - h)
+            if best is None or rk < best[0] or (rk == best[0] and t < best[1]):
+                best = (rk, int(t))
+        return best[1] if best else None
 
     def get_history_set(self, timeframe_seconds=None, limit=None):
         """Return a bounded latest partition.
@@ -1073,6 +1133,94 @@ class ChartBridge:
             self._logger.warning(f"save_drawings: failed: {e}")
             return False
 
+    # ---- v138: Journal Mode persistence (journals live apart from drawings) --
+    def get_journals(self):
+        """Saved journals of this symbol: {"journals": [...], "symbol": ...}."""
+        if self._journal_store is None:
+            return {"journals": [], "symbol": self._symbol}
+        try:
+            return self._journal_store.load()
+        except Exception as e:
+            self._logger.warning(f"get_journals: failed: {e}")
+            return {"journals": [], "symbol": self._symbol}
+
+    def get_other_journals(self):
+        """v141: the user's journals of the other symbols (read-only list for the dim folders)."""
+        if self._journal_store is None:
+            return {"others": []}
+        try:
+            return {"others": self._journal_store.list_others()}
+        except Exception as e:
+            self._logger.warning(f"get_other_journals: failed: {e}")
+            return {"others": []}
+
+    def save_journals(self, journals, symbol=None):
+        """Overwrite this symbol's journal file (debounced by journal.js)."""
+        if self._journal_store is None:
+            return False
+        try:
+            return self._journal_store.save(journals, symbol)
+        except Exception as e:
+            self._logger.warning(f"save_journals: failed: {e}")
+            return False
+
+    # ---- v140: journal sharing (export / import) ---------------------------
+    def get_journal_share(self):
+        """{"author": "<8-digit id>", "imported": {...}} - plain data only."""
+        st = self._journal_share_store
+        if st is None:
+            return {"author": "", "imported": {}}
+        try:
+            return {"author": st.author_id(), "imported": st.load_imported(), "read": st.load_read()}
+        except Exception as e:
+            self._logger.warning(f"get_journal_share: failed: {e}")
+            return {"author": "", "imported": {}}
+
+    def save_journal_read(self, data):
+        """v141: which version of each imported journal was already opened (unread dots)."""
+        if self._journal_share_store is None:
+            return False
+        try:
+            return self._journal_share_store.save_read(data)
+        except Exception as e:
+            self._logger.warning(f"save_journal_read: failed: {e}")
+            return False
+
+    def save_journal_imported(self, data):
+        if self._journal_share_store is None:
+            return False
+        try:
+            return self._journal_share_store.save_imported(data)
+        except Exception as e:
+            self._logger.warning(f"save_journal_imported: failed: {e}")
+            return False
+
+    def export_journal_file(self, text, name):
+        """Saves one exported journal (JSON text) and opens the file explorer with it selected."""
+        if self._journal_share_store is None:
+            return {"ok": False}
+        try:
+            return self._journal_share_store.export_file(text, name)
+        except Exception as e:
+            self._logger.warning(f"export_journal_file: failed: {e}")
+            return {"ok": False}
+
+    def request_journal_trades(self, from_time, to_time):
+        """v138: closed trades of the current symbol between two broker-time
+        stamps, for the Journal "Trade history" overlay. Answer arrives
+        asynchronously as window.onJournalTrades(...)."""
+        try:
+            a, b = int(from_time), int(to_time)
+        except (TypeError, ValueError):
+            return {"ok": False}
+        if b < a:
+            a, b = b, a
+        return self._enqueue_trade_cmd({"type": "journal_trades_request", "from": a, "to": b})
+
+    def request_journal_open(self):
+        """v138: refresh only the open positions (entry points) of the symbol."""
+        return self._enqueue_trade_cmd({"type": "journal_trades_request", "open_only": True})
+
     # ---- v37: drawing-tool style defaults/presets persistence -------------
     def get_style_settings(self):
         """Return the previously-saved style settings — a dict with
@@ -1136,6 +1284,27 @@ class ChartBridge:
             )
         except Exception as e:
             self._logger.warning(f"save_canvas_settings: failed: {e}")
+            return False
+
+    # ---- v166: titlebar On/Off switches (News line, Sessions) ---------------
+    def get_ui_toggles(self):
+        """``{name: bool}`` of the saved titlebar switches (True = OFF)."""
+        if self._canvas_settings_store is None:
+            return {}
+        try:
+            return self._canvas_settings_store.load_ui_toggles()
+        except Exception as e:
+            self._logger.warning(f"get_ui_toggles: failed: {e}")
+            return {}
+
+    def save_ui_toggle(self, name, off):
+        """Persist one titlebar switch so it survives closing the app."""
+        if self._canvas_settings_store is None:
+            return False
+        try:
+            return self._canvas_settings_store.save_ui_toggle(name, off)
+        except Exception as e:
+            self._logger.warning(f"save_ui_toggle: failed: {e}")
             return False
 
     # ---- v104: interface scale (native WebView2 zoom) ----------------------
@@ -1250,6 +1419,26 @@ class ChartBridge:
             self._logger.warning(f"save_keyboard_shortcuts: failed: {e}")
             return False
 
+    # ---- v151: per-layout panel timeframes persistence ----------------------
+    def get_panel_timeframes(self):
+        if self._panel_timeframes_store is None:
+            return {"bindings": {}}
+        try:
+            return self._panel_timeframes_store.load()
+        except Exception as e:
+            self._logger.warning(f"get_panel_timeframes: failed: {e}")
+            return {"bindings": {}}
+
+    def save_panel_timeframes(self, data):
+        if self._panel_timeframes_store is None:
+            return False
+        try:
+            b = data.get("bindings") if isinstance(data, dict) else None
+            return self._panel_timeframes_store.save(b if isinstance(b, dict) else {})
+        except Exception as e:
+            self._logger.warning(f"save_panel_timeframes: failed: {e}")
+            return False
+
     # ---- v52: Configuration tab (config.py variable overrides) --------------
     def get_app_config(self):
         """Return everything the Configuration tab needs to render itself:
@@ -1336,7 +1525,7 @@ class ChartBridge:
             self._pending_update_info = info
         return info
 
-    def start_update_download(self, download_url, download_size, latest_version):
+    def start_update_download(self, download_url, download_size, latest_version, asset_name=None):
         """Called once the About tab shows "update available" and the user
         clicks the download control. Runs the actual download on a
         background thread (returning immediately) and pushes progress to
@@ -1361,6 +1550,7 @@ class ChartBridge:
                 exe_path = update_installer.download_update(
                     download_url, download_size, latest_version,
                     progress_callback=_progress, cancel_event=self._update_cancel_event,
+                    asset_name=asset_name,
                 )
                 self._pending_update_info = {"version": latest_version, "exe_path": exe_path}
                 self._push_update_event("done", {
@@ -1958,6 +2148,66 @@ class ChartBridge:
         except Exception as e:
             self._logger.debug(f"window_toggle_maximize failed: {e}")
         return self._maximized
+
+    def _fs_chrome(self, hwnd, on):
+        """v151: remove the resize frame + DWM border/rounded corners while in
+        full screen so no 1px gap remains around the monitor edges."""
+        try:
+            st = _user32.GetWindowLongPtrW(hwnd, _GWL_STYLE)
+            if on:
+                self._fs_style = st
+                st &= ~_WS_THICKFRAME
+            else:
+                st = self._fs_style if getattr(self, "_fs_style", None) is not None else (st | _WS_THICKFRAME)
+            _user32.SetWindowLongPtrW(hwnd, _GWL_STYLE, st)
+            _user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0004 | 0x0010 | 0x0020)
+        except Exception as e:
+            self._logger.debug(f"_fs_chrome style failed: {e}")
+        try:
+            dwm = ctypes.windll.dwmapi
+            dwm.DwmSetWindowAttribute.argtypes = [
+                _wintypes.HWND, _wintypes.DWORD, ctypes.c_void_p, _wintypes.DWORD]
+            for attr, val in ((34, 0xFFFFFFFE if on else 0xFFFFFFFF), (33, 1 if on else 0)):
+                v = ctypes.c_uint(val)
+                dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(v), 4)
+        except Exception:
+            pass  # Windows 10: attributes not supported, nothing to do
+
+    def window_set_fullscreen(self, on):
+        """v151: full screen over the taskbar (topmost full-monitor rect) / back."""
+        if self._window is None:
+            return False
+        on = bool(on)
+        if on == self._fullscreen:
+            return self._fullscreen
+        hwnd = self._hwnd()
+        try:
+            if hwnd:
+                if on:
+                    self._fs_was_zoomed = bool(self._native and _win32_is_zoomed(hwnd))
+                    # v169: no restore-then-resize step when maximized (it made the window
+                    # shrink to a corner and flash black); resize it straight to the monitor.
+                    l, t, r, b = _win32_get_rect(hwnd)
+                    self._fs_rect = (l, t, r - l, b - t)
+                    self._fs_chrome(hwnd, True)
+                    x, y, w, h = _win32_full_monitor(hwnd)
+                    _win32_set_rect(hwnd, x, y, w, h, topmost=True)
+                else:
+                    self._fs_chrome(hwnd, False)
+                    if self._fs_was_zoomed:
+                        x, y, w, h = _win32_work_area(hwnd)   # v169: back to the maximized rect, still maximized
+                        _win32_set_rect(hwnd, x, y, w, h, topmost=False)
+                    elif self._fs_rect:
+                        x, y, w, h = self._fs_rect
+                        _win32_set_rect(hwnd, x, y, w, h, topmost=False)
+                    else:
+                        _win32_set_topmost(hwnd, False)
+            else:
+                self._window.toggle_fullscreen()
+            self._fullscreen = on
+        except Exception as e:
+            self._logger.debug(f"window_set_fullscreen failed: {e}")
+        return self._fullscreen
 
     def window_is_maximized(self):
         """v136: lets the page sync its icon after Snap / Win+Up."""

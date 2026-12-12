@@ -481,7 +481,7 @@
     if (evt.key === " " && !App.jumpTimeOpen) {
       if (evt.repeat) return;
       var tag = document.activeElement && document.activeElement.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || document.activeElement.isContentEditable) return;  // v138: Journal text editor
       evt.preventDefault();
       open();
     }

@@ -70,6 +70,28 @@
     return p0.time <= p1.time ? { startPoint: p0, endPoint: p1 } : { startPoint: p1, endPoint: p0 };
   }
 
+  // v143: object types already moved to the redesigned tabbed panel
+  // (Style / Position / Timeframes, no Hide button). Others keep the old layout.
+  var NEW_DESIGN = { rect: true, vline: true, hline: true, fib: true, trend: true, fibext: true };
+
+  function showTab(name) {
+    var menu = dom.contextMenuEl;
+    menu.querySelectorAll(".dcm-tab").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-p") === name); });
+    menu.querySelectorAll(".dcm-pane").forEach(function (p) { p.classList.toggle("on", p.getAttribute("data-p") === name); });
+  }
+
+  // v143: Top/Bottom Price of a rectangle = max/min of its two stored prices.
+  function rectPriceString(v) { return String(Math.round(v * 1e8) / 1e8); }
+  function syncRectPrices(obj) {
+    var a = document.getElementById("dcm-rect-top"), b = document.getElementById("dcm-rect-bottom");
+    if (!a || !b || !obj || obj.type !== "rect") return;
+    var p0 = obj.points[0].price, p1 = obj.points[1].price;
+    a.value = rectPriceString(Math.max(p0, p1));
+    b.value = rectPriceString(Math.min(p0, p1));
+    a.classList.remove("dcm-dt-invalid");
+    b.classList.remove("dcm-dt-invalid");
+  }
+
   function openContextMenu(obj, clientX, clientY) {
     App.activeMenuObject = obj;
     var locked = !!obj.locked;
@@ -81,6 +103,11 @@
     // silent way around "locked", which should mean "hands off" until
     // it's explicitly unlocked again.
     dom.contextMenuEl.classList.toggle("locked-mode", locked);
+    dom.contextMenuEl.classList.toggle("dcm-v2", !!NEW_DESIGN[obj.type]);  // v143
+    dom.contextMenuEl.setAttribute("data-t", obj.type);  // v143
+    // v143: types with no Position fields (trend) show only Style + Timeframes tabs.
+    dom.contextMenuEl.toggleAttribute("data-nopos", obj.type === "trend" || obj.type === "fibext");
+    showTab("style");  // v143
     // v37 Fix 1: header lock/hide/delete icons — reflect the object's
     // current state every time the menu (re)opens for it.
     updateHeaderButtons(obj);
@@ -90,6 +117,7 @@
     // (double-click) is now also available here, since this menu is the
     // only rename entry point reachable straight from the chart itself.
     if (dom.dcmName) dom.dcmName.value = obj.name || TOOL_LABELS[obj.type] || obj.type;
+    if (dom.dcmName) { var jl = !!App.journalMode; dom.dcmName.disabled = jl; dom.dcmName.style.opacity = jl ? ".7" : ""; dom.dcmName.style.color = jl ? "var(--muted)" : ""; }   // v138: Journal objects: name dim + read-only
     if (locked) {
       dom.contextMenuEl.classList.add("open");
       var lockedMenuW = dom.contextMenuEl.offsetWidth || 280;
@@ -157,6 +185,9 @@
       dom.dcmFillColor.value = obj.style.fillColor;
       dom.dcmFillColor.opacity = obj.style.fillOpacity;
     }
+    var rpRows = document.getElementById("dcm-rect-price-rows");  // v143
+    if (rpRows) rpRows.style.display = isRect ? "" : "none";
+    if (isRect) syncRectPrices(obj);
     if (isRect || isFib) {
       var ends = rectTimeEndpoints(obj);
       dom.dcmTimeFromDate.value = formatDatePart(ends.startPoint.time);
@@ -244,6 +275,10 @@
       var tf = Number(pill.getAttribute("data-tf"));
       var on = App.DrawingEngine ? App.DrawingEngine.isObjectVisibleAtTf(obj, tf) : true;
       pill.classList.toggle("active", on);
+      // v143: the chart's current timeframe can't be switched off.
+      var isCur = tf === Number(App.currentTf);
+      pill.classList.toggle("dcm-tf-current", isCur);
+      pill.title = isCur ? "Current timeframe - can't be turned off" : "";
     });
     tfGroupCheckboxEls().forEach(function (cb) {
       var group = cb.getAttribute("data-group");
@@ -272,6 +307,7 @@
         if (!App.activeMenuObject) return;
         var tf = Number(pill.getAttribute("data-tf"));
         var next = !pill.classList.contains("active");
+        if (!next && tf === Number(App.currentTf)) return;  // v143
         setTfVisible(App.activeMenuObject, tf, next);
         renderTimeframesPanel(App.activeMenuObject);
         persistChange();
@@ -286,7 +322,10 @@
         // already flipped it by the time "click" fires) and apply that
         // to every timeframe in the row, per spec's two-way binding.
         var next2 = groupCb.checked;
-        tfs.forEach(function (tf) { setTfVisible(App.activeMenuObject, tf, next2); });
+        tfs.forEach(function (tf) {
+          if (!next2 && tf === Number(App.currentTf)) return;  // v143: current timeframe stays on
+          setTfVisible(App.activeMenuObject, tf, next2);
+        });
         renderTimeframesPanel(App.activeMenuObject);
         persistChange();
         return;
@@ -409,13 +448,6 @@
     App.groupMenuObjects = null;
   }
 
-  if (dom.dcmgHide) dom.dcmgHide.addEventListener("click", function () {
-    (App.groupMenuObjects || []).forEach(function (o) {
-      if (App.DrawingEngine) App.DrawingEngine.setHidden(o, true);
-    });
-    if (App.ObjectsPanel) App.ObjectsPanel.refresh();
-    closeGroupContextMenu();
-  });
   if (dom.dcmgLock) dom.dcmgLock.addEventListener("click", function () {
     (App.groupMenuObjects || []).forEach(function (o) {
       if (App.DrawingEngine) App.DrawingEngine.setLocked(o, true);
@@ -875,6 +907,7 @@
     if (!valid) return;
     rectTimeEndpoints(App.activeMenuObject).startPoint.time = t;
     if (App.DrawingEngine && App.DrawingEngine.refitAuto) App.DrawingEngine.refitAuto(App.activeMenuObject);  // v133
+    syncRectPrices(App.activeMenuObject);  // v143
     persistChange();
   }
   function handleTimeToChange() {
@@ -886,6 +919,7 @@
     if (!valid) return;
     rectTimeEndpoints(App.activeMenuObject).endPoint.time = t;
     if (App.DrawingEngine && App.DrawingEngine.refitAuto) App.DrawingEngine.refitAuto(App.activeMenuObject);  // v133
+    syncRectPrices(App.activeMenuObject);  // v143
     persistChange();
   }
   dom.dcmTimeFromDate.addEventListener("change", handleTimeFromChange);
@@ -924,6 +958,50 @@
     });
     dom.dcmHlinePrice.addEventListener("change", handleHlinePriceChange);
   }
+
+  // v143: tab bar.
+  if (dom.contextMenuEl) dom.contextMenuEl.addEventListener("click", function (evt) {
+    var tab = evt.target.closest && evt.target.closest(".dcm-tab");
+    if (tab) showTab(tab.getAttribute("data-p"));
+  });
+  // v143: "All" / "Only current" quick buttons of the Timeframes tab.
+  if (dom.dcmTfSection) dom.dcmTfSection.addEventListener("click", function (evt) {
+    var q = evt.target.closest && evt.target.closest(".dcm-tf-qa");
+    var o = App.activeMenuObject;
+    if (!q || !o || !App.DrawingEngine) return;
+    var all = q.getAttribute("data-q") === "all";
+    Object.keys(TF_GROUPS).forEach(function (g) {
+      TF_GROUPS[g].forEach(function (tf) { setTfVisible(o, tf, all || tf === Number(App.currentTf)); });
+    });
+    renderTimeframesPanel(o);
+    persistChange();
+  });
+  // v143: rectangle Top / Bottom Price. Manual price edits turn AutoFit off,
+  // like dragging a price handle does.
+  function handleRectPriceChange() {
+    var o = App.activeMenuObject;
+    var a = document.getElementById("dcm-rect-top"), b = document.getElementById("dcm-rect-bottom");
+    if (!o || o.type !== "rect" || !a || !b) return;
+    var top = parseFloat(a.value), bot = parseFloat(b.value);
+    var okA = isFinite(top), okB = isFinite(bot);
+    a.classList.toggle("dcm-dt-invalid", !okA);
+    b.classList.toggle("dcm-dt-invalid", !okB);
+    if (!okA || !okB) return;
+    if (top < bot) { var t = top; top = bot; bot = t; }
+    // keep each stored point on its own side (point 0 stays top if it was)
+    var p0Top = o.points[0].price >= o.points[1].price;
+    o.points[0].price = p0Top ? top : bot;
+    o.points[1].price = p0Top ? bot : top;
+    if (o.autoFit) { o.autoFit = false; o._afc = null; o._afx = null; updateHeaderButtons(o); }
+    syncRectPrices(o);
+    persistChange();
+  }
+  ["dcm-rect-top", "dcm-rect-bottom"].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("change", handleRectPriceChange);
+    el.addEventListener("keydown", function (evt) { evt.stopPropagation(); if (evt.key === "Enter") el.blur(); });
+  });
 
   // v37 Fix 1: header Lock/Hide/Delete — same actions the Object Tree
   // panel's row buttons perform, now reachable from the style editor too.

@@ -16,6 +16,15 @@ SYMBOL_LIST_DIR = "output/data/symbol-list"
 # app. See src/drawing_store.py.
 DRAWINGS_DIR = "output/drawings"
 
+# v138: Journal Mode entries (text + the objects drawn only inside each journal),
+# one JSON file per symbol. See src/journal_store.py.
+JOURNALS_DIR = "output/journals"
+
+# v140: journal sharing - this user's journal-author id, the journals imported from
+# friends (imported.json) and the exported journal files. See src/journal_store.py.
+JOURNAL_SHARE_DIR = JOURNALS_DIR   # v141: shares the journals folder (no separate journal_share folder)
+JOURNAL_SHARE_LEGACY_DIR = "output/journal_share"   # v141: old v140 folder, its content is moved into JOURNALS_DIR once
+
 # v37: folder (relative to the project root) where the drawing-tool style
 # settings — each object type's current default style plus every
 # user-saved named preset (see web/js/style-defaults.js) — are persisted to
@@ -30,6 +39,7 @@ DRAWINGS_DIR = "output/drawings"
 STYLE_SETTINGS_DIR = "output/settings/style_settings"
 CANVAS_SETTINGS_DIR = "output/settings/canvas_settings"
 KEYBOARD_SHORTCUTS_DIR = "output/settings/keyboard_shortcuts"
+PANEL_TIMEFRAMES_DIR = "output/settings/panel_timeframes"  # v151
 APP_CONFIG_DIR = "output/settings/app_config"
 
 # V66: where the Get Started wizard remembers how far the initial setup got

@@ -243,8 +243,8 @@
 
   function readyMessage(info) {
     return "Version <strong>" + escapeHtml(info.version || "") + "</strong> is downloaded and ready.<br>" +
-      "Close this app, delete the old EXE, and run <strong>" + escapeHtml(info.exe_name || "") +
-      "</strong> from the Update folder instead.<br>" +
+      "Close this app, run <strong>" + escapeHtml(info.exe_name || "") +
+      "</strong> from the Update folder (you can keep using it from there, or replace your old EXE with it).<br>" +
       "Your cached charts, drawings and settings are stored separately and won't be affected.";
   }
 
@@ -325,7 +325,8 @@
     setProgress(0, pendingUpdateInfo.download_size || 0);
 
     window.pywebview.api.start_update_download(
-      pendingUpdateInfo.download_url, pendingUpdateInfo.download_size, pendingUpdateInfo.latest_version
+      pendingUpdateInfo.download_url, pendingUpdateInfo.download_size, pendingUpdateInfo.latest_version,
+      pendingUpdateInfo.asset_name
     ).catch(function (err) {
       updateState = "available";
       renderUpdateButton();

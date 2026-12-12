@@ -33,7 +33,9 @@ import urllib.request
 from runtime_paths import PROJECT_ROOT
 import version as _app_version
 
-# Stable name for the staged download (the release asset itself is versioned).
+# Fallback name only (used if the release asset's own name is unknown). Normal
+# downloads keep the release asset's versioned name, e.g.
+# "mt-tick.explorer-v5.2.0.exe", so the file name always matches its version.
 EXPECTED_EXE_NAME = f"{_app_version.APP_NAME}.exe"
 
 # Everything this module writes lives under PROJECT_ROOT (see
@@ -42,7 +44,6 @@ EXPECTED_EXE_NAME = f"{_app_version.APP_NAME}.exe"
 # ones, so a downloaded update never appears next to the portable EXE
 # either - and is easy to point the user at as a self-contained folder.
 _UPDATE_DIR = os.path.join(PROJECT_ROOT, "update")
-_DOWNLOADED_EXE_PATH = os.path.join(_UPDATE_DIR, EXPECTED_EXE_NAME)
 _PENDING_INFO_PATH = os.path.join(_UPDATE_DIR, "downloaded_update.json")
 _DOWNLOAD_TMP_PATH = os.path.join(_UPDATE_DIR, "downloaded_update.tmp")
 
@@ -54,8 +55,20 @@ class DownloadCancelled(Exception):
     """Raised inside download_update() when cancel_event was set."""
 
 
+def _safe_exe_name(asset_name, download_url, latest_version):
+    """Versioned file name to save the download under: the release asset's
+    own name if given, else the last part of the URL, else
+    "<APP_NAME>-<version>.exe". Always a bare, safe ".exe" file name."""
+    candidates = [asset_name, os.path.basename(str(download_url or "").split("?")[0])]
+    for c in candidates:
+        name = os.path.basename(str(c or "").replace("\\", "/"))
+        if name.lower().endswith(".exe") and name not in (".exe",):
+            return name
+    return f"{_app_version.APP_NAME}-{latest_version}.exe" if latest_version else EXPECTED_EXE_NAME
+
+
 def download_update(download_url, expected_size, latest_version, progress_callback=None,
-                     cancel_event=None):
+                     cancel_event=None, asset_name=None):
     """Streams download_url to disk in chunks, calling
     progress_callback(bytes_downloaded, total_bytes) every
     _PROGRESS_MIN_INTERVAL_SECONDS (never more often - a Setting-panel
@@ -75,7 +88,9 @@ def download_update(download_url, expected_size, latest_version, progress_callba
     try/except - see ChartBridge.start_update_download()).
     """
     os.makedirs(_UPDATE_DIR, exist_ok=True)
-    _clear_downloaded_files()
+    exe_name = _safe_exe_name(asset_name, download_url, latest_version)
+    exe_path = os.path.join(_UPDATE_DIR, exe_name)
+    _clear_downloaded_files(exe_path)
 
     req = urllib.request.Request(download_url, headers={"User-Agent": "MetaTraderTickExplorer-Updater"})
     with urllib.request.urlopen(req, timeout=_DOWNLOAD_TIMEOUT_SECONDS) as resp:
@@ -100,15 +115,21 @@ def download_update(download_url, expected_size, latest_version, progress_callba
     if progress_callback:
         progress_callback(downloaded, total or downloaded)
 
-    os.replace(_DOWNLOAD_TMP_PATH, _DOWNLOADED_EXE_PATH)
+    os.replace(_DOWNLOAD_TMP_PATH, exe_path)
     with open(_PENDING_INFO_PATH, "w", encoding="utf-8") as f:
-        json.dump({"version": latest_version, "size": downloaded}, f)
+        json.dump({"version": latest_version, "size": downloaded, "exe_name": exe_name}, f)
 
-    return _DOWNLOADED_EXE_PATH
+    return exe_path
 
 
-def _clear_downloaded_files():
-    for path in (_DOWNLOAD_TMP_PATH, _DOWNLOADED_EXE_PATH, _PENDING_INFO_PATH):
+def _clear_downloaded_files(target_exe_path=None):
+    """Removes the temp file, the pending-info JSON and (only) the file
+    about to be re-downloaded. Other versions' EXEs in update\\ are left
+    alone - the user may be running one of them."""
+    paths = [_DOWNLOAD_TMP_PATH, _PENDING_INFO_PATH]
+    if target_exe_path:
+        paths.append(target_exe_path)
+    for path in paths:
         try:
             if os.path.exists(path):
                 os.remove(path)
@@ -117,19 +138,29 @@ def _clear_downloaded_files():
 
 
 def get_pending_update_info():
-    """Returns {"version", "size", "exe_path", "folder"} if a fully-
-    downloaded update is sitting in update\\ (its recorded size matches
-    the actual file - guards against a previous run being killed mid-
-    write), else None. Used both right after a download finishes and to
-    remind the user again next time they open the About tab, until they
-    delete the old EXE and switch over."""
+    """Returns {"version", "size", "exe_name", "exe_path", "folder"} only if
+    a fully-downloaded update in update\\ is genuinely NEWER than the
+    version currently running. If the recorded version is the same as (or
+    older than) this build's VERSION - e.g. the user is already running
+    the downloaded EXE - the update is no longer "pending": the stale
+    record is removed and None is returned, so the About tab goes back to
+    "Check for Updates" instead of staying on "Open Update Folder"."""
     try:
         with open(_PENDING_INFO_PATH, "r", encoding="utf-8") as f:
             info = json.load(f)
-        actual_size = os.path.getsize(_DOWNLOADED_EXE_PATH)
-        if actual_size != info.get("size"):
+        exe_name = os.path.basename(str(info.get("exe_name") or EXPECTED_EXE_NAME))
+        exe_path = os.path.join(_UPDATE_DIR, exe_name)
+        if os.path.getsize(exe_path) != info.get("size"):
             return None
-        info["exe_path"] = _DOWNLOADED_EXE_PATH
+        import update_checker
+        if update_checker._parse_version(info.get("version")) <= update_checker._parse_version(_app_version.VERSION):
+            try:
+                os.remove(_PENDING_INFO_PATH)   # stale: already running this (or newer) version
+            except OSError:
+                pass
+            return None
+        info["exe_name"] = exe_name
+        info["exe_path"] = exe_path
         info["folder"] = _UPDATE_DIR
         return info
     except (OSError, ValueError, json.JSONDecodeError):

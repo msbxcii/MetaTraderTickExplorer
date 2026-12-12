@@ -11,16 +11,20 @@
     return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M3 2l9.5 5.5-4 1-1.5 4.2L3 2z" fill="currentColor" stroke="none"/></svg>';
   }
   function iconTrend() {
-    return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 12.5L13 3"/><circle cx="2.5" cy="12.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="13" cy="3" r="1.3" fill="currentColor" stroke="none"/></svg>';
+    // v144: icon replaced with Trendline.svg (currentColor).
+    return '<svg viewBox="0 0 227.09 175.27" fill="currentColor" stroke="none"><polygon points="14.94 147.99 16 147.23 16 149.47 14.94 147.99"/><polygon points="23.01 159.27 27.64 159.27 24.58 161.46 23.01 159.27"/><polygon points="199.74 16 199.48 16 199.65 15.88 199.74 16"/><polygon points="209.29 29.35 187.09 45.23 45.23 146.69 29.23 158.13 29.23 146.04 17.67 146.04 40.04 130.04 181.86 28.6 197.86 17.16 197.86 29.23 209.2 29.23 209.29 29.35"/><path d="M181.86,0v45.23h45.23V0h-45.23ZM211.09,29.23h-13.23v-13.23h13.23v13.23Z"/><path d="M0,130.04v45.23h45.23v-45.23H0ZM29.23,159.27h-13.23v-13.23h13.23v13.23Z"/></svg>';
   }
   function iconHLine() {
-    return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 8h12"/><circle cx="4.5" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="11.5" cy="8" r="1.2" fill="currentColor" stroke="none"/></svg>';
+    // v144: icon replaced with horizontal.svg (currentColor).
+    return '<svg viewBox="0 0 227.09 175.27" fill="currentColor" stroke="none"><path d="M91.08,65.02v14.34H0v16.56h91.08v14.33h45.23v-14.33h90.77v-16.56h-90.77v-14.34h-45.23ZM107.08,81.02h13.23v13.23h-13.23v-13.23Z"/></svg>';
   }
   function iconVLine() {
-    return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2v12"/><circle cx="8" cy="4.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="8" cy="11.5" r="1.2" fill="currentColor" stroke="none"/></svg>';
+    // v144: icon replaced with Vertical.svg (currentColor).
+    return '<svg viewBox="0 0 227.09 175.27" fill="currentColor" stroke="none"><path d="M136.16,65.02h-14.34V-.31h-16.56v65.33h-14.33v45.23h14.33v65.02h16.56v-65.02h14.34v-45.23ZM120.16,81.02v13.23h-13.23v-13.23h13.23Z"/></svg>';
   }
   function iconRect() {
-    return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="4" width="11" height="8" rx="1"/></svg>';
+    // v144: icon replaced with the supplied Rec.svg (currentColor).
+    return '<svg viewBox="0 0 227.09 175.27" fill="currentColor" stroke="none"><path d="M15.48,14.6v145.49h196.83V14.6H15.48ZM16,16h13.23v13.23h-13.23v-13.23ZM29.23,159.27h-13.23v-13.23h13.23v13.23ZM197.95,146.04h13.14v13.23h-13.23v-12.94H29.84V28.35h168.02v-12.35h13.23v13.23h-13.14v116.81Z"/><path d="M0,0v45.23h45.23V0H0ZM29.23,29.23h-13.23v-13.23h13.23v13.23Z"/><path d="M181.86,0v45.23h45.23V0h-45.23ZM211.09,29.23h-13.23v-13.23h13.23v13.23Z"/><path d="M181.86,130.04v45.23h45.23v-45.23h-45.23ZM197.86,146.04h13.23v13.23h-13.23v-13.23Z"/><path d="M0,130.04v45.23h45.23v-45.23H0ZM16,146.04h13.23v13.23h-13.23v-13.23Z"/></svg>';
   }
   // v47: Fibonacci Retracement toolbar icon — three horizontal "level"
   // strokes of decreasing length (matching the user-supplied Icon.png
@@ -29,24 +33,28 @@
   // the button's own hover/active state automatically.
   // v132: Fib Retracement icon - three lines of equal length (the old shortening lines looked like Market Profile).
   function iconFib() {
-    return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 3.5h12M2 8h12M2 12.5h12"/></svg>';
+    // v144: FR.svg icon; same 227.09x176.45 box as the FE icon (lines shifted .59) so both rows line up.
+    return '<svg viewBox="0 0 227.09 176.45" fill="currentColor" stroke="none"><path d="M0 .59h227.09v16.57H0zM0 69.83h227.09v16.57H0zM0 139.07h227.09v16.57H0z"/></svg>';
   }
   // v53: Fibonacci Expansion toolbar icon — traced verbatim from the
   // user-supplied FE.svg reference (three level strokes + the diagonal
   // "leg" markers), recolored to currentColor/fill so it follows the
   // button's own hover/active state exactly like every other glyph here.
   function iconFibExpansion() {
-    return '<svg viewBox="0 0 28 28" fill="currentColor" stroke="none"><g fill-rule="nonzero"><path d="M4 25h22v-1h-22z"/><path d="M4 21h22v-1h-22z"/><path d="M6.5 17h19.5v-1h-19.5z"/><path d="M5 14.5v-3h-1v3zM6.617 9.275l10.158-3.628-.336-.942-10.158 3.628z"/><path d="M18.5 6c.828 0 1.5-.672 1.5-1.5s-.672-1.5-1.5-1.5-1.5.672-1.5 1.5.672 1.5 1.5 1.5zm0 1c-1.381 0-2.5-1.119-2.5-2.5s1.119-2.5 2.5-2.5 2.5 1.119 2.5 2.5-1.119 2.5-2.5 2.5zM4.5 11c.828 0 1.5-.672 1.5-1.5s-.672-1.5-1.5-1.5-1.5.672-1.5 1.5.672 1.5 1.5 1.5zm0 1c-1.381 0-2.5-1.119-2.5-2.5s1.119-2.5 2.5-2.5 2.5 1.119 2.5 2.5-1.119 2.5-2.5 2.5zM4.5 18c.828 0 1.5-.672 1.5-1.5s-.672-1.5-1.5-1.5-1.5.672-1.5 1.5.672 1.5 1.5 1.5zm0 1c-1.381 0-2.5-1.119-2.5-2.5s1.119-2.5 2.5-2.5 2.5 1.119 2.5 2.5-1.119 2.5-2.5 2.5z"/></g></svg>';
+    // v144: icon replaced with the supplied FE.svg (currentColor, so hover/active states work as before).
+    return '<svg viewBox="0 0 227.09 176.45" fill="currentColor" stroke="none"><rect x="0" y=".59" width="227.09" height="16.57"/><path d="M113.55,51.78c-11.65,0-21.53,7.56-25,18.05H0v16.56h88.55c.14.41.28.82.45,1.22l-48.35,39.85c-4.12-2.68-9.04-4.24-14.32-4.24C11.79,123.22,0,135,0,149.54s11.79,26.32,26.33,26.32,26.32-11.78,26.32-26.32c0-3.22-.58-6.3-1.64-9.15l48.53-40c4.06,2.57,8.86,4.04,14.01,4.04s10.1-1.52,14.19-4.16h.01l48.41,39.92c-1.11,2.9-1.72,6.06-1.72,9.35,0,14.54,11.79,26.32,26.33,26.32s26.32-11.78,26.32-26.32-11.79-26.32-26.32-26.32c-5.2,0-10.05,1.51-14.14,4.13l-48.46-39.94c.14-.33.26-.67.37-1.02h88.55v-16.56h-88.55c-3.47-10.49-13.35-18.05-24.99-18.05ZM26.33,163.11c-.88,0-1.74-.08-2.57-.25-5.99-1.14-10.57-6.22-10.97-12.43-.02-.29-.03-.59-.03-.89,0-7.49,6.07-13.57,13.57-13.57,1.2,0,2.36.16,3.46.45,5.81,1.53,10.1,6.83,10.1,13.12v.02c0,7.48-6.08,13.55-13.56,13.55ZM200.77,135.97c7.49,0,13.56,6.08,13.56,13.57,0,.21,0,.42-.02.63-.28,6.24-4.78,11.38-10.71,12.64-.91.2-1.86.3-2.83.3-7.5,0-13.57-6.08-13.57-13.57,0-.08,0-.16.01-.24h0c.11-6.28,4.48-11.52,10.35-12.94,1.03-.26,2.1-.39,3.21-.39ZM113.55,91.68c-1.04,0-2.06-.12-3.03-.35-3.12-.7-5.83-2.49-7.72-4.94-1.68-2.18-2.72-4.9-2.81-7.84-.01-.15-.01-.29-.01-.44,0-3.11,1.05-5.99,2.82-8.28,2.48-3.22,6.37-5.29,10.75-5.29s8.26,2.07,10.74,5.29c1.77,2.29,2.82,5.17,2.82,8.28v.18c-.04,3.05-1.08,5.85-2.82,8.1-1.84,2.38-4.45,4.14-7.46,4.89-1.05.26-2.15.4-3.28.4Z"/></svg>';
   }
 
   // v132: Ruler toolbar icon - a diagonal ruler with tick marks.
   function iconRuler() {
-    return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(-45 8 8)"><rect x="0.8" y="5.4" width="14.4" height="5.2" rx="1"/><path d="M3.6 5.4v2.2M6.2 5.4v1.4M8.8 5.4v2.2M11.4 5.4v1.4"/></g></svg>';
+    // v144: icon replaced with R-02-01.svg (currentColor).
+    return '<svg viewBox="0 0 122.88 122.88" fill="currentColor" stroke="none"><path d="M121.69,32.58L90.3,1.2l-.69-.67-.08.08c-.63-.39-1.36-.6-2.12-.6-1.09,0-2.12.42-2.89,1.19L1.2,84.52C.43,85.28,0,86.3,0,87.41s.42,2.12,1.19,2.89l31.39,31.39c.77.77,1.8,1.19,2.89,1.19s2.11-.42,2.88-1.19L121.69,38.36c.77-.77,1.19-1.8,1.19-2.89s-.42-2.12-1.19-2.89ZM15.5,81.05l13.55,13.55c.77.77,1.8,1.21,2.83,1.21.89,0,1.71-.33,2.31-.93,1.33-1.34,1.2-3.64-.29-5.13l-13.55-13.55,9.55-9.57,6.05,6.05c.77.77,1.8,1.21,2.83,1.21.89,0,1.71-.33,2.31-.93.67-.67.99-1.59.92-2.59-.07-.94-.5-1.85-1.2-2.55l-6.04-6.05,9.71-9.7,13.55,13.55c.77.77,1.8,1.21,2.83,1.21.89,0,1.71-.33,2.31-.93.67-.67.99-1.59.92-2.59-.07-.94-.5-1.85-1.2-2.55l-13.55-13.55,9.14-9.15,6.05,6.05c.77.77,1.8,1.21,2.83,1.21.89,0,1.71-.33,2.31-.93,1.34-1.34,1.21-3.64-.28-5.14l-6.05-6.05,10.11-10.1,13.55,13.55c.77.77,1.8,1.21,2.83,1.21.89,0,1.71-.33,2.31-.93,1.34-1.34,1.21-3.64-.29-5.14l-13.55-13.55,4.25-4.25c.26-.26,1.43-1.43,4.87-4.87l26.33,26.33L35.47,113.74l-26.33-26.33,6.35-6.35Z"/></svg>';
   }
 
   // v131: Market Profile toolbar icon - five horizontal bars of different length.
   function iconMarketProfile() {
-    return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 2.8h5M2 5.4h9M2 8h12M2 10.6h8M2 13.2h4"/></svg>';
+    // v144: icon replaced with MarketProfile.svg (currentColor).
+    return '<svg viewBox="0 0 227.09 175.27" fill="currentColor" stroke="none"><rect width="113.54" height="16.57"/><rect y="39.53" width="170.32" height="16.57"/><rect y="79.07" width="227.09" height="16.57"/><rect y="118.6" width="170.32" height="16.57"/><rect y="158.13" width="113.54" height="16.57"/></svg>';
   }
 
   // ---- v33: Object Tree panel icons ---------------------------------------
@@ -191,8 +199,8 @@
   // line-cap convention as every other icon in this file so it follows
   // #log-toggle's hover/active state automatically, matching #settings-
   // toggle's gear right next to it.
-  function iconLog() {
-    return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 1.8h5.7l2.9 2.9v9.5a.9.9 0 0 1-.9.9H3.6a.9.9 0 0 1-.9-.9V2.7a.9.9 0 0 1 .9-.9z"/><path d="M9.3 1.8v2.6c0 .5.4.9.9.9h2.9"/><path d="M4.9 8h6"/><path d="M4.9 10.2h6"/><path d="M4.9 12.4h3.6"/></svg>';
+  function iconLog() {   // v138: Log icon = code-icon.svg (</> glyph), currentColor fill
+    return '<svg viewBox="0 0 122.88 101.57" fill="currentColor" stroke="none"><path d="M44.97,12.84h-17.2L0,49.37L27.77,85.9h17.2L17.2,49.37L44.97,12.84L44.97,12.84z M77.91,12.84h17.2l27.77,36.53 L95.11,85.9h-17.2l27.77-36.53L77.91,12.84L77.91,12.84z M70.17,0.04l5.96,1.39c0.94,0.22,1.52,1.16,1.31,2.1l-22.5,96.69 c-0.22,0.93-1.16,1.52-2.1,1.31l-5.95-1.39c-0.94-0.22-1.52-1.16-1.31-2.1l22.5-96.69C68.3,0.42,69.24-0.17,70.17,0.04L70.17,0.04 L70.17,0.04z"/></svg>';
   }
 
   // v63: "Chart" view button of the Market Data Overview tab's Chart/Log
@@ -216,22 +224,40 @@
   function iconSrcPrice() {
     return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 1.8v2.4M5 11.8v2.4M11 1.8v3M11 10.2v4"/><rect x="3.6" y="4.2" width="2.8" height="7.6" rx=".6"/><rect x="9.6" y="4.8" width="2.8" height="5.4" rx=".6"/></svg>';
   }
+  // v139 Update 3: same globe as the toolbar / title bar News icon (1.svg)
   function iconSrcNews() {
-    return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.2" y="2.4" width="11.6" height="11.2" rx="1.4"/><path d="M5 5.6h6M5 8h6M5 10.4h3.6"/></svg>';
+    return iconNewsOn();
+  }
+
+  // v139 Update 3: News icons traced from the user-supplied 1.svg (globe, On) / 2.svg (globe, Off).
+  // Filled with currentColor so hover / click / selected states work exactly like the other toolbar glyphs.
+  function iconNewsOn() {
+    return '<svg viewBox="0 0 122.88 122.88" fill="currentColor" stroke="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M61.439,0c33.928,0,61.44,27.513,61.44,61.439c0,33.929-27.513,61.44-61.44,61.44 C27.512,122.88,0,95.368,0,61.439C0,27.513,27.512,0,61.439,0L61.439,0z M78.314,6.495c20.618,6.853,36.088,24.997,39.068,47.101 l-1.953-0.209c-0.347,1.495-0.666,1.533-0.666,3.333c0,1.588,2,2.651,2,6.003c0,0.898-2.109,2.694-2.202,3.007l-3.132-3.674v4.669 l-0.476-0.018l-0.844-8.615l-1.749,0.551l-2.081-6.409l-6.855,7.155l-0.082,5.239l-2.238,1.501l-2.377-13.438l-1.422,1.039 l-3.22-4.345l-4.813,0.143l-1.844-2.107l-1.887,0.519l-3.712-4.254l-0.717,0.488l2.3,5.878h2.669v-1.334h1.333 c0.962,2.658,2.001,1.084,2.001,2.669c0,5.547-6.851,9.625-11.339,10.669c0.24,1.003,0.147,2.003,1.333,2.003 c2.513,0,1.264-0.44,4.003-0.667c-0.127,5.667-6.5,12.435-9.221,16.654l1.218,8.69c0.321,1.887-3.919,3.884-5.361,6.009 l0.692,3.329l-1.953,0.789c-0.342,3.42-3.662,7.214-7.386,7.214h-4c0-4.683-3.336-11.366-3.336-14.675 c0-2.81,1.333-3.188,1.333-6.669c0-3.216-3.333-7.828-3.333-8.67v-5.336h-2.669c-0.396-1.487-0.154-2-2-2h-0.667 c-2.914,0-2.422,1.333-5.336,1.333h-2.669c-2.406,0-6.669-7.721-6.669-8.671v-8.003c0-3.454,3.161-7.214,5.336-8.672v-3.333 l3.002-3.052l1.667-0.284c3.579,0,3.154-2,5.336-2H49.4v4.669L56,43.532l0.622-2.848c2.991,0.701,3.769,2.032,7.454,2.032h1.333 c2.531,0,2.667-3.358,2.667-6.002l-5.343,0.528l-2.324-5.064l-2.311,0.615c0.415,1.812,0.642,1.059,0.642,2.587 c0,0.9-0.741,1-1.335,1.334l-2.311-5.865l-4.969-3.549l-0.66,0.648l4.231,4.452c-0.562,1.597-0.628,6.209-2.961,2.979l2.182-1.05 l-5.438-5.699l-3.258,1.274l-3.216,3.08c-0.336,2.481-1.012,3.729-3.608,3.729c-1.728,0-0.685-0.447-3.336-0.667v-6.669h6.002 l-1.945-4.442l-0.721,0.44V24.04l9.747-4.494c-0.184-1.399-0.408-0.649-0.408-2.175c0-0.091,0.655-1.322,0.667-1.336l2.521,1.565 l-0.603-2.871l-3.889,0.8l-0.722-3.49c3.084-1.624,9.87-7.34,12.028-7.34h2.002c2.107,0,7.751,2.079,8.669,3.333L62.057,7.49 l3.971,3.271l0.381-1.395l2.964-0.812l0.036-1.855h1.336v2L78.314,6.495L78.314,6.495z M116.963,71.835 c-0.154,0.842-0.324,1.676-0.512,2.504l-0.307-2.152L116.963,71.835L116.963,71.835z M115.042,79.398 c-0.147,0.446-0.297,0.894-0.455,1.336h-0.49v-1.336H115.042L115.042,79.398z M11.758,93.18 c-3.624-5.493-6.331-11.641-7.916-18.226l10.821,5.218l0.055,3.229c0,1.186-2.025,3.71-2.667,4.669L11.758,93.18L11.758,93.18z"/></svg>';
+  }
+  function iconNewsOff() {
+    return '<svg viewBox="0 0 122.88 122.88" fill="currentColor" stroke="none"><defs><mask id="nw-off-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="123" height="123"><rect width="123" height="123" fill="#fff"/><path d="M16 107L107 16" stroke="#000" stroke-width="21" stroke-linecap="round" fill="none"/></mask></defs><g mask="url(#nw-off-mask)" opacity="0.45"><path fill-rule="evenodd" clip-rule="evenodd" d="M61.439,0c33.928,0,61.44,27.513,61.44,61.439c0,33.929-27.513,61.44-61.44,61.44 C27.512,122.88,0,95.368,0,61.439C0,27.513,27.512,0,61.439,0L61.439,0z M78.314,6.495c20.618,6.853,36.088,24.997,39.068,47.101 l-1.953-0.209c-0.347,1.495-0.666,1.533-0.666,3.333c0,1.588,2,2.651,2,6.003c0,0.898-2.109,2.694-2.202,3.007l-3.132-3.674v4.669 l-0.476-0.018l-0.844-8.615l-1.749,0.551l-2.081-6.409l-6.855,7.155l-0.082,5.239l-2.238,1.501l-2.377-13.438l-1.422,1.039 l-3.22-4.345l-4.813,0.143l-1.844-2.107l-1.887,0.519l-3.712-4.254l-0.717,0.488l2.3,5.878h2.669v-1.334h1.333 c0.962,2.658,2.001,1.084,2.001,2.669c0,5.547-6.851,9.625-11.339,10.669c0.24,1.003,0.147,2.003,1.333,2.003 c2.513,0,1.264-0.44,4.003-0.667c-0.127,5.667-6.5,12.435-9.221,16.654l1.218,8.69c0.321,1.887-3.919,3.884-5.361,6.009 l0.692,3.329l-1.953,0.789c-0.342,3.42-3.662,7.214-7.386,7.214h-4c0-4.683-3.336-11.366-3.336-14.675 c0-2.81,1.333-3.188,1.333-6.669c0-3.216-3.333-7.828-3.333-8.67v-5.336h-2.669c-0.396-1.487-0.154-2-2-2h-0.667 c-2.914,0-2.422,1.333-5.336,1.333h-2.669c-2.406,0-6.669-7.721-6.669-8.671v-8.003c0-3.454,3.161-7.214,5.336-8.672v-3.333 l3.002-3.052l1.667-0.284c3.579,0,3.154-2,5.336-2H49.4v4.669L56,43.532l0.622-2.848c2.991,0.701,3.769,2.032,7.454,2.032h1.333 c2.531,0,2.667-3.358,2.667-6.002l-5.343,0.528l-2.324-5.064l-2.311,0.615c0.415,1.812,0.642,1.059,0.642,2.587 c0,0.9-0.741,1-1.335,1.334l-2.311-5.865l-4.969-3.549l-0.66,0.648l4.231,4.452c-0.562,1.597-0.628,6.209-2.961,2.979l2.182-1.05 l-5.438-5.699l-3.258,1.274l-3.216,3.08c-0.336,2.481-1.012,3.729-3.608,3.729c-1.728,0-0.685-0.447-3.336-0.667v-6.669h6.002 l-1.945-4.442l-0.721,0.44V24.04l9.747-4.494c-0.184-1.399-0.408-0.649-0.408-2.175c0-0.091,0.655-1.322,0.667-1.336l2.521,1.565 l-0.603-2.871l-3.889,0.8l-0.722-3.49c3.084-1.624,9.87-7.34,12.028-7.34h2.002c2.107,0,7.751,2.079,8.669,3.333L62.057,7.49 l3.971,3.271l0.381-1.395l2.964-0.812l0.036-1.855h1.336v2L78.314,6.495L78.314,6.495z M116.963,71.835 c-0.154,0.842-0.324,1.676-0.512,2.504l-0.307-2.152L116.963,71.835L116.963,71.835z M115.042,79.398 c-0.147,0.446-0.297,0.894-0.455,1.336h-0.49v-1.336H115.042L115.042,79.398z M11.758,93.18 c-3.624-5.493-6.331-11.641-7.916-18.226l10.821,5.218l0.055,3.229c0,1.186-2.025,3.71-2.667,4.669L11.758,93.18L11.758,93.18z"/></g><path d="M16 107L107 16" stroke="currentColor" stroke-width="9" stroke-linecap="round" fill="none"/></svg>';
   }
 
   function iconClock() {
     return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.6V8l2.6 1.6"/></svg>';
   }
 
+  // v139: Point tool icon (same glyph as the Journal Point)
+  function iconPoint() {
+    // v144: icon replaced with Point-01-08.svg (currentColor).
+    return '<svg viewBox="0 0 227.09 175.27" fill="currentColor" stroke="none"><path d="M201.18,79.14h-26.96c-3.76-27-25.18-48.41-52.17-52.17V0h-17v26.96c-27,3.76-48.41,25.18-52.18,52.17h-26.96v17h26.96c3.76,27,25.18,48.41,52.18,52.18v26.96h17v-26.96c27-3.76,48.41-25.18,52.17-52.18h26.96v-17ZM122.05,131.09v-21.33h-17v21.33c-17.61-3.44-31.51-17.34-34.95-34.95h21.32v-17h-21.32c3.44-17.61,17.34-31.51,34.95-34.95v21.33h17v-21.33c17.61,3.44,31.51,17.34,34.95,34.95h-21.33v17h21.33c-3.44,17.61-17.34,31.51-34.95,34.95Z"/></svg>';
+  }
+
   window.App.Icons = {
     cursor: iconCursor,
+    point: iconPoint,
     trend: iconTrend,
     hline: iconHLine,
     vline: iconVLine,
     rect: iconRect,
     fib: iconFib,
     fibExpansion: iconFibExpansion,
+    fibext: iconFibExpansion, // v145: object type id is "fibext"; Object tree looks icons up by type
     layers: iconLayers,
     marketProfile: iconMarketProfile,
     ruler: iconRuler,
@@ -266,5 +292,7 @@
     clock: iconClock,
     srcPrice: iconSrcPrice,
     srcNews: iconSrcNews,
+    newsOn: iconNewsOn,
+    newsOff: iconNewsOff,
   };
 })();

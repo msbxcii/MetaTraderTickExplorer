@@ -48,9 +48,14 @@
     1: '<svg viewBox="0 0 16 12" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0.5" y="0.5" width="15" height="11" rx="1.5" stroke="currentColor"/></svg>',
     2: '<svg viewBox="0 0 16 12" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0.5" y="0.5" width="15" height="11" rx="1.5" stroke="currentColor"/><line x1="8" y1="0.5" x2="8" y2="11.5" stroke="currentColor"/></svg>',
     3: '<svg viewBox="0 0 16 12" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0.5" y="0.5" width="15" height="11" rx="1.5" stroke="currentColor"/><line x1="5.67" y1="0.5" x2="5.67" y2="11.5" stroke="currentColor"/><line x1="10.34" y1="0.5" x2="10.34" y2="11.5" stroke="currentColor"/></svg>',
+    5: '<svg viewBox="0 0 16 12" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0.5" y="0.5" width="15" height="11" rx="1.5" stroke="currentColor"/><line x1="8" y1="0.5" x2="8" y2="11.5" stroke="currentColor"/><line x1="0.5" y1="6" x2="8" y2="6" stroke="currentColor"/></svg>',
+    6: '<svg viewBox="0 0 16 12" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0.5" y="0.5" width="15" height="11" rx="1.5" stroke="currentColor"/><line x1="0.5" y1="6" x2="15.5" y2="6" stroke="currentColor"/><line x1="8" y1="6" x2="8" y2="11.5" stroke="currentColor"/></svg>',
+    4: '<svg viewBox="0 0 16 12" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0.5" y="0.5" width="15" height="11" rx="1.5" stroke="currentColor"/><line x1="0.5" y1="6" x2="15.5" y2="6" stroke="currentColor"/></svg>',
   };
 
-  var layout = 1;                 // 1, 2, or 3 panels visible
+  var layout = 1;                 // 1, 2, 3 (side by side) or 4 (v150: 2 stacked)
+  // v150: layout 4 = 2 panels stacked vertically; panelCount() maps layout -> panels shown.
+  function panelCount(n) { return n === 4 ? 2 : n >= 5 ? 3 : n; }  // v150: 5 = right half panel 1, left half panels 2/3 stacked; 6 = top half panel 1, bottom half panels 2/3 side by side
   var panels = [];                // panels[0] = primary (always present)
   var panelsRow = null;
   var maximizedPanel = null;      // v39: the one panel shown while the rest
@@ -138,11 +143,68 @@
     };
   }
 
+  // v151: per-layout timeframe memory (layouts 2-6 only, not Single Chart).
+  // tfMemory[layout][panelSlot] = tf; each layout/slot is fully independent.
+  var tfMemory = {};
+  var tfSaveTimer = null;
+  function persistTfMemory() {  // v151: debounced write to disk
+    if (tfSaveTimer) clearTimeout(tfSaveTimer);
+    tfSaveTimer = setTimeout(function () {
+      tfSaveTimer = null;
+      var api = window.pywebview && window.pywebview.api;
+      if (api && api.save_panel_timeframes) api.save_panel_timeframes({ bindings: tfMemory }).catch(function () {});
+    }, 400);
+  }
+  function loadTfMemory() {  // v151: restore across app restarts
+    var api = window.pywebview && window.pywebview.api;
+    if (!api || !api.get_panel_timeframes) return;
+    api.get_panel_timeframes().then(function (d) {
+      var b = (d && d.bindings) || {};
+      Object.keys(b).forEach(function (k) {
+        if (!Array.isArray(b[k])) return;
+        var m = tfMemory[k] || (tfMemory[k] = []);
+        b[k].forEach(function (v, i) { if (m[i] == null && typeof v === "number") m[i] = v; });
+      });
+    }).catch(function () {});
+  }
+  function saveTf(index, tf) {
+    if (layout === 1 || tf === null || tf === undefined) return;
+    var m = tfMemory[layout] || (tfMemory[layout] = []);
+    if (m[index - 1] === tf) return;
+    m[index - 1] = tf;
+    persistTfMemory();
+  }
+  function savedTf(index) {
+    var m = tfMemory[layout];
+    return m && m[index - 1] != null ? m[index - 1] : null;
+  }
+  document.addEventListener("App:timeframeChanged", function (e) {
+    if (e && e.detail) saveTf(1, e.detail.tf);  // primary panel
+  });
+  // v151: on entering a multi layout, restore each visible panel's saved tf.
+  function applyLayoutTfs(n) {
+    if (n === 1) return;
+    var count = panelCount(n);
+    for (var i = 0; i < count; i++) {
+      var saved = savedTf(i + 1);
+      if (i === 0) {
+        if (saved === null) saveTf(1, App.currentTf);
+        else if (saved !== App.currentTf) {
+          if (App.replayActive && App.ReplayBar && App.ReplayBar.changeTimeframe) App.ReplayBar.changeTimeframe(saved);
+          else if (App.ChartCore && App.ChartCore.showTimeframe) App.ChartCore.showTimeframe(saved);
+        }
+        continue;
+      }
+      var p = panels[i];
+      if (!p || p.tf === null) continue;  // still being created: uses savedTf itself
+      var tf = saved !== null ? saved : pickDefaultTf(i + 1);
+      if (p.tf !== tf) setCompanionTf(p, tf); else saveTf(i + 1, tf);
+    }
+  }
+
   function pickDefaultTf(forIndex) {
-    var tfs = App.TIMEFRAMES || [];
-    if (!tfs.length) return App.currentTf;
-    var wantIdx = Math.min(forIndex - 1, tfs.length - 1);
-    return tfs[wantIdx];
+    // v149.3: panel 2 opens on 5m, panel 3 on 1m.
+    return forIndex === 2 ? 300 : 60;
   }
 
   function createCompanionPanel(index) {
@@ -154,7 +216,7 @@
     header.className = "chart-panel-header";
 
     var tfWrap = document.createElement("div");
-    tfWrap.className = "tf-dropdown tfx mini";  // v97: inline segmented picker
+    tfWrap.className = "tf-dropdown tfx tf-dock";  // v149: docked inline picker
     var tfBtn = document.createElement("button");
     tfBtn.type = "button";
     tfBtn.className = "tf-dropdown-btn";
@@ -374,8 +436,8 @@
 
     function closeList() { tfWrap.classList.remove("open"); }
     function openList() { tfWrap.classList.add("open"); }
-    tfBtn.addEventListener("click", function (e) {
-      e.stopPropagation();
+    // v149: the click reaches document, so any other open picker closes.
+    tfBtn.addEventListener("click", function () {
       if (tfWrap.classList.contains("open")) closeList(); else openList();
     });
     // v57 Update 11 (memory leak fix): this document-level listener was the
@@ -426,7 +488,7 @@
     (function waitForTimeframes() {
       if (App.TIMEFRAMES && App.TIMEFRAMES.length) {
         buildTfList();
-        setCompanionTf(panel, pickDefaultTf(index));
+        setCompanionTf(panel, savedTf(index) !== null ? savedTf(index) : pickDefaultTf(index));
         return;
       }
       if (++attempts > 100) return; // ~15s: give up quietly, dropdown stays empty
@@ -582,6 +644,7 @@
   function setCompanionTf(panel, tf) {
     if (tf === null || tf === undefined) return;
     panel.tf = tf;
+    saveTf(panel.index, tf);  // v151
     panel.updateTfUI();
     panel.replayBuilding = null;
     if (!App.replayActive) {
@@ -1027,7 +1090,7 @@
   });
 
   function getActivePanels() {
-    return panels.slice(0, layout);
+    return panels.slice(0, panelCount(layout));
   }
 
   // ---- v39: Home/End/Jump-Time now act on every multi-chart panel ----------
@@ -1328,11 +1391,12 @@
   function buildLayoutSwitcher() {
     var el = document.getElementById("layout-switcher");
     if (!el) return;
-    [1, 2, 3].forEach(function (n) {
+    [1, 2, 4, 3, 6, 5].forEach(function (n) {  // v151: icon order
       var btn = document.createElement("button");
+      btn.dataset.layout = n;
       btn.type = "button";
       btn.className = "pill-btn";
-      btn.title = n === 1 ? "Single chart" : n + " charts side by side";
+      btn.title = n === 1 ? "Single chart" : n === 4 ? "2 charts stacked" : n === 5 ? "1 chart right, 2 stacked left" : n === 6 ? "1 chart top, 2 side by side below" : n + " charts side by side";
       btn.innerHTML = LAYOUT_ICONS[n];
       btn.addEventListener("click", function () { setLayout(n); });
       el.appendChild(btn);
@@ -1344,7 +1408,7 @@
     var el = document.getElementById("layout-switcher");
     if (!el) return;
     Array.prototype.forEach.call(el.children, function (btn, i) {
-      btn.classList.toggle("active", i + 1 === layout);
+      btn.classList.toggle("active", Number(btn.dataset.layout) === layout);
     });
   }
 
@@ -1355,7 +1419,7 @@
   function applyLayoutVisibility() {
     panels.forEach(function (p, i) {
       if (i === 0) return; // primary panel's container isn't ours to hide
-      p.container.style.display = (i + 1 <= layout) ? "flex" : "none";
+      p.container.style.display = (i + 1 <= panelCount(layout)) ? "flex" : "none";
     });
     // v41 perf: a panel's overlay canvas doesn't repaint while its
     // container is display:none (no ResizeObserver firing, no mouse
@@ -1417,12 +1481,12 @@
   }
 
   function setLayout(n) {
-    n = Math.max(1, Math.min(3, n));
+    n = Math.max(1, Math.min(6, n));
     var previousLayout = layout;
     layout = n;
     panelsRow.className = "chart-panels-row chart-panels-row-" + n;
 
-    for (var i = 2; i <= n; i++) {
+    for (var i = 2; i <= panelCount(n); i++) {
       if (!panels[i - 1]) panels[i - 1] = createCompanionPanel(i);
     }
     // Switching layout while a panel is maximized would otherwise leave
@@ -1447,6 +1511,7 @@
       }
       panels.length = 1;
     }
+    applyLayoutTfs(n);  // v151
     applyLayoutVisibility();
 
     updateLayoutSwitcherUI();
@@ -1540,6 +1605,7 @@
   function maximizePanel(panel) {
     if (layout === 1 || !panel) return; // nothing to maximize — already alone
     maximizedPanel = panel;
+    panelsRow.classList.add("is-max");  // v150: grid layout 5 -> flex so the panel fills the row
     panels.forEach(function (p) {
       p.container.style.display = (p === panel) ? "flex" : "none";
     });
@@ -1549,6 +1615,7 @@
   function restoreFromMaximize() {
     if (!maximizedPanel) return;
     maximizedPanel = null;
+    panelsRow.classList.remove("is-max");
     panels[0].container.style.display = "flex";
     applyLayoutVisibility();
   }
@@ -1570,6 +1637,7 @@
     if (!panelsRow || !App.chart) return;
     panels[0] = makePrimaryPanel();
     buildLayoutSwitcher();
+    loadTfMemory();  // v151
 
     var primarySurface = document.getElementById("chart-surface");
     if (primarySurface) {

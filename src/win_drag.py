@@ -139,3 +139,82 @@ def get_cursor_pos():
     except Exception:
         pass
     return None
+
+
+# ---------------------------------------------------------------------------
+# v164: size + centre a window by DIP size, whatever the monitor is
+# ---------------------------------------------------------------------------
+if _IS_WINDOWS:
+    class _MONITORINFO(ctypes.Structure):
+        _fields_ = [("cbSize", _wt.DWORD), ("rcMonitor", _RECT),
+                    ("rcWork", _RECT), ("dwFlags", _wt.DWORD)]
+
+    _u32.MonitorFromPoint.restype = ctypes.c_void_p
+    _u32.MonitorFromPoint.argtypes = [_POINT, _wt.DWORD]
+    _u32.GetMonitorInfoW.restype = _wt.BOOL
+    _u32.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.POINTER(_MONITORINFO)]
+    try:
+        _shcore = ctypes.WinDLL("shcore", use_last_error=True)
+        _shcore.GetDpiForMonitor.argtypes = [ctypes.c_void_p, ctypes.c_int,
+                                             ctypes.POINTER(ctypes.c_uint), ctypes.POINTER(ctypes.c_uint)]
+    except OSError:
+        _shcore = None
+
+
+def find_hwnd(title):
+    """Top-level window handle by exact title, or None."""
+    if not _IS_WINDOWS:
+        return None
+    try:
+        return _u32.FindWindowW(None, title) or None
+    except Exception:
+        return None
+
+
+def target_rect(width_dip, height_dip, max_fraction=0.92):
+    """v164: ``(x, y, w, h)`` in physical pixels for a window that is
+    ``width_dip x height_dip`` device-independent pixels, centred in the work
+    area (screen minus taskbar) of the monitor under the cursor.
+
+    The size follows that monitor's DPI scale (so a 1920x1080 @100 % and a
+    2560x1440 @125 % screen show the same-looking window) and is clamped to
+    ``max_fraction`` of the work area so it never overflows a small screen.
+    Returns None when it cannot be computed."""
+    if not _IS_WINDOWS:
+        return None
+    try:
+        pt = _POINT()
+        _u32.GetCursorPos(ctypes.byref(pt))
+        hmon = _u32.MonitorFromPoint(pt, 2)  # MONITOR_DEFAULTTONEAREST
+        mi = _MONITORINFO()
+        mi.cbSize = ctypes.sizeof(_MONITORINFO)
+        if not _u32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+            return None
+        scale = 1.0
+        try:
+            if _shcore is not None:
+                dx, dy = ctypes.c_uint(96), ctypes.c_uint(96)
+                if _shcore.GetDpiForMonitor(hmon, 0, ctypes.byref(dx), ctypes.byref(dy)) == 0 and dx.value:
+                    scale = dx.value / 96.0
+        except Exception:
+            pass
+        wa = mi.rcWork
+        aw, ah = wa.right - wa.left, wa.bottom - wa.top
+        w = min(int(round(width_dip * scale)), int(aw * max_fraction))
+        h = min(int(round(height_dip * scale)), int(ah * max_fraction))
+        if w <= 0 or h <= 0:
+            return None
+        return wa.left + (aw - w) // 2, wa.top + (ah - h) // 2, w, h
+    except Exception:
+        return None
+
+
+def set_window_rect(hwnd, x, y, w, h):
+    """Move + resize without activating or changing the z-order."""
+    if not _IS_WINDOWS or not hwnd:
+        return False
+    try:
+        # SWP_NOZORDER | SWP_NOACTIVATE
+        return bool(_u32.SetWindowPos(hwnd, None, int(x), int(y), int(w), int(h), 0x0004 | 0x0010))
+    except Exception:
+        return False

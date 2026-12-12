@@ -516,6 +516,7 @@
     commPerLot: commPerLot,
     handle: handle,
     history: history,
+    open: function () { return positions.map(function (p) { return { position_id: p.ticket, symbol: p.symbol, type: p.type, price_open: p.price_open, time_open: p.time_open }; }); },   // v138: open trades (entry only) for the Journal
     setBase: setBase,
     refresh: function () { if (App.replayActive) { setMode(true); fillUI(); push(true); } },
     hint: hint,

@@ -12,6 +12,7 @@ MetaTrader Tick Explorer is a Windows application that extracts tick data from a
 - Forex Sessions: forex trading sessions are displayed on the chart, with no need to adjust for daylight saving time changes.
 - Multi-Chart Mode: view the same symbol across several timeframes in parallel, in both Live and Replay modes.
 - Offline Local Database: a local, fully offline database with no intermediary server, so you can practice on stored historical data at any time.
+- Trading Journal: keep a journal by tagging chart objects and trades, and share your journals and drawn objects with other users.
 
 ## Security & Privacy
 

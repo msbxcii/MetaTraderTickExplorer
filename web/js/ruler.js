@@ -221,7 +221,7 @@
     var lx = cx + 10, ly = cy + 10;
     if (lx + tw + pad * 2 > plotW) lx = cx - 10 - tw - pad * 2;
     if (ly + bh > plotH) ly = cy - 10 - bh;
-    ctx.fillStyle = (lo.background && lo.background.color) || "#0a0e17";
+    ctx.fillStyle = ((lo.background && lo.background.color) || "#0a0e17").replace(/^rgba\((.*),[^,]+\)$/, "rgb($1)");  // v5.1.0
     ctx.globalAlpha = 0.85;
     ctx.fillRect(lx, ly, tw + pad * 2, bh);
     ctx.globalAlpha = 1;

@@ -28,7 +28,7 @@
   var App = window.App;
 
   var SAVE_DEBOUNCE_MS = 400;
-  var VALID_TYPES = ["hline", "vline", "trend", "rect", "fib", "fibext"];
+  var VALID_TYPES = ["hline", "vline", "trend", "rect", "fib", "fibext", "point"];  // v139: + point
   // v70.7 Update 1/2: the app's 9 fixed timeframe checkboxes, in seconds —
   // kept in lockstep with drawing-engine.js's own TF_SECONDS list.
   var TF_SECONDS_LIST = [1, 5, 15, 60, 300, 900, 3600, 14400, 86400];
@@ -54,13 +54,13 @@
   var saveInFlight = false;
   var saveAgainAfterInFlight = false;
 
-  function serializeObjects() {
+  function serializeObjects(list) {  // v138: `list` lets Journal Mode reuse this for a journal's own objects
     // v120: Replay objects are saved too (folder "On Replay"); while Replay is
     // active they are written as hidden, so a crash mid-Replay leaves them
     // hidden outside Replay.
     var replayIds = {};
     App.objectFolders.forEach(function (f) { if (f.replay) replayIds[f.id] = true; });
-    return App.drawObjects.map(function (obj) {
+    return (list || App.normalObjects()).map(function (obj) {  // v138: never the journal's objects
       return {
         id: obj.id,
         type: obj.type,
@@ -127,7 +127,7 @@
     });
   }
 
-  var TYPE_LABELS = { hline: "Horizontal Line", vline: "Vertical Line", trend: "Trend Line", rect: "Rectangle", fib: "Fib Retracement", fibext: "Fib Expansion" };
+  var TYPE_LABELS = { hline: "Horizontal Line", vline: "Vertical Line", trend: "Trend Line", rect: "Rectangle", fib: "Fib Retracement", fibext: "Fib Expansion", point: "Point" };
 
   function deserializeFolders(list) {
     var maxId = 0;
@@ -172,7 +172,7 @@
       // let a corrupt line into App.drawObjects (and then re-save it back
       // out, baking the corruption in permanently).
       // v53: Fib Expansion stores 3 points (its 3 clicks), not 2.
-      var expectedPoints = (type === "hline" || type === "vline") ? 1 : (type === "fibext" ? 3 : 2);
+      var expectedPoints = (type === "hline" || type === "vline" || type === "point") ? 1 : (type === "fibext" ? 3 : 2);
       if (points.length < expectedPoints) return null;
       for (var i = 0; i < points.length; i++) {
         if (!Number.isFinite(points[i].price)) return null;
@@ -280,6 +280,8 @@
   }
 
   function scheduleSave() {
+    // v138: in Journal Mode App.drawObjects is the journal's own list - its save is the Journal's job.
+    if (App.journalMode) { if (App.Journal) App.Journal.changed(); return; }
     if (saveInFlight) { saveAgainAfterInFlight = true; return; }
     clearTimeout(saveTimer);
     saveTimer = setTimeout(doSave, SAVE_DEBOUNCE_MS);
@@ -291,6 +293,7 @@
   // normal window-close; the debounced timer-driven save covers everything
   // else (it's rarely more than SAVE_DEBOUNCE_MS behind the last change).
   function flushNow() {
+    if (App.journalMode) return;  // v138: the normal objects did not change meanwhile; journal.js flushes its own file
     clearTimeout(saveTimer);
     doSave();
   }
@@ -300,6 +303,8 @@
     load: load,
     scheduleSave: scheduleSave,
     flushNow: flushNow,
+    serializeList: serializeObjects,      // v138
+    deserializeList: function (list) { return deserializeObjects(list, []).objects; },  // v138: objects of a journal (no folders); fix: returns the array, not {objects,maxId}
   };
 })();
 

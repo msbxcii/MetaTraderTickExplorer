@@ -116,7 +116,7 @@
     c[1] = cs.getPropertyValue("--imp-none").trim() || "#7d8797";
     try {
       var bgo = surface.chart.options().layout.background;
-      c.bg = (bgo && bgo.color) || "";
+      c.bg = ((bgo && bgo.color) || "").replace(/^rgba\((.*),[^,]+\)$/, "rgb($1)");  // v5.1.0
     } catch (e) { /* fall through */ }
     if (!c.bg) c.bg = cs.getPropertyValue("--bg").trim() || "#0a0e17";
     c.panel = cs.getPropertyValue("--panel").trim() || "#11161f";
@@ -229,7 +229,7 @@
     if (!surface.getCandles || App.jumpRenderSuppressed) return;
     hook(surface);
     surface._newsDots = null;
-    if (filterEmpty()) return;
+    if (filterEmpty() || newsOff) return;   // v139: titlebar switch hides the news lines (filters unchanged)
     var arr = surface.getCandles();
     if (!arr || !arr.length) return;
     var range = null;
@@ -933,7 +933,38 @@
   });
   document.addEventListener("App:replayExited", function () { if (rpNow === null) return; rpNow = null; rpRerender(); });
 
+  // v139 Update 1: titlebar news On/Off switch (only hides/shows the chart lines)
+  var newsOff = false;
+  function newsApplyOff(v) {   // v166: initial/saved value (local first, then the one saved by Python)
+    newsOff = !!v; document.body.classList.toggle("news-off", newsOff);
+    if (newsOff) { try { setExtHover(null); if (pop) closePop(); } catch (e) { /* not ready yet */ } }
+    if (App.DrawingEngine && App.DrawingEngine.requestRender) App.DrawingEngine.requestRender();
+  }
+  if (App.UiToggles) App.UiToggles.bind("news-off", "news-off", newsApplyOff);
+  else { try { newsOff = localStorage.getItem("news-off") === "1"; } catch (e) { /* default on */ } document.body.classList.toggle("news-off", newsOff); }
+  var nsw = $("titlebar-news");
+  if (nsw) nsw.addEventListener("click", function () {
+    newsOff = !newsOff; document.body.classList.toggle("news-off", newsOff);
+    if (App.UiToggles) App.UiToggles.save("news-off", "news-off", newsOff);
+    else { try { localStorage.setItem("news-off", newsOff ? "1" : "0"); } catch (e) { /* ignore */ } }
+    if (newsOff) { setExtHover(null); if (pop) closePop(); }
+    if (App.DrawingEngine && App.DrawingEngine.requestRender) App.DrawingEngine.requestRender();
+  });
+
+  // v139 Update 2: own News panel + toggle (right of Trade), a sibling of the Trade panel
+  var npanel = $("news-panel"), nbtn = $("news-panel-toggle"), nOpen = false;
+  function npSet(on) {
+    if (!npanel || on === nOpen) return;
+    nOpen = on; npanel.classList.toggle("open", on); if (nbtn) nbtn.classList.toggle("active", on);
+    App.News.setTabActive(on);
+  }
+  if (nbtn) {
+    nbtn.innerHTML = App.Icons && App.Icons.newsOn ? App.Icons.newsOn() : "N";
+    nbtn.addEventListener("click", function () { npSet(!nOpen); });
+  }
+
   App.News = {
+    openPanel: function () { npSet(true); }, closePanel: function () { npSet(false); },
     paint: paint,
     setTabActive: function (on) {
       tabActive = !!on; if (!on) { setExtHover(null); listHl(null); clearTimeout(pendTimer); pendTimer = 0; }

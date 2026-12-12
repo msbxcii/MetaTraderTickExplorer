@@ -177,6 +177,10 @@
     brokerOffsetAtUtc: function (u) { return rule ? brokerOffAtUtc(u) : 0; },   // 0 = unknown (check hasRule)
     sysOffsetAtUtc: sysOffAtUtc,
     hasRule: function () { return !!rule; },
+    // v140: journal sharing - broker clock <-> real UTC. Only valid while Local Timezone is on AND a rule is known.
+    active: active,
+    brokerToUtc: function (ts) { return rule ? Number(ts) - brokerOffAtBroker(Number(ts)) : null; },
+    utcToBroker: function (u) { return rule ? Number(u) + brokerOffAtUtc(Number(u)) : null; },
     state: function () { return state; },
     attach: function (chart) {
       if (!chart) return;

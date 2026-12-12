@@ -87,6 +87,13 @@ A local, fully offline database with no intermediary server, so you can practice
   <img src="assets/history.gif" alt="history" width="85%">
 </p>
 
+### 9) Trading Journal
+Keep a journal by tagging chart objects and trades, and share your journals and drawn objects with other users.
+
+<p align="center">
+  <img src="assets/journal.gif" alt="journal" width="85%">
+</p>
+
 ## 🎬 Video Tutorial
 
 <p align="center">

@@ -49,6 +49,7 @@ from config import (
 
 _GET_STARTED_HTML = os.path.join(_RESOURCE_ROOT, "web", "get-started.html")
 _WINDOW_TITLE = app_version.app_title("Get Started")
+_WIN_W_DIP, _WIN_H_DIP = 1180, 820  # v164: wizard size in device-independent pixels
 
 # How long a freshly started prefill may stay completely empty before the
 # wizard tells the user something is wrong (the market can simply be closed).
@@ -422,18 +423,53 @@ def _wizard_process(result_queue, log_lock=None):
     setup_dir = os.path.join(_PROJECT_ROOT, SETUP_STATE_DIR)
 
     bridge = SetupBridge(logger, setup_dir, OUTPUT_DIR, SYMBOL_LIST_DIR, _PROJECT_ROOT, log_lock=log_lock)
+    # v164: the wizard opened off-centre (towards the top-left): pywebview centres
+    # it with the unscaled size and then scales it. It is now created far
+    # off-screen, sized from its DIP size with the DPI scale of the monitor under
+    # the cursor (same look on 1920x1080 and 2560x1440 screens, clamped to the work
+    # area) and moved to the exact centre once the page has loaded (no black
+    # window, no jump).
+    _OFFSCREEN = -10000
+    _use_place = win_drag.target_rect(_WIN_W_DIP, _WIN_H_DIP) is not None
     window = webview.create_window(
         _WINDOW_TITLE,
         _GET_STARTED_HTML,
         js_api=bridge,
-        width=1180, height=820, min_size=(940, 660),
+        width=_WIN_W_DIP, height=_WIN_H_DIP, min_size=(940, 660),
         background_color="#0a0e17",
         frameless=True,
         # Native drag behavior introduced in V66.1 remains unchanged in V66.2.
         # Dragging is done by win_drag.WindowDragger via bridge.drag_begin().
         easy_drag=False,
+        x=_OFFSCREEN if _use_place else None,
+        y=_OFFSCREEN if _use_place else None,
     )
     bridge.set_window(window)
+
+    if _use_place:
+        def _place_wizard():
+            hwnd = None
+            try:
+                window.events.shown.wait(15)
+                hwnd = win_drag.find_hwnd(_WINDOW_TITLE)
+                rect = win_drag.target_rect(_WIN_W_DIP, _WIN_H_DIP)
+                if hwnd and rect:  # right size first, still off-screen
+                    win_drag.set_window_rect(hwnd, _OFFSCREEN, _OFFSCREEN, rect[2], rect[3])
+                window.events.loaded.wait(10)
+                time.sleep(0.15)   # let the first frame paint
+            except Exception:
+                pass
+            finally:
+                try:  # always end on-screen and centred
+                    hwnd = hwnd or win_drag.find_hwnd(_WINDOW_TITLE)
+                    rect = win_drag.target_rect(_WIN_W_DIP, _WIN_H_DIP)
+                    if hwnd and rect:
+                        win_drag.set_window_rect(hwnd, *rect)
+                    else:
+                        window.move(100, 100)
+                except Exception:
+                    pass
+        threading.Thread(target=_place_wizard, daemon=True, name="wizard-place").start()
     try:
         webview.start()
     finally:

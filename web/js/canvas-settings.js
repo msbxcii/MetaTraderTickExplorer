@@ -169,7 +169,7 @@
   var BUILTIN_PRESETS = [
     {
       id: "__default_dark__",
-      name: "Default Dark",
+      name: "Dark",  // v139: renamed
       themeId: "default-dark",
       settings: {
         background: "#0a0e17",
@@ -189,7 +189,7 @@
     },
     {
       id: "__default_light__",
-      name: "Default Light",
+      name: "Light",  // v139: renamed
       themeId: "default-light",
       settings: {
         background: "#f5f5f5",
@@ -327,23 +327,67 @@
 
   // ---- v50.1: load from / save to <project root>/output/canvas_settings/
   // Mirrors style-defaults.js's load()/scheduleSave() pattern exactly.
+  // v155: which BUILT-IN preset (e.g. Lavender / Amethyst) is the LightMode / DarkMode theme.
+  // Stored as a hidden meta entry inside the presets list (never shown as a preset).
+  var MODES_META_ID = "__modes__";
+  var builtinModes = {};
+  function splitPresets(list) {
+    var out = [];
+    builtinModes = {};
+    (Array.isArray(list) ? list : []).forEach(function (p) {
+      if (p && p.id === MODES_META_ID) { builtinModes = (p.modes && typeof p.modes === "object") ? p.modes : {}; }
+      else out.push(p);
+    });
+    return out;
+  }
+  function presetsForSave() {
+    var m = {};
+    if (builtinModes.light) m.light = builtinModes.light;
+    if (builtinModes.dark) m.dark = builtinModes.dark;
+    return Object.keys(m).length ? presetsCache.concat([{ id: MODES_META_ID, modes: m }]) : presetsCache;
+  }
+
+  // v169: custom themes are always named "<Base theme> - <text>" (base = the default theme it was made from).
+  function baseThemeName(themeId) {
+    for (var i = 0; i < BUILTIN_PRESETS.length; i++) if (BUILTIN_PRESETS[i].themeId === themeId) return BUILTIN_PRESETS[i].name;
+    return "";
+  }
+  function uniquePresetName(name, self) {
+    var n = name, k = 2;
+    while (presetsCache.some(function (q) { return q !== self && q.name === n; })) n = name + " " + (k++);
+    return n;
+  }
+  function migratePresetNames() {   // v169: also renames themes saved by older versions
+    var changed = false;
+    presetsCache.forEach(function (p) {
+      if (!p || typeof p.name !== "string") return;
+      var base = baseThemeName(sanitizeSettings(p.settings).themeId);
+      if (base && p.name.indexOf(base + " - ") !== 0) { p.name = uniquePresetName(base + " - " + p.name, p); changed = true; }
+    });
+    return changed;
+  }
+
   function load() {
     if (!window.pywebview || !window.pywebview.api || !window.pywebview.api.get_canvas_settings) {
       var localRaw = readLocalJson(LOCAL_SETTINGS_KEY);
       var localMigrated = migrateOldDefaults(localRaw);
       state = sanitizeSettings(localRaw);
-      presetsCache = readLocalJson(LOCAL_PRESETS_KEY) || [];
+      presetsCache = splitPresets(readLocalJson(LOCAL_PRESETS_KEY));
+      var localRenamed = migratePresetNames();
       refreshUI();
-      if (localMigrated) persist();
+      if (localMigrated || localRenamed) persist();
+      markPresetDirty();   // v169: label "<Base> - Custom" for an edited theme
       return Promise.resolve();
     }
     return window.pywebview.api.get_canvas_settings().then(function (data) {
       var diskRaw = data && data.settings;
       var diskMigrated = migrateOldDefaults(diskRaw);
       state = sanitizeSettings(diskRaw);
-      presetsCache = (data && Array.isArray(data.presets)) ? data.presets : [];
+      presetsCache = splitPresets(data && data.presets);
+      var diskRenamed = migratePresetNames();
       refreshUI();
-      if (diskMigrated) persist();
+      if (diskMigrated || diskRenamed) persist();
+      markPresetDirty();   // v169
     }).catch(function (err) {
       console.error("Loading saved Canvas settings failed:", err);
     });
@@ -352,11 +396,11 @@
   function doSave() {
     if (!window.pywebview || !window.pywebview.api || !window.pywebview.api.save_canvas_settings) {
       writeLocalJson(LOCAL_SETTINGS_KEY, state);
-      writeLocalJson(LOCAL_PRESETS_KEY, presetsCache);
+      writeLocalJson(LOCAL_PRESETS_KEY, presetsForSave());
       return;
     }
     saveInFlight = true;
-    window.pywebview.api.save_canvas_settings({ settings: state, presets: presetsCache })
+    window.pywebview.api.save_canvas_settings({ settings: state, presets: presetsForSave() })
       .catch(function (err) {
         console.error("Saving Canvas settings failed:", err);
       }).then(function () {
@@ -401,8 +445,16 @@
     companionPanels().forEach(function (p) { if (p.series) p.series.applyOptions(opts); });
   }
 
+  // v5.1.0: see-through chart on the gradient / glass themes
+  var SEE_THROUGH = {};
+  function chartBg() {
+    var a = SEE_THROUGH[state.themeId], m = /^#([0-9a-f]{6})$/i.exec(state.background || "");
+    if (a === undefined || !m) return state.background;
+    var n = parseInt(m[1], 16);
+    return "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
+  }
   function applyBackground() {
-    broadcastChartOptions({ layout: { background: { type: "solid", color: state.background } } });
+    broadcastChartOptions({ layout: { background: { type: "solid", color: chartBg() } } });
   }
   function applyCrosshair() {
     var lineStyle = LINE_STYLE_MAP[state.crosshairStyle];
@@ -493,7 +545,18 @@
     for (var i = 0; i < cls.length; i++) if (cls[i].indexOf("theme-") === 0) rm.push(cls[i]);
     rm.forEach(function (c) { cls.remove(c); });
     var id = state.themeId;
-    if (id && id !== "default-dark" && id !== "default-light") cls.add("theme-" + id);
+    var known = (App.DefaultThemes || []).some(function (t) { return t.id === id; });   // removed themes: no class
+    if (id && known && id !== "default-dark" && id !== "default-light") cls.add("theme-" + id);
+    applyScaleBorders();
+  }
+
+  // Price/time axis divider lines follow the app's --border (same as the tab dividers).
+  function scaleBorderColor() {
+    return (getComputedStyle(document.body).getPropertyValue("--border") || "").trim() || "#1e2531";
+  }
+  function applyScaleBorders() {
+    var c = scaleBorderColor();
+    broadcastChartOptions({ rightPriceScale: { borderColor: c }, timeScale: { borderColor: c } });
   }
 
   // Applies every field to the live chart at once — used at startup (see
@@ -523,8 +586,10 @@
     if (lineStyle === undefined) lineStyle = LINE_STYLE_MAP.dotted;
     var crosshairWidth = Number(state.crosshairWidth) || 1;
     panel.chart.applyOptions({
+      rightPriceScale: { borderColor: scaleBorderColor() },
+      timeScale: { borderColor: scaleBorderColor() },
       layout: {
-        background: { type: "solid", color: state.background },
+        background: { type: "solid", color: chartBg() },
         textColor: state.textColor,
         fontSize: Number(state.textSize),
       },
@@ -784,6 +849,22 @@
     if (!dom.canvasPresetDropdownWrap) return;
     closePresetSaveBox();
     dom.canvasPresetDropdownWrap.classList.toggle("open");
+    if (dom.canvasPresetDropdownWrap.classList.contains("open")) scrollPresetListToActive();
+  }
+  // Which preset (id) was last picked / is current; the list opens scrolled to it.
+  var activePresetId = null;
+  function scrollPresetListToActive() {
+    var list = dom.canvasPresetDropdownList;
+    if (!list) return;
+    var go = function () {
+      var row = list.querySelector(".canvas-preset-dropdown-item.active");
+      list.scrollTop = row ? row.offsetTop : 0;
+    };
+    // after settings-panel.js has placed/sized the list
+    if (window.requestAnimationFrame) window.requestAnimationFrame(go); else go();
+  }
+  function allPresetIds() {
+    return BUILTIN_PRESETS.map(function (b) { return b.id; }).concat(presetsCache.map(function (p) { return p.id; }));
   }
   function setPresetDropdownLabel(text) {
     if (dom.canvasPresetDropdownLabel) dom.canvasPresetDropdownLabel.textContent = text;
@@ -798,7 +879,7 @@
   function markPresetDirty() {
     // v121: label shows the preset name again when the settings match one exactly
     if (markRaf) return;
-    var run = function () { markRaf = 0; setPresetDropdownLabel(matchingPresetName() || "-"); };
+    var run = function () { markRaf = 0; var b = baseThemeName(state.themeId); setPresetDropdownLabel(matchingPresetName() || (b ? b + " - Custom" : "-")); };
     markRaf = window.requestAnimationFrame ? window.requestAnimationFrame(run) : (run(), 0);
   }
   var markRaf = 0;
@@ -808,17 +889,83 @@
       return [k, typeof v === "string" ? v.toLowerCase() : v];
     }));
   }
-  function matchingPresetName() {
+  function matchingPreset() {
     var cur = sigOf(state), i, p;
     for (i = 0; i < BUILTIN_PRESETS.length; i++) {
       p = BUILTIN_PRESETS[i];
-      if (sigOf(sanitizeSettings(p.settings)) === cur) return p.name;
+      if (sigOf(sanitizeSettings(p.settings)) === cur) return p;
     }
     for (i = 0; i < presetsCache.length; i++) {
       p = presetsCache[i];
-      if (sigOf(sanitizeSettings(p.settings)) === cur) return p.name;
+      if (sigOf(sanitizeSettings(p.settings)) === cur) return p;
     }
-    return "";
+    return null;
+  }
+  function matchingPresetName() {
+    var p = matchingPreset();
+    return p ? p.name : "";
+  }
+
+  // v139 Update 1: a preset can be the LightMode / DarkMode theme (one per mode) - used by the titlebar toggle.
+  // v155: a preset only counts for a mode when its own base matches (a light-based preset can never be
+  // the DarkMode theme, otherwise the toggle gets stuck), and built-in themes (Lavender, Amethyst...) can be chosen too.
+  function baseMatches(settings, m) { return !!(settings && settings.darkTheme !== false) === (m === "dark"); }
+  function modePreset(m) {
+    return presetsCache.filter(function (p) { return p.mode === m && baseMatches(p.settings, m); })[0] || null;
+  }
+  function modeBuiltin(m) {
+    var bp = builtinModes[m] ? findBuiltinPreset(builtinModes[m]) : null;
+    return bp && baseMatches(bp.settings, m) ? bp : null;
+  }
+  function defaultBuiltinId(m) { return m === "dark" ? "__default_dark__" : "__default_light__"; }
+  // id of the preset that the titlebar toggle uses for a mode (user preset > chosen built-in > Dark/Light)
+  function effectiveModeId(m) {
+    var up = modePreset(m);
+    if (up) return up.id;
+    var bp = modeBuiltin(m);
+    return bp ? bp.id : defaultBuiltinId(m);
+  }
+  function modeTag(m) {
+    var t = document.createElement("span");
+    t.className = "canvas-preset-mode-tag"; t.textContent = m === "dark" ? "DarkMode" : "LightMode";
+    return t;
+  }
+  var pendingMode = null;
+  function syncModeBtns() {
+    var cur = state.darkTheme === false ? "light" : "dark";   // the saved preset gets the live look
+    if (pendingMode && pendingMode !== cur) pendingMode = null;
+    [["light", dom.canvasPresetModeLight], ["dark", dom.canvasPresetModeDark]].forEach(function (mb) {
+      if (!mb[1]) return;
+      mb[1].classList.toggle("on", pendingMode === mb[0]);
+      mb[1].disabled = mb[0] !== cur;
+      mb[1].style.opacity = mb[0] !== cur ? ".35" : "";
+      mb[1].title = mb[0] !== cur ? "The current Canvas is a " + cur + " theme, so it can only be the " + (cur === "dark" ? "DarkMode" : "LightMode") + " theme"
+                                   : "Use as " + (mb[0] === "dark" ? "DarkMode" : "LightMode") + " theme";
+    });
+  }
+  function toggleTheme() {
+    var m = state.darkTheme ? "light" : "dark";
+    applyPreset(effectiveModeId(m));
+  }
+  // v155: choose / clear a built-in theme as the LightMode / DarkMode theme from the dropdown tag
+  function setBuiltinMode(bp) {
+    var m = bp.settings.darkTheme === false ? "light" : "dark";
+    if (effectiveModeId(m) === bp.id && builtinModes[m] === bp.id) { delete builtinModes[m]; }   // click again = back to Dark/Light
+    else {
+      builtinModes[m] = bp.id;
+      presetsCache.forEach(function (p) { if (p.mode === m) delete p.mode; });
+    }
+    refreshPresetOptions();
+    persist();
+  }
+
+  // v169: user themes get the same faint hover "LightMode / DarkMode" pick as the built-in ones
+  function setPresetMode(p, m) {
+    delete builtinModes[m];
+    presetsCache.forEach(function (q) { if (q !== p && q.mode === m) delete q.mode; });
+    p.mode = m;
+    refreshPresetOptions();
+    persist();
   }
 
   function nextPresetId() {
@@ -836,32 +983,53 @@
   function refreshPresetOptions() {
     var list = dom.canvasPresetDropdownList;
     if (!list) return;
+    // v169: rebuilding the rows must not scroll the list to the top or close it
+    var wrapEl = dom.canvasPresetDropdownWrap, wasOpen = !!(wrapEl && wrapEl.classList.contains("open")), keepTop = list.scrollTop;
     list.innerHTML = "";
+    if (activePresetId == null || allPresetIds().indexOf(activePresetId) < 0) {   // not picked yet (or deleted): use the matching one
+      var mp0 = matchingPreset(); activePresetId = mp0 ? mp0.id : null;
+    }
 
+    var presetNo = 0;
+    function addNo(btn, name) {
+      var n = document.createElement("span");
+      n.className = "canvas-preset-no"; n.textContent = (++presetNo) + ".";
+      btn.appendChild(n);
+      btn.appendChild(document.createTextNode(name));
+    }
     BUILTIN_PRESETS.forEach(function (bp) {
       var row = document.createElement("div");
-      row.className = "canvas-preset-dropdown-item";
+      row.className = "canvas-preset-dropdown-item" + (bp.id === activePresetId ? " active" : "");
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "canvas-preset-dropdown-item-name";
-      btn.textContent = bp.name;
+      addNo(btn, bp.name);
       btn.addEventListener("click", function (evt) {
         evt.stopPropagation();
         applyPreset(bp.id);
         closePresetDropdown();
       });
       row.appendChild(btn);
+      // v155: every built-in theme can be the LightMode / DarkMode theme (its mode = its base)
+      var bm = bp.settings.darkTheme === false ? "light" : "dark";
+      var tag = modeTag(bm);
+      tag.classList.add("pick");
+      var on = effectiveModeId(bm) === bp.id;
+      if (!on) tag.classList.add("off");
+      tag.title = on ? "This theme is used for " + tag.textContent + (bp.id === defaultBuiltinId(bm) && builtinModes[bm] !== bp.id ? " (default)" : " - click to go back to the default") : "Use as " + tag.textContent + " theme";
+      tag.addEventListener("click", function (evt) { evt.stopPropagation(); setBuiltinMode(bp); });
+      row.appendChild(tag);
       list.appendChild(row);
     });
 
     presetsCache.forEach(function (p) {
       var row = document.createElement("div");
-      row.className = "canvas-preset-dropdown-item";
+      row.className = "canvas-preset-dropdown-item" + (p.id === activePresetId ? " active" : "");
 
       var nameBtn = document.createElement("button");
       nameBtn.type = "button";
       nameBtn.className = "canvas-preset-dropdown-item-name";
-      nameBtn.textContent = p.name;
+      addNo(nameBtn, p.name);
       nameBtn.addEventListener("click", function (evt) {
         evt.stopPropagation();
         applyPreset(p.id);
@@ -893,10 +1061,24 @@
       });
 
       row.appendChild(nameBtn);
+      if ((p.mode === "dark" || p.mode === "light") && baseMatches(p.settings, p.mode)) row.appendChild(modeTag(p.mode));  // v139 (v155: only when valid)
+      else {   // v169: no label yet -> faint hover pick
+        var pm = baseMatches(p.settings, "dark") ? "dark" : "light";
+        var ptag = modeTag(pm);
+        ptag.classList.add("pick", "off");
+        ptag.title = "Use as " + ptag.textContent + " theme";
+        ptag.addEventListener("click", function (evt) { evt.stopPropagation(); setPresetMode(p, pm); });
+        row.appendChild(ptag);
+      }
       row.appendChild(modifyBtn);
       row.appendChild(trashBtn);
       list.appendChild(row);
     });
+    if (wasOpen) {
+      wrapEl.classList.add("open");
+      list.scrollTop = keepTop;
+      if (keepTop && window.requestAnimationFrame) window.requestAnimationFrame(function () { list.scrollTop = keepTop; });   // after settings-panel.js refits the list
+    }
   }
 
   // Applying a preset (or "Default") replaces every Canvas field at once
@@ -916,6 +1098,7 @@
       label = found.name;
     }
     state = settings;
+    activePresetId = builtin ? builtin.id : id;
     setPresetDropdownLabel(label);
     refreshUI();
     persist();
@@ -969,7 +1152,16 @@
     if (!dom.canvasPresetSaveBox) return;
     closePresetDropdown();
     editingPresetId = targetId != null ? targetId : null;
+    var ep = editingPresetId != null ? presetsCache.filter(function (p) { return p.id === editingPresetId; })[0] : null;
+    pendingMode = ep && ep.mode ? ep.mode : null; syncModeBtns();  // v139 (v155: mode must match the live theme)
     dom.canvasPresetSaveBox.classList.add("open");
+    // v169: "<Base theme> - " is fixed, only the text after it is editable
+    var pre = baseThemeName(state.themeId), pfx = dom.canvasPresetSaveBox.querySelector("#canvas-preset-save-prefix");
+    if (pfx) { pfx.hidden = !pre; pfx.textContent = pre ? pre + " - " : ""; }
+    if (pre) {
+      var own = BUILTIN_PRESETS.filter(function (b) { return prefillName && prefillName.indexOf(b.name + " - ") === 0; })[0];
+      prefillName = prefillName ? (own ? prefillName.slice(own.name.length + 3) : prefillName) : "Custom";
+    }
     if (dom.canvasPresetSaveInput) {
       dom.canvasPresetSaveInput.value = prefillName || "";
       dom.canvasPresetSaveInput.focus();
@@ -983,13 +1175,21 @@
   function commitPresetSave() {
     if (!dom.canvasPresetSaveInput) return;
     var name = dom.canvasPresetSaveInput.value.trim();
+    var pre = baseThemeName(state.themeId);   // v169
+    if (pre) name = pre + " - " + (name || "Custom");
     if (!name) { closePresetSaveBox(); return; }
     // V70.8: the four built-in preset names are reserved.
     if (BUILTIN_PRESETS.some(function (bp) { return bp.name === name; })) {
       dom.canvasPresetSaveInput.focus();
       return;
     }
+    syncModeBtns();   // v155: drops a mode that does not match the live theme
     var id = upsertPreset(name, deepCopy(state), editingPresetId);
+    if (pendingMode) delete builtinModes[pendingMode];   // v155: a user preset replaces a built-in mode choice
+    presetsCache.forEach(function (p) {   // v139: only one preset per mode
+      if (p.id === id) { if (pendingMode) p.mode = pendingMode; else delete p.mode; }
+      else if (pendingMode && p.mode === pendingMode) delete p.mode;
+    });
     closePresetSaveBox();
     refreshPresetOptions();
     setPresetDropdownLabel(name);
@@ -1010,6 +1210,13 @@
     evt.stopPropagation();
     closePresetSaveBox();
   });
+  [["light", dom.canvasPresetModeLight], ["dark", dom.canvasPresetModeDark]].forEach(function (mb) {  // v139
+    if (mb[1]) mb[1].addEventListener("click", function (evt) {
+      evt.stopPropagation();
+      if (mb[1].disabled) return;
+      pendingMode = pendingMode === mb[0] ? null : mb[0]; syncModeBtns();
+    });
+  });
   if (dom.canvasPresetSaveInput) {
     dom.canvasPresetSaveInput.addEventListener("click", function (evt) { evt.stopPropagation(); });
     dom.canvasPresetSaveInput.addEventListener("keydown", function (evt) {
@@ -1021,6 +1228,28 @@
     dom.canvasPresetDropdownWrap.addEventListener("click", function (evt) { evt.stopPropagation(); });
   }
 
+  // Mouse wheel over the (closed) preset row steps through the presets one by one,
+  // applying each in order (wheel down = next, wheel up = previous).
+  if (dom.canvasPresetDropdownWrap) {
+    var wheelLast = 0;
+    dom.canvasPresetDropdownWrap.addEventListener("wheel", function (evt) {
+      if (dom.canvasPresetDropdownWrap.classList.contains("open")) return;   // open list scrolls normally
+      evt.preventDefault();
+      if (!evt.deltaY) return;
+      var now = Date.now();
+      if (now - wheelLast < 120) return;   // one step per notch (trackpads fire many events)
+      var ids = allPresetIds();
+      if (!ids.length) return;
+      if (activePresetId == null) { var mp = matchingPreset(); if (mp) activePresetId = mp.id; }
+      var i = ids.indexOf(activePresetId);
+      var next = i < 0 ? 0 : i + (evt.deltaY > 0 ? 1 : -1);
+      if (next < 0 || next >= ids.length) return;
+      wheelLast = now;
+      applyPreset(ids[next]);
+    }, { passive: false });
+  }
+
+  (function () { var mp = matchingPreset(); if (mp) activePresetId = mp.id; })();
   refreshPresetOptions();
 
   // No per-tab lifecycle work needed (nothing polls/streams here) — the
@@ -1053,5 +1282,7 @@
     // v50.3 Update 1: lets multi-panel.js sync a freshly-created companion
     // panel to whatever Canvas settings are already active this session.
     applyToPanel: applyToPanel,
+    // v139: titlebar theme toggle
+    toggleTheme: toggleTheme,  // v139: LightMode / DarkMode presets
   };
 })();

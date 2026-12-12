@@ -36,6 +36,9 @@
   var DASH = { 0: "solid", 1: "dotted", 2: "dashed", 3: "dashed", 4: "dotted" };
   // v128: vertical line breaks 15px (v133) above High / below Low of the nearest candle.
   var GAP = 15;
+  var SNAP_DEF = { hOnly: true };  // v139 Update 1
+  var SUPPRESS = false;  // v138: Journal Point hover/drag hides the mouse crosshair
+  var SUP_BASE = false, HOLD = {}, HELD = false;  // v148: SUPPRESS = SUP_BASE || any temporary hold (Quick Action menu, axis drag)
 
   // Hide only the plain default (arrow) pointer while it is over the plot
   // area, where the crosshair is drawn. Any element that sets its own cursor
@@ -214,7 +217,8 @@
           if (remote.pf && remote.o !== null && remote.o !== undefined && remote.src === (d && d.tf)) mp.show({ start: remote.o, end: remote.o + remote.src, tf: remote.src, hi: remote.pf.hi, lo: remote.pf.lo, live: remote.pf.last });
           else mp.hide();
         }
-        if (x === null || x === undefined || x < 0 || x > paneW) hide(); else showV(x, rt);
+        if (SUPPRESS && remote.src) hide();   // v138 Update 1: suppressed -> no synced crosshair, only the boundary lines above
+        else if (x === null || x === undefined || x < 0 || x > paneW) hide(); else showV(x, rt);
       }
       if (!arr || !arr.length || !d.series || remote.price === null) { clearHorz(); return; }
       var ref = ts.coordinateToLogical(x === null || x === undefined ? 0 : x);
@@ -257,6 +261,22 @@
         if (!pending) { hide(); clearHorz(); }
       },
     };
+    var savedH = null;  // v138: native horizontal line is hidden while suppressed
+    inst.sup = function (on) {
+      if (on) {
+        if (!savedH) {
+          var hl = (chart.options().crosshair || {}).horzLine || {};
+          savedH = { visible: hl.visible !== false, labelVisible: hl.labelVisible !== false };
+          chart.applyOptions({ crosshair: { horzLine: { visible: false, labelVisible: false } } });
+        }
+        hide(); if (mp) mp.hide(); clearHorz(); setNoCursor(false);
+        if (!pending) remote = null;   // v138 Update 1: re-sync (boundary lines only) on the next broadcast
+      } else if (savedH) {
+        chart.applyOptions({ crosshair: { horzLine: savedH } }); savedH = null;
+        if (pending && !raf) raf = requestAnimationFrame(paint);
+      }
+    };
+    if (SUPPRESS) inst.sup(true);
     ALL.push(inst);
     // v130: open time of the candle nearest to fractional logical index (mid-point rule).
     function nearestOpen(lg, arr, tf) {
@@ -336,9 +356,23 @@
     function paint() {
       raf = 0;
       if (!pending) return;
+      if (SUPPRESS) {
+        hide(); if (mp) mp.hide(); clearHorz(); container._fcWasMagnet = false;
+        if (HELD) { broadcast(null); return; }  // v148: temporary hold hides everything (no boundary lines either)
+        // v138 Update 1: this panel stays without a crosshair, but the hovered candle is still known (S sync) and
+        // broadcast, so panels with a LOWER timeframe keep drawing its boundary lines (others stay hidden).
+        var sd1 = getData && getData(), inP = pending.x >= 0 && pending.x <= chart.timeScale().width();
+        if (sd1 && sd1.candles && sd1.candles.length && inP) {
+          var lg1 = logicalAtX(pending.x), op1 = lg1 === null ? null : nearestOpen(lg1, sd1.candles, sd1.tf);
+          if (op1 !== null) { HOVER.chart = chart; HOVER.op = op1; HOVER.tf = sd1.tf || 0; broadcast(timeAt(pending.x), null, op1, null); return; }
+        }
+        broadcast(null);
+        return;
+      }
       var x = pending.x, y = pending.y;
       var ts = chart.timeScale();
-      var mg = container._magnet, mdata = mg ? getData() : null, mx = null;
+      // v139 Update 1: the crosshair always moves candle to candle (x snapped to the nearest candle; y free)
+      var mg = container._magnet || SNAP_DEF, mdata = getData(), mx = null;
       if (mg && mg.hOnly) {  // v133
         var hl = mdata && mdata.candles && mdata.candles.length ? logicalAtX(x) : null;
         var hp = (mdata && mdata.series && y <= container.clientHeight - ts.height()) ? mdata.series.coordinateToPrice(y) : null;
@@ -390,10 +424,11 @@
       var r = container.getBoundingClientRect();
       pending = { x: e.clientX - r.left, y: e.clientY - r.top };
       var ts = chart.timeScale();
-      setNoCursor(pending.x >= 0 && pending.x <= ts.width() &&
+      setNoCursor(!SUPPRESS && pending.x >= 0 && pending.x <= ts.width() &&
                   pending.y >= 0 && pending.y <= container.clientHeight - ts.height());
       if (!raf) raf = requestAnimationFrame(paint);
     });
+    container.addEventListener("pointerdown", function (e) { axisPress(chart, container, e); }, true);  // v148
     container.addEventListener("pointerleave", function () { pending = null; setNoCursor(false); hide(); if (mp) mp.hide(); broadcast(null); });
     // the view can move under a still mouse (zoom/live scroll): repaint label
     chart.timeScale().subscribeVisibleLogicalRangeChange(function () {
@@ -403,5 +438,50 @@
   }
 
   window.App = window.App || {};
-  App.FreeCrosshair = { attach: attach, hover: HOVER };
+  // v138: Journal Point hover - show the real crosshair (same time / price labels) at (t, price) on every panel.
+  function showAt(t, price) { for (var k = 0; k < ALL.length; k++) if (ALL[k].container.isConnected) ALL[k].set(t, price, 0, null, null); }
+  function clearAt() { for (var k = 0; k < ALL.length; k++) ALL[k].clear(); }
+  function recalc() {  // v148
+    var h = false; for (var k in HOLD) if (HOLD[k]) { h = true; break; }
+    HELD = h;
+    var on = SUP_BASE || h; if (on === SUPPRESS) return;
+    SUPPRESS = on;
+    for (var i = 0; i < ALL.length; i++) if (ALL[i].container.isConnected && ALL[i].sup) ALL[i].sup(on);
+    for (var m = 0; m < ALL.length; m++) if (ALL[m].container._fcRefresh) ALL[m].container._fcRefresh();   // v138 Update 1: repaint / re-broadcast once
+  }
+  function suppress(on) { SUP_BASE = !!on; recalc(); }
+  // v148: temporary hide of the crosshair on all panels, by key ("qa", "axis").
+  function hold(key, on) { on = !!on; if (!!HOLD[key] === on) return; HOLD[key] = on; recalc(); }
+
+  // v148 Update 1: a bare Alt press/release activates the window menu (cursor comes back, mouse events freeze) - block it.
+  function altGuard(e) { if (e.key === "Alt" && !e.ctrlKey && !e.shiftKey && !e.metaKey) e.preventDefault(); }
+  window.addEventListener("keydown", altGuard, true);
+  window.addEventListener("keyup", altGuard, true);
+
+  // v148 Update 4: click+drag on a price/time axis (scale change) hides the crosshair until release.
+  // Drag = moved >3px after pressing, so a double click (autoscale) never triggers it. Listeners exist only during a press.
+  function axisPress(chart, container, e) {
+    if (e.button !== 0) return;
+    var r = container.getBoundingClientRect(), ts = chart.timeScale();
+    var x = e.clientX - r.left, y = e.clientY - r.top;
+    if (!(x > ts.width() || y > container.clientHeight - ts.height())) return;
+    var sx = e.clientX, sy = e.clientY, on = false;
+    function mv(ev) {
+      if (!on && Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 3) { on = true; hold("axis", true); }
+    }
+    function up() {
+      window.removeEventListener("pointermove", mv, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+      window.removeEventListener("mouseup", up, true);
+      window.removeEventListener("blur", up);
+      if (on) hold("axis", false);
+    }
+    window.addEventListener("pointermove", mv, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+    window.addEventListener("mouseup", up, true);
+    window.addEventListener("blur", up);
+  }
+  App.FreeCrosshair = { attach: attach, hover: HOVER, showAt: showAt, clearAt: clearAt, suppress: suppress, hold: hold };
 })();

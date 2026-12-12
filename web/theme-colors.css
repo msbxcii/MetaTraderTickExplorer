@@ -47,6 +47,16 @@
   --dcm-pill-on: #2b3444;  /* Active button / tab */
   --dcm-chk-a: #3a3f4a;  /* Opacity checkerboard (cell 1) */
   --dcm-chk-b: #262b34;  /* Opacity checkerboard (cell 2) */
+  /* v143: Object Settings (redesigned) panel palette */
+  --tf-line: #252e3e;  /* Panel control borders / dividers */
+  --tf-label-bg: #171e29;  /* Panel control background */
+  --tf-on: #263043;  /* Active tab / pill background */
+  --tf-on-line: #44516b;  /* Active / hover border */
+  --tf-on-hover: #2d394f;  /* Active pill hover */
+  --tf-on-text: #cdd5e4;  /* Panel control text */
+  --tf-off-text: #606a7c;  /* Inactive tab / pill text */
+  --tf-hover: #1f2735;  /* Control hover background */
+  --tf-accent: #66738f;  /* Icons / checkboxes */
   /* ── Trade Panel ── */
   --tp-blue: #3b82f6;  /* Blue for links/Refresh in the Trade panel */
   --tp-accent: #e0b23a;  /* Trade panel accent color */
@@ -57,9 +67,9 @@
   --imp-none: #7d8797;
   /* ── Window Buttons ── */
   --titlebar-close-text: #ffffff;  /* Close icon on hover (background is --down) */
-  --autofit-active-bg: #ffffff;  /* Active Auto-fit button background */
-  --autofit-active-text: #000000;  /* Active Auto-fit button text */
-  --autofit-active-border: #ffffff;  /* Active Auto-fit button border */
+  --autofit-active-bg: #2b3444;  /* Active Auto-fit button background */
+  --autofit-active-text: #aab3c2;  /* Active Auto-fit button text */
+  --autofit-active-border: #44516b;  /* Active Auto-fit button border */
   /* ── Status Animation ── */
   --pulse-live-strong: rgba(63,182,139,0.6);  /* Live dot glow */
   --pulse-live-ring: rgba(63,182,139,0.5);  /* Live pulse start */
@@ -73,7 +83,7 @@
   --shadow-popover: rgba(0,0,0,0.55);  /* Color picker popover shadow */
   --shadow-symbol-list: rgba(0,0,0,0.5);  /* Symbol dropdown list shadow */
   --dcm-shadow-color: rgba(0,0,0,0.5);  /* Object settings window shadow */
-  --backdrop: rgba(0,0,0,0.55);  /* Dark backdrop behind modals */
+  --backdrop: transparent;  /* v169: no dimming behind Setting/dialogs, same for every theme */
   /* ── Misc ── */
   --selection-bg: rgba(128,134,145,0.38);  /* Text selection color */
   --swatch-fallback: #c9a227;  /* Default color swatch color */
@@ -104,6 +114,18 @@ body.light-theme {
   --dcm-pill-on: #d7dbe2;
   --dcm-chk-a: #c9cdd4;
   --dcm-chk-b: #ffffff;
+  --tf-line: #e2e5ea;
+  --tf-label-bg: #f6f7f9;
+  --tf-on: #e8ebf1;
+  --tf-on-line: #c3c9d5;
+  --tf-on-hover: #dfe3ec;
+  --tf-on-text: #3d4659;
+  --tf-off-text: #9aa1ae;
+  --tf-hover: #f0f2f6;
+  --tf-accent: #6f7a90;
+  --autofit-active-bg: #e8ebf1;
+  --autofit-active-text: #5a6472;
+  --autofit-active-border: #c3c9d5;
   --tp-blue: #1d5fd6;
   --tp-accent: #9a6a00;
   --imp-medium: #c9660a;  /* v111 */
@@ -133,6 +155,18 @@ body.theme-ivory-white {
   --seg-active-bg: #6a6998;
   --seg-active-text: #f7f7fd;
   --dcm-ctl: #e7e7f3;
+  --tf-line: #dcdaf1;
+  --tf-label-bg: #f3f2fb;
+  --tf-on: #e4e2f6;
+  --tf-on-line: #b9b5e0;
+  --tf-on-hover: #dad7f2;
+  --tf-on-text: #4f4a96;
+  --tf-off-text: #a3a1c2;
+  --tf-hover: #eeecfa;
+  --tf-accent: #7a75b0;
+  --autofit-active-bg: #e4e2f6;
+  --autofit-active-text: #6a6998;
+  --autofit-active-border: #b9b5e0;
   --tp-blue: #4318c0;
   --tp-accent: #4318c0;
   --imp-medium: #c9660a;  /* v111 */
@@ -143,3 +177,1781 @@ body.theme-ivory-white {
   --shadow-dropdown: rgba(0,0,0,0.09);
   --shadow-symbol-list: rgba(0,0,0,0.18);
 }
+
+/* ── Amethyst (base: dark) ──
+   Palette taken 1:1 from the Get Started wizard (get-started.html):
+   indigo surfaces #0f0b2c / #09071e, field #120e35, borders #2a2560 / #241f56,
+   text #fff / #b9b6e0 / #8582b8, violet accent #9490ff, on-accent #0f0b2c. */
+body.theme-amethyst {
+  --bg: #0f0b2c;
+  --panel: #161238;
+  --border: #2a2560;
+  --text: #ffffff;
+  --muted: #8582b8;
+  --up: #3fb68b;
+  --down: #e5484d;
+  --gold: #9490ff;
+  --on-accent: #0f0b2c;
+  --danger-hover-bg: rgba(229,72,77,0.18);
+  --accent-hover-bg: rgba(148,144,255,0.14);
+  --accent-drop-bg: rgba(148,144,255,0.22);
+  --accent-dot-ring: rgba(148,144,255,0.18);
+  --ctl: #120e35;
+  --ctl-text: #b9b6e0;
+  --seg-active-bg: #9490ff;
+  --seg-active-text: #0f0b2c;
+  --dcm-ctl: #120e35;
+  --dcm-ctl-hover: #1b1648;
+  --dcm-ctl-text: #b9b6e0;
+  --dcm-pill-on: #2d295c;
+  --dcm-chk-a: #332d70;
+  --dcm-chk-b: #1b1648;
+  --tf-line: #241f56;
+  --tf-label-bg: #120e35;
+  --tf-on: #2d295c;
+  --tf-on-line: #484488;
+  --tf-on-hover: #343068;
+  --tf-on-text: #cfcdee;
+  --tf-off-text: #8582b8;
+  --tf-hover: #1b1648;
+  --tf-accent: #9490ff;
+  --tp-blue: #9490ff;
+  --tp-accent: #9490ff;
+  --imp-none: #8582b8;
+  --autofit-active-bg: #2d295c;
+  --autofit-active-text: #bdbaff;
+  --autofit-active-border: #484488;
+  --pulse-sync: rgba(148,144,255,0.6);
+  --shadow-soft: rgba(9,7,30,0.45);
+  --shadow-dropdown: rgba(9,7,30,0.6);
+  --shadow-modal: rgba(9,7,30,0.65);
+  --shadow-panel: rgba(9,7,30,0.5);
+  --shadow-popover: rgba(9,7,30,0.7);
+  --shadow-symbol-list: rgba(9,7,30,0.65);
+  --dcm-shadow-color: rgba(9,7,30,0.65);
+  --selection-bg: rgba(148,144,255,0.35);
+  --swatch-fallback: #9490ff;
+}
+
+/* ── v165: extra default themes (3 dark + 3 light) ──
+   Same variable set as Amethyst / Lavender; only the palette differs. */
+/* ── Ocean (base: dark) ── */
+
+/* ── Forest (base: dark) ── */
+
+/* ── Ember (base: dark) ── */
+
+/* ── Sky (base: light) ── */
+
+/* ── Mint (base: light) ── */
+body.theme-mint {
+  --bg: #e9f5ee;
+  --panel: #f5fbf7;
+  --border: #bfdccb;
+  --text: #133a26;
+  --muted: #5a8068;
+  --up: #0e9f55;
+  --down: #dc3a3a;
+  --gold: #0f7a4a;
+  --on-accent: #ffffff;
+  --danger-hover-bg: rgba(220,58,58,0.16);
+  --accent-hover-bg: rgba(15,122,74,0.14);
+  --accent-drop-bg: rgba(15,122,74,0.22);
+  --accent-dot-ring: rgba(15,122,74,0.18);
+  --ctl: #e0f0e6;
+  --ctl-text: #2c5640;
+  --seg-active-bg: #0f7a4a;
+  --seg-active-text: #ffffff;
+  --dcm-ctl: #e0f0e6;
+  --dcm-ctl-hover: #d0e7d9;
+  --dcm-ctl-text: #2c5640;
+  --dcm-pill-on: #cfe8da;
+  --tf-line: #bfdccb;
+  --tf-label-bg: #e0f0e6;
+  --tf-on: #cfe8da;
+  --tf-on-line: #9cc9b0;
+  --tf-on-hover: #c0e0cd;
+  --tf-on-text: #175c3a;
+  --tf-off-text: #86a894;
+  --tf-hover: #e3f2e9;
+  --tf-accent: #0f7a4a;
+  --tp-blue: #0f7a4a;
+  --tp-accent: #0f7a4a;
+  --autofit-active-bg: #cfe8da;
+  --autofit-active-text: #175c3a;
+  --autofit-active-border: #9cc9b0;
+  --pulse-sync: rgba(15,122,74,0.6);
+  --selection-bg: rgba(15,122,74,0.32);
+  --swatch-fallback: #0f7a4a;
+  --ov8: rgba(15,122,74,0.14);
+  --dcm-chk-a: #9cc9b0;
+  --dcm-chk-b: #ffffff;
+  --shadow-soft: rgba(15,60,35,0.08);
+  --shadow-dropdown: rgba(15,60,35,0.14);
+  --shadow-symbol-list: rgba(15,60,35,0.2);
+  --dcm-shadow-color: rgba(15,60,35,0.16);
+}
+
+/* ── Sand (base: light) ── */
+body.theme-sand {
+  --bg: #f4efe6;
+  --panel: #fbf8f2;
+  --border: #d9cdb8;
+  --text: #3d2f1c;
+  --muted: #8a7556;
+  --up: #2f9e6a;
+  --down: #d63f3f;
+  --gold: #b45309;
+  --on-accent: #ffffff;
+  --danger-hover-bg: rgba(214,63,63,0.16);
+  --accent-hover-bg: rgba(180,83,9,0.14);
+  --accent-drop-bg: rgba(180,83,9,0.22);
+  --accent-dot-ring: rgba(180,83,9,0.18);
+  --ctl: #eee6d8;
+  --ctl-text: #5e4a2e;
+  --seg-active-bg: #b45309;
+  --seg-active-text: #ffffff;
+  --dcm-ctl: #eee6d8;
+  --dcm-ctl-hover: #e4d9c4;
+  --dcm-ctl-text: #5e4a2e;
+  --dcm-pill-on: #e6dac4;
+  --tf-line: #d9cdb8;
+  --tf-label-bg: #eee6d8;
+  --tf-on: #e6dac4;
+  --tf-on-line: #c6b18c;
+  --tf-on-hover: #dccfb4;
+  --tf-on-text: #6b4a1a;
+  --tf-off-text: #a8957a;
+  --tf-hover: #f0e8da;
+  --tf-accent: #b45309;
+  --tp-blue: #b45309;
+  --tp-accent: #b45309;
+  --autofit-active-bg: #e6dac4;
+  --autofit-active-text: #6b4a1a;
+  --autofit-active-border: #c6b18c;
+  --pulse-sync: rgba(180,83,9,0.6);
+  --selection-bg: rgba(180,83,9,0.32);
+  --swatch-fallback: #b45309;
+  --ov8: rgba(180,83,9,0.14);
+  --dcm-chk-a: #c6b18c;
+  --dcm-chk-b: #ffffff;
+  --shadow-soft: rgba(60,40,10,0.08);
+  --shadow-dropdown: rgba(60,40,10,0.14);
+  --shadow-symbol-list: rgba(60,40,10,0.2);
+  --dcm-shadow-color: rgba(60,40,10,0.16);
+}
+
+/* ── v165b: more default themes (3 black/dark + 3 light) ──
+   Same variable set as Amethyst / Lavender; only the palette differs. */
+/* ── Onyx (base: dark) ── */
+body.theme-onyx {
+  --bg: #000000;
+  --panel: #0a0a0a;
+  --border: #222222;
+  --text: #ededed;
+  --muted: #808080;
+  --up: #2fbf8f;
+  --down: #ef4f55;
+  --gold: #e5e5e5;
+  --on-accent: #000000;
+  --danger-hover-bg: rgba(239,79,85,0.16);
+  --accent-hover-bg: rgba(229,229,229,0.14);
+  --accent-drop-bg: rgba(229,229,229,0.22);
+  --accent-dot-ring: rgba(229,229,229,0.18);
+  --ctl: #121212;
+  --ctl-text: #bdbdbd;
+  --seg-active-bg: #e5e5e5;
+  --seg-active-text: #000000;
+  --dcm-ctl: #121212;
+  --dcm-ctl-hover: #1c1c1c;
+  --dcm-ctl-text: #bdbdbd;
+  --dcm-pill-on: #262626;
+  --tf-line: #222222;
+  --tf-label-bg: #121212;
+  --tf-on: #262626;
+  --tf-on-line: #444444;
+  --tf-on-hover: #303030;
+  --tf-on-text: #e0e0e0;
+  --tf-off-text: #808080;
+  --tf-hover: #161616;
+  --tf-accent: #e5e5e5;
+  --tp-blue: #e5e5e5;
+  --tp-accent: #e5e5e5;
+  --autofit-active-bg: #262626;
+  --autofit-active-text: #e0e0e0;
+  --autofit-active-border: #444444;
+  --pulse-sync: rgba(229,229,229,0.6);
+  --selection-bg: rgba(229,229,229,0.32);
+  --swatch-fallback: #e5e5e5;
+  --imp-none: #808080;
+  --dcm-chk-a: #444444;
+  --dcm-chk-b: #1c1c1c;
+  --shadow-soft: rgba(0,0,0,0.4);
+  --shadow-dropdown: rgba(0,0,0,0.55);
+  --shadow-modal: rgba(0,0,0,0.6);
+  --shadow-panel: rgba(0,0,0,0.5);
+  --shadow-popover: rgba(0,0,0,0.65);
+  --shadow-symbol-list: rgba(0,0,0,0.6);
+  --dcm-shadow-color: rgba(0,0,0,0.6);
+}
+
+/* ── Crimson (base: dark) ── */
+
+/* ── Slate (base: dark) ── */
+
+/* ── Rose (base: light) ── */
+
+/* ── Honey (base: light) ── */
+
+/* ── Stone (base: light) ── */
+body.theme-stone {
+  --bg: #eeeeec;
+  --panel: #f9f9f7;
+  --border: #d2d2ce;
+  --text: #262626;
+  --muted: #737373;
+  --up: #2f9e6a;
+  --down: #d63f3f;
+  --gold: #404040;
+  --on-accent: #ffffff;
+  --danger-hover-bg: rgba(214,63,63,0.16);
+  --accent-hover-bg: rgba(64,64,64,0.14);
+  --accent-drop-bg: rgba(64,64,64,0.22);
+  --accent-dot-ring: rgba(64,64,64,0.18);
+  --ctl: #e8e8e5;
+  --ctl-text: #4a4a4a;
+  --seg-active-bg: #404040;
+  --seg-active-text: #ffffff;
+  --dcm-ctl: #e8e8e5;
+  --dcm-ctl-hover: #dcdcd8;
+  --dcm-ctl-text: #4a4a4a;
+  --dcm-pill-on: #dededa;
+  --tf-line: #d2d2ce;
+  --tf-label-bg: #e8e8e5;
+  --tf-on: #dededa;
+  --tf-on-line: #b0b0aa;
+  --tf-on-hover: #d1d1cc;
+  --tf-on-text: #262626;
+  --tf-off-text: #9a9a94;
+  --tf-hover: #ebebe8;
+  --tf-accent: #404040;
+  --tp-blue: #404040;
+  --tp-accent: #404040;
+  --autofit-active-bg: #dededa;
+  --autofit-active-text: #262626;
+  --autofit-active-border: #b0b0aa;
+  --pulse-sync: rgba(64,64,64,0.6);
+  --selection-bg: rgba(64,64,64,0.32);
+  --swatch-fallback: #404040;
+  --ov8: rgba(64,64,64,0.14);
+  --dcm-chk-a: #b0b0aa;
+  --dcm-chk-b: #ffffff;
+  --shadow-soft: rgba(30,30,30,0.08);
+  --shadow-dropdown: rgba(30,30,30,0.14);
+  --shadow-symbol-list: rgba(30,30,30,0.2);
+  --dcm-shadow-color: rgba(30,30,30,0.16);
+}
+
+/* ── v165c: soft Lavender-like default themes (3 light + 3 dark) ──
+   Same variable set as Amethyst / Lavender; only the palette differs. */
+/* ── Blossom (base: light) ── */
+body.theme-blossom {
+  --bg: #fbeef6;
+  --panel: #fdf6fb;
+  --border: #dcbfd4;
+  --text: #8a2a6e;
+  --muted: #a26b92;
+  --up: #1fae5c;
+  --down: #e8344f;
+  --gold: #a21caf;
+  --on-accent: #ffffff;
+  --danger-hover-bg: rgba(232,52,79,0.16);
+  --accent-hover-bg: rgba(162,28,175,0.14);
+  --accent-drop-bg: rgba(162,28,175,0.22);
+  --accent-dot-ring: rgba(162,28,175,0.18);
+  --ctl: #f6e6f1;
+  --ctl-text: #7a3a69;
+  --seg-active-bg: #a21caf;
+  --seg-active-text: #ffffff;
+  --dcm-ctl: #f6e6f1;
+  --dcm-ctl-hover: #eed6e7;
+  --dcm-ctl-text: #7a3a69;
+  --dcm-pill-on: #f0d8ea;
+  --tf-line: #dcbfd4;
+  --tf-label-bg: #f6e6f1;
+  --tf-on: #f0d8ea;
+  --tf-on-line: #d7a8c8;
+  --tf-on-hover: #e8c8de;
+  --tf-on-text: #8a2a6e;
+  --tf-off-text: #b790aa;
+  --tf-hover: #f7e9f2;
+  --tf-accent: #a21caf;
+  --tp-blue: #a21caf;
+  --tp-accent: #a21caf;
+  --autofit-active-bg: #f0d8ea;
+  --autofit-active-text: #8a2a6e;
+  --autofit-active-border: #d7a8c8;
+  --pulse-sync: rgba(162,28,175,0.6);
+  --selection-bg: rgba(162,28,175,0.32);
+  --swatch-fallback: #a21caf;
+  --ov8: rgba(162,28,175,0.14);
+  --dcm-chk-a: #d7a8c8;
+  --dcm-chk-b: #ffffff;
+  --shadow-soft: rgba(120,30,90,0.08);
+  --shadow-dropdown: rgba(120,30,90,0.14);
+  --shadow-symbol-list: rgba(120,30,90,0.2);
+  --dcm-shadow-color: rgba(120,30,90,0.16);
+}
+
+/* ── Seafoam (base: light) ── */
+
+/* ── Periwinkle (base: light) ── */
+body.theme-periwinkle {
+  --bg: #ecf0fc;
+  --panel: #f6f8fe;
+  --border: #bfc9ea;
+  --text: #2f4ab0;
+  --muted: #6874a8;
+  --up: #1fae5c;
+  --down: #e8344f;
+  --gold: #3b5bdb;
+  --on-accent: #ffffff;
+  --danger-hover-bg: rgba(232,52,79,0.16);
+  --accent-hover-bg: rgba(59,91,219,0.14);
+  --accent-drop-bg: rgba(59,91,219,0.22);
+  --accent-dot-ring: rgba(59,91,219,0.18);
+  --ctl: #e4e9f8;
+  --ctl-text: #3d4a85;
+  --seg-active-bg: #3b5bdb;
+  --seg-active-text: #ffffff;
+  --dcm-ctl: #e4e9f8;
+  --dcm-ctl-hover: #d3dbf2;
+  --dcm-ctl-text: #3d4a85;
+  --dcm-pill-on: #d6def5;
+  --tf-line: #bfc9ea;
+  --tf-label-bg: #e4e9f8;
+  --tf-on: #d6def5;
+  --tf-on-line: #a2b0e0;
+  --tf-on-hover: #c7d1f0;
+  --tf-on-text: #2f4ab0;
+  --tf-off-text: #8e9ac4;
+  --tf-hover: #e8ecf9;
+  --tf-accent: #3b5bdb;
+  --tp-blue: #3b5bdb;
+  --tp-accent: #3b5bdb;
+  --autofit-active-bg: #d6def5;
+  --autofit-active-text: #2f4ab0;
+  --autofit-active-border: #a2b0e0;
+  --pulse-sync: rgba(59,91,219,0.6);
+  --selection-bg: rgba(59,91,219,0.32);
+  --swatch-fallback: #3b5bdb;
+  --ov8: rgba(59,91,219,0.14);
+  --dcm-chk-a: #a2b0e0;
+  --dcm-chk-b: #ffffff;
+  --shadow-soft: rgba(30,50,140,0.08);
+  --shadow-dropdown: rgba(30,50,140,0.14);
+  --shadow-symbol-list: rgba(30,50,140,0.2);
+  --dcm-shadow-color: rgba(30,50,140,0.16);
+}
+
+/* ── Orchid (base: dark) ── */
+body.theme-orchid {
+  --bg: #1a0f1f;
+  --panel: #241529;
+  --border: #43284c;
+  --text: #f3e3f6;
+  --muted: #a07fab;
+  --up: #3fb68b;
+  --down: #e5484d;
+  --gold: #e879f9;
+  --on-accent: #1f0724;
+  --danger-hover-bg: rgba(229,72,77,0.16);
+  --accent-hover-bg: rgba(232,121,249,0.14);
+  --accent-drop-bg: rgba(232,121,249,0.22);
+  --accent-dot-ring: rgba(232,121,249,0.18);
+  --ctl: #2b1a32;
+  --ctl-text: #d6bddc;
+  --seg-active-bg: #e879f9;
+  --seg-active-text: #1f0724;
+  --dcm-ctl: #2b1a32;
+  --dcm-ctl-hover: #382241;
+  --dcm-ctl-text: #d6bddc;
+  --dcm-pill-on: #4a2c56;
+  --tf-line: #43284c;
+  --tf-label-bg: #2b1a32;
+  --tf-on: #4a2c56;
+  --tf-on-line: #7a4d8a;
+  --tf-on-hover: #57346a;
+  --tf-on-text: #f1d9f6;
+  --tf-off-text: #a07fab;
+  --tf-hover: #301d38;
+  --tf-accent: #e879f9;
+  --tp-blue: #e879f9;
+  --tp-accent: #e879f9;
+  --autofit-active-bg: #4a2c56;
+  --autofit-active-text: #f1d9f6;
+  --autofit-active-border: #7a4d8a;
+  --pulse-sync: rgba(232,121,249,0.6);
+  --selection-bg: rgba(232,121,249,0.32);
+  --swatch-fallback: #e879f9;
+  --imp-none: #a07fab;
+  --dcm-chk-a: #7a4d8a;
+  --dcm-chk-b: #382241;
+  --shadow-soft: rgba(10,3,12,0.4);
+  --shadow-dropdown: rgba(10,3,12,0.55);
+  --shadow-modal: rgba(10,3,12,0.6);
+  --shadow-panel: rgba(10,3,12,0.5);
+  --shadow-popover: rgba(10,3,12,0.65);
+  --shadow-symbol-list: rgba(10,3,12,0.6);
+  --dcm-shadow-color: rgba(10,3,12,0.6);
+}
+
+/* ── Lagoon (base: dark) ── */
+body.theme-lagoon {
+  --bg: #0c1a1c;
+  --panel: #122427;
+  --border: #25454a;
+  --text: #e0f4f3;
+  --muted: #78a5a8;
+  --up: #3fb68b;
+  --down: #e5484d;
+  --gold: #2dd4bf;
+  --on-accent: #031817;
+  --danger-hover-bg: rgba(229,72,77,0.16);
+  --accent-hover-bg: rgba(45,212,191,0.14);
+  --accent-drop-bg: rgba(45,212,191,0.22);
+  --accent-dot-ring: rgba(45,212,191,0.18);
+  --ctl: #162d30;
+  --ctl-text: #b6d8d8;
+  --seg-active-bg: #2dd4bf;
+  --seg-active-text: #031817;
+  --dcm-ctl: #162d30;
+  --dcm-ctl-hover: #1f3d41;
+  --dcm-ctl-text: #b6d8d8;
+  --dcm-pill-on: #264a4e;
+  --tf-line: #25454a;
+  --tf-label-bg: #162d30;
+  --tf-on: #264a4e;
+  --tf-on-line: #3f7a80;
+  --tf-on-hover: #2e585d;
+  --tf-on-text: #d3efee;
+  --tf-off-text: #78a5a8;
+  --tf-hover: #1a3235;
+  --tf-accent: #2dd4bf;
+  --tp-blue: #2dd4bf;
+  --tp-accent: #2dd4bf;
+  --autofit-active-bg: #264a4e;
+  --autofit-active-text: #d3efee;
+  --autofit-active-border: #3f7a80;
+  --pulse-sync: rgba(45,212,191,0.6);
+  --selection-bg: rgba(45,212,191,0.32);
+  --swatch-fallback: #2dd4bf;
+  --imp-none: #78a5a8;
+  --dcm-chk-a: #3f7a80;
+  --dcm-chk-b: #1f3d41;
+  --shadow-soft: rgba(2,10,11,0.4);
+  --shadow-dropdown: rgba(2,10,11,0.55);
+  --shadow-modal: rgba(2,10,11,0.6);
+  --shadow-panel: rgba(2,10,11,0.5);
+  --shadow-popover: rgba(2,10,11,0.65);
+  --shadow-symbol-list: rgba(2,10,11,0.6);
+  --dcm-shadow-color: rgba(2,10,11,0.6);
+}
+
+/* ── Twilight (base: dark) ── */
+body.theme-twilight {
+  --bg: #121528;
+  --panel: #1a1e38;
+  --border: #30376a;
+  --text: #e6e9fb;
+  --muted: #8a93c6;
+  --up: #3fb68b;
+  --down: #e5484d;
+  --gold: #818cf8;
+  --on-accent: #0b0d26;
+  --danger-hover-bg: rgba(229,72,77,0.16);
+  --accent-hover-bg: rgba(129,140,248,0.14);
+  --accent-drop-bg: rgba(129,140,248,0.22);
+  --accent-dot-ring: rgba(129,140,248,0.18);
+  --ctl: #20254a;
+  --ctl-text: #bfc5ea;
+  --seg-active-bg: #818cf8;
+  --seg-active-text: #0b0d26;
+  --dcm-ctl: #20254a;
+  --dcm-ctl-hover: #2a315c;
+  --dcm-ctl-text: #bfc5ea;
+  --dcm-pill-on: #323a70;
+  --tf-line: #30376a;
+  --tf-label-bg: #20254a;
+  --tf-on: #323a70;
+  --tf-on-line: #5560a8;
+  --tf-on-hover: #3d4680;
+  --tf-on-text: #dde1f8;
+  --tf-off-text: #8a93c6;
+  --tf-hover: #242a52;
+  --tf-accent: #818cf8;
+  --tp-blue: #818cf8;
+  --tp-accent: #818cf8;
+  --autofit-active-bg: #323a70;
+  --autofit-active-text: #dde1f8;
+  --autofit-active-border: #5560a8;
+  --pulse-sync: rgba(129,140,248,0.6);
+  --selection-bg: rgba(129,140,248,0.32);
+  --swatch-fallback: #818cf8;
+  --imp-none: #8a93c6;
+  --dcm-chk-a: #5560a8;
+  --dcm-chk-b: #2a315c;
+  --shadow-soft: rgba(4,5,16,0.4);
+  --shadow-dropdown: rgba(4,5,16,0.55);
+  --shadow-modal: rgba(4,5,16,0.6);
+  --shadow-panel: rgba(4,5,16,0.5);
+  --shadow-popover: rgba(4,5,16,0.65);
+  --shadow-symbol-list: rgba(4,5,16,0.6);
+  --dcm-shadow-color: rgba(4,5,16,0.6);
+}
+
+/* ── v165b: more default themes (3 black/dark + 3 light) ──
+   Same variable set as Amethyst / Lavender; only the palette differs. */
+/* ── Obsidian (base: dark) ── */
+
+/* ── Porcelain (base: light) ── */
+
+/* ── v165b: more default themes (3 black/dark + 3 light) ──
+   Same variable set as Amethyst / Lavender; only the palette differs. */
+/* ── Aurora (base: dark) ── */
+
+/* ── Opal (base: light) ── */
+
+/* ── v165b: more default themes (3 black/dark + 3 light) ──
+   Same variable set as Amethyst / Lavender; only the palette differs. */
+/* ── Rose Gold (base: dark) ── */
+
+/* ── Glacier (base: dark) ── */
+
+/* ── Terminal (base: dark) ── */
+body.theme-terminal {
+  --bg: #070b07;
+  --panel: #0d130d;
+  --border: #1f2e1f;
+  --text: #d8f5d8;
+  --muted: #6f9170;
+  --up: #4ade80;
+  --down: #ff5d5d;
+  --gold: #a3e635;
+  --on-accent: #0b1402;
+  --danger-hover-bg: rgba(255,93,93,0.16);
+  --accent-hover-bg: rgba(163,230,53,0.14);
+  --accent-drop-bg: rgba(163,230,53,0.22);
+  --accent-dot-ring: rgba(163,230,53,0.18);
+  --ctl: #111a11;
+  --ctl-text: #b4d9b4;
+  --seg-active-bg: #a3e635;
+  --seg-active-text: #0b1402;
+  --dcm-ctl: #111a11;
+  --dcm-ctl-hover: #192619;
+  --dcm-ctl-text: #b4d9b4;
+  --dcm-pill-on: #25371b;
+  --tf-line: #1f2e1f;
+  --tf-label-bg: #111a11;
+  --tf-on: #25371b;
+  --tf-on-line: #4f7a30;
+  --tf-on-hover: #2e4522;
+  --tf-on-text: #e4fbbf;
+  --tf-off-text: #6f9170;
+  --tf-hover: #152015;
+  --tf-accent: #a3e635;
+  --tp-blue: #a3e635;
+  --tp-accent: #a3e635;
+  --autofit-active-bg: #25371b;
+  --autofit-active-text: #e4fbbf;
+  --autofit-active-border: #4f7a30;
+  --pulse-sync: rgba(163,230,53,0.6);
+  --selection-bg: rgba(163,230,53,0.32);
+  --swatch-fallback: #a3e635;
+  --imp-none: #6f9170;
+  --dcm-chk-a: #4f7a30;
+  --dcm-chk-b: #192619;
+  --shadow-soft: rgba(0,6,0,0.4);
+  --shadow-dropdown: rgba(0,6,0,0.55);
+  --shadow-modal: rgba(0,6,0,0.6);
+  --shadow-panel: rgba(0,6,0,0.5);
+  --shadow-popover: rgba(0,6,0,0.65);
+  --shadow-symbol-list: rgba(0,6,0,0.6);
+  --dcm-shadow-color: rgba(0,6,0,0.6);
+  /* hand-tuned overlays, status and pulse colors */
+  --ov3: rgba(200,255,200,0.03);
+  --ov4: rgba(200,255,200,0.04);
+  --ov45: rgba(200,255,200,0.045);
+  --ov5: rgba(200,255,200,0.05);
+  --ov6: rgba(200,255,200,0.065);
+  --ov8: rgba(200,255,200,0.09);
+  --status-error: #e07a6a;
+  --imp-medium: #f0a24a;
+  --imp-low: #e6cf5a;
+  --imp-none: #6f9170;
+  --pulse-live-strong: rgba(74,222,128,0.58);
+  --pulse-live-ring: rgba(74,222,128,0.48);
+  --pulse-live-fade: rgba(74,222,128,0);
+}
+
+/* ── Apricot (base: light) ── */
+
+/* ── Sage (base: light) ── */
+body.theme-sage {
+  --bg: #eef1e8;
+  --panel: #f8faf4;
+  --border: #cfd6c0;
+  --text: #2c3a26;
+  --muted: #74846a;
+  --up: #2c9a66;
+  --down: #cc3f3f;
+  --gold: #4d6b3a;
+  --on-accent: #ffffff;
+  --danger-hover-bg: rgba(204,63,63,0.16);
+  --accent-hover-bg: rgba(77,107,58,0.14);
+  --accent-drop-bg: rgba(77,107,58,0.22);
+  --accent-dot-ring: rgba(77,107,58,0.18);
+  --ctl: #e6ebdc;
+  --ctl-text: #44563b;
+  --seg-active-bg: #4d6b3a;
+  --seg-active-text: #ffffff;
+  --dcm-ctl: #e6ebdc;
+  --dcm-ctl-hover: #dbe2cd;
+  --dcm-ctl-text: #44563b;
+  --dcm-pill-on: #dce4cc;
+  --tf-line: #cfd6c0;
+  --tf-label-bg: #e6ebdc;
+  --tf-on: #dce4cc;
+  --tf-on-line: #aebb96;
+  --tf-on-hover: #d0dabc;
+  --tf-on-text: #3a5429;
+  --tf-off-text: #9aa88e;
+  --tf-hover: #eaeee1;
+  --tf-accent: #4d6b3a;
+  --tp-blue: #4d6b3a;
+  --tp-accent: #4d6b3a;
+  --autofit-active-bg: #dce4cc;
+  --autofit-active-text: #3a5429;
+  --autofit-active-border: #aebb96;
+  --pulse-sync: rgba(77,107,58,0.6);
+  --selection-bg: rgba(77,107,58,0.32);
+  --swatch-fallback: #4d6b3a;
+  --ov8: rgba(77,107,58,0.14);
+  --dcm-chk-a: #aebb96;
+  --dcm-chk-b: #ffffff;
+  --shadow-soft: rgba(40,60,30,0.08);
+  --shadow-dropdown: rgba(40,60,30,0.14);
+  --shadow-symbol-list: rgba(40,60,30,0.2);
+  --dcm-shadow-color: rgba(40,60,30,0.16);
+  /* hand-tuned overlays, status and pulse colors */
+  --ov3: rgba(44,58,38,0.03);
+  --ov4: rgba(44,58,38,0.04);
+  --ov45: rgba(44,58,38,0.045);
+  --ov5: rgba(44,58,38,0.05);
+  --ov6: rgba(44,58,38,0.065);
+  --ov8: rgba(44,58,38,0.09);
+  --status-error: #b9452f;
+  --imp-medium: #c9660a;
+  --imp-low: #a98600;
+  --imp-none: #74846a;
+  --pulse-live-strong: rgba(44,154,102,0.58);
+  --pulse-live-ring: rgba(44,154,102,0.48);
+  --pulse-live-fade: rgba(44,154,102,0);
+  --ov8: rgba(77,107,58,0.10);
+  --accent-hover-bg: rgba(77,107,58,0.12);
+  --accent-drop-bg: rgba(77,107,58,0.18);
+  --accent-dot-ring: rgba(77,107,58,0.18);
+}
+
+/* ── Paper (base: light) ── */
+
+/* ── v165b: more default themes (3 black/dark + 3 light) ──
+   Same variable set as Amethyst / Lavender; only the palette differs. */
+/* ── Neon (base: dark) ── */
+
+/* ── Solar (base: dark) ── */
+
+/* ── Ultraviolet (base: dark) ── */
+body.theme-ultra {
+  --bg: #000000;
+  --panel: #0a0614;
+  --border: #463070;
+  --text: #ffffff;
+  --muted: #c4b0e8;
+  --up: #00e676;
+  --down: #ff3d71;
+  --gold: #b86bff;
+  --on-accent: #0d0020;
+  --danger-hover-bg: rgba(255,61,113,0.16);
+  --accent-hover-bg: rgba(184,107,255,0.14);
+  --accent-drop-bg: rgba(184,107,255,0.22);
+  --accent-dot-ring: rgba(184,107,255,0.18);
+  --ctl: #120c20;
+  --ctl-text: #efe6ff;
+  --seg-active-bg: #b86bff;
+  --seg-active-text: #0d0020;
+  --dcm-ctl: #120c20;
+  --dcm-ctl-hover: #1e1433;
+  --dcm-ctl-text: #efe6ff;
+  --dcm-pill-on: #2d1b52;
+  --tf-line: #463070;
+  --tf-label-bg: #120c20;
+  --tf-on: #2d1b52;
+  --tf-on-line: #8a52d8;
+  --tf-on-hover: #38226a;
+  --tf-on-text: #f0e4ff;
+  --tf-off-text: #c4b0e8;
+  --tf-hover: #160f26;
+  --tf-accent: #b86bff;
+  --tp-blue: #b86bff;
+  --tp-accent: #b86bff;
+  --autofit-active-bg: #2d1b52;
+  --autofit-active-text: #f0e4ff;
+  --autofit-active-border: #8a52d8;
+  --pulse-sync: rgba(184,107,255,0.6);
+  --selection-bg: rgba(184,107,255,0.32);
+  --swatch-fallback: #b86bff;
+  --imp-none: #c4b0e8;
+  --dcm-chk-a: #8a52d8;
+  --dcm-chk-b: #1e1433;
+  --shadow-soft: rgba(0,0,0,0.4);
+  --shadow-dropdown: rgba(0,0,0,0.55);
+  --shadow-modal: rgba(0,0,0,0.6);
+  --shadow-panel: rgba(0,0,0,0.5);
+  --shadow-popover: rgba(0,0,0,0.65);
+  --shadow-symbol-list: rgba(0,0,0,0.6);
+  --dcm-shadow-color: rgba(0,0,0,0.6);
+  /* hand-tuned overlays, status and pulse colors */
+  --ov3: rgba(230,215,255,0.03);
+  --ov4: rgba(230,215,255,0.04);
+  --ov45: rgba(230,215,255,0.045);
+  --ov5: rgba(230,215,255,0.05);
+  --ov6: rgba(230,215,255,0.065);
+  --ov8: rgba(230,215,255,0.09);
+  --status-error: #e07a6a;
+  --imp-medium: #f0a24a;
+  --imp-low: #e6cf5a;
+  --imp-none: #c4b0e8;
+  --pulse-live-strong: rgba(0,230,118,0.58);
+  --pulse-live-ring: rgba(0,230,118,0.48);
+  --pulse-live-fade: rgba(0,230,118,0);
+}
+
+/* ── Cobalt (base: light) ── */
+body.theme-cobalt {
+  --bg: #f0f3ff;
+  --panel: #ffffff;
+  --border: #7e8ccc;
+  --text: #000000;
+  --muted: #4a5280;
+  --up: #00994d;
+  --down: #e00000;
+  --gold: #0033ff;
+  --on-accent: #ffffff;
+  --danger-hover-bg: rgba(224,0,0,0.16);
+  --accent-hover-bg: rgba(0,51,255,0.14);
+  --accent-drop-bg: rgba(0,51,255,0.22);
+  --accent-dot-ring: rgba(0,51,255,0.18);
+  --ctl: #e8ecff;
+  --ctl-text: #101840;
+  --seg-active-bg: #0033ff;
+  --seg-active-text: #ffffff;
+  --dcm-ctl: #e8ecff;
+  --dcm-ctl-hover: #d6ddff;
+  --dcm-ctl-text: #101840;
+  --dcm-pill-on: #cdd7ff;
+  --tf-line: #7e8ccc;
+  --tf-label-bg: #e8ecff;
+  --tf-on: #cdd7ff;
+  --tf-on-line: #4d68ff;
+  --tf-on-hover: #bfccff;
+  --tf-on-text: #001fb3;
+  --tf-off-text: #6d78ad;
+  --tf-hover: #e4e9ff;
+  --tf-accent: #0033ff;
+  --tp-blue: #0033ff;
+  --tp-accent: #0033ff;
+  --autofit-active-bg: #cdd7ff;
+  --autofit-active-text: #001fb3;
+  --autofit-active-border: #4d68ff;
+  --pulse-sync: rgba(0,51,255,0.6);
+  --selection-bg: rgba(0,51,255,0.32);
+  --swatch-fallback: #0033ff;
+  --ov8: rgba(0,51,255,0.14);
+  --dcm-chk-a: #4d68ff;
+  --dcm-chk-b: #ffffff;
+  --shadow-soft: rgba(0,30,150,0.08);
+  --shadow-dropdown: rgba(0,30,150,0.14);
+  --shadow-symbol-list: rgba(0,30,150,0.2);
+  --dcm-shadow-color: rgba(0,30,150,0.16);
+  /* hand-tuned overlays, status and pulse colors */
+  --ov3: rgba(0,20,120,0.03);
+  --ov4: rgba(0,20,120,0.04);
+  --ov45: rgba(0,20,120,0.045);
+  --ov5: rgba(0,20,120,0.05);
+  --ov6: rgba(0,20,120,0.065);
+  --ov8: rgba(0,20,120,0.09);
+  --status-error: #b9452f;
+  --imp-medium: #c9660a;
+  --imp-low: #a98600;
+  --imp-none: #4a5280;
+  --pulse-live-strong: rgba(0,153,77,0.58);
+  --pulse-live-ring: rgba(0,153,77,0.48);
+  --pulse-live-fade: rgba(0,153,77,0);
+  --ov8: rgba(0,51,255,0.10);
+  --accent-hover-bg: rgba(0,51,255,0.12);
+  --accent-drop-bg: rgba(0,51,255,0.18);
+  --accent-dot-ring: rgba(0,51,255,0.18);
+}
+
+/* ── Signal (base: light) ── */
+body.theme-signal {
+  --bg: #fff6e5;
+  --panel: #ffffff;
+  --border: #b8863a;
+  --text: #000000;
+  --muted: #5a4a2a;
+  --up: #008a3e;
+  --down: #d50000;
+  --gold: #d84300;
+  --on-accent: #ffffff;
+  --danger-hover-bg: rgba(213,0,0,0.16);
+  --accent-hover-bg: rgba(216,67,0,0.14);
+  --accent-drop-bg: rgba(216,67,0,0.22);
+  --accent-dot-ring: rgba(216,67,0,0.18);
+  --ctl: #fdeccf;
+  --ctl-text: #2a1a00;
+  --seg-active-bg: #d84300;
+  --seg-active-text: #ffffff;
+  --dcm-ctl: #fdeccf;
+  --dcm-ctl-hover: #f8dcac;
+  --dcm-ctl-text: #2a1a00;
+  --dcm-pill-on: #f9d9a6;
+  --tf-line: #b8863a;
+  --tf-label-bg: #fdeccf;
+  --tf-on: #f9d9a6;
+  --tf-on-line: #d98a2b;
+  --tf-on-hover: #f3c887;
+  --tf-on-text: #a33000;
+  --tf-off-text: #8a7550;
+  --tf-hover: #fbe8c6;
+  --tf-accent: #d84300;
+  --tp-blue: #d84300;
+  --tp-accent: #d84300;
+  --autofit-active-bg: #f9d9a6;
+  --autofit-active-text: #a33000;
+  --autofit-active-border: #d98a2b;
+  --pulse-sync: rgba(216,67,0,0.6);
+  --selection-bg: rgba(216,67,0,0.32);
+  --swatch-fallback: #d84300;
+  --ov8: rgba(216,67,0,0.14);
+  --dcm-chk-a: #d98a2b;
+  --dcm-chk-b: #ffffff;
+  --shadow-soft: rgba(100,50,0,0.08);
+  --shadow-dropdown: rgba(100,50,0,0.14);
+  --shadow-symbol-list: rgba(100,50,0,0.2);
+  --dcm-shadow-color: rgba(100,50,0,0.16);
+  /* hand-tuned overlays, status and pulse colors */
+  --ov3: rgba(90,50,0,0.03);
+  --ov4: rgba(90,50,0,0.04);
+  --ov45: rgba(90,50,0,0.045);
+  --ov5: rgba(90,50,0,0.05);
+  --ov6: rgba(90,50,0,0.065);
+  --ov8: rgba(90,50,0,0.09);
+  --status-error: #b9452f;
+  --imp-medium: #c9660a;
+  --imp-low: #a98600;
+  --imp-none: #5a4a2a;
+  --pulse-live-strong: rgba(0,138,62,0.58);
+  --pulse-live-ring: rgba(0,138,62,0.48);
+  --pulse-live-fade: rgba(0,138,62,0);
+  --ov8: rgba(216,67,0,0.10);
+  --accent-hover-bg: rgba(216,67,0,0.12);
+  --accent-drop-bg: rgba(216,67,0,0.18);
+  --accent-dot-ring: rgba(216,67,0,0.18);
+}
+
+/* ── Ink (base: light) ── */
+body.theme-ink {
+  --bg: #f2f2f2;
+  --panel: #ffffff;
+  --border: #808080;
+  --text: #000000;
+  --muted: #4d4d4d;
+  --up: #00873f;
+  --down: #d50000;
+  --gold: #000000;
+  --on-accent: #ffffff;
+  --danger-hover-bg: rgba(213,0,0,0.16);
+  --accent-hover-bg: rgba(0,0,0,0.14);
+  --accent-drop-bg: rgba(0,0,0,0.22);
+  --accent-dot-ring: rgba(0,0,0,0.18);
+  --ctl: #ececec;
+  --ctl-text: #1a1a1a;
+  --seg-active-bg: #000000;
+  --seg-active-text: #ffffff;
+  --dcm-ctl: #ececec;
+  --dcm-ctl-hover: #dcdcdc;
+  --dcm-ctl-text: #1a1a1a;
+  --dcm-pill-on: #d9d9d9;
+  --tf-line: #808080;
+  --tf-label-bg: #ececec;
+  --tf-on: #d9d9d9;
+  --tf-on-line: #000000;
+  --tf-on-hover: #cfcfcf;
+  --tf-on-text: #000000;
+  --tf-off-text: #6a6a6a;
+  --tf-hover: #e6e6e6;
+  --tf-accent: #000000;
+  --tp-blue: #000000;
+  --tp-accent: #000000;
+  --autofit-active-bg: #d9d9d9;
+  --autofit-active-text: #000000;
+  --autofit-active-border: #000000;
+  --pulse-sync: rgba(0,0,0,0.6);
+  --selection-bg: rgba(0,0,0,0.32);
+  --swatch-fallback: #000000;
+  --ov8: rgba(0,0,0,0.14);
+  --dcm-chk-a: #000000;
+  --dcm-chk-b: #ffffff;
+  --shadow-soft: rgba(0,0,0,0.08);
+  --shadow-dropdown: rgba(0,0,0,0.14);
+  --shadow-symbol-list: rgba(0,0,0,0.2);
+  --dcm-shadow-color: rgba(0,0,0,0.16);
+  /* hand-tuned overlays, status and pulse colors */
+  --ov3: rgba(0,0,0,0.03);
+  --ov4: rgba(0,0,0,0.04);
+  --ov45: rgba(0,0,0,0.045);
+  --ov5: rgba(0,0,0,0.05);
+  --ov6: rgba(0,0,0,0.065);
+  --ov8: rgba(0,0,0,0.09);
+  --status-error: #b9452f;
+  --imp-medium: #c9660a;
+  --imp-low: #a98600;
+  --imp-none: #4d4d4d;
+  --pulse-live-strong: rgba(0,135,63,0.58);
+  --pulse-live-ring: rgba(0,135,63,0.48);
+  --pulse-live-fade: rgba(0,135,63,0);
+  --ov8: rgba(0,0,0,0.10);
+  --accent-hover-bg: rgba(0,0,0,0.12);
+  --accent-drop-bg: rgba(0,0,0,0.18);
+  --accent-dot-ring: rgba(0,0,0,0.18);
+}
+
+/* ── v165b: more default themes (3 black/dark + 3 light) ──
+   Same variable set as Amethyst / Lavender; only the palette differs. */
+/* ── Sunset (base: dark) ── */
+
+/* ── Abyss (base: dark) ── */
+
+/* ── Nebula (base: dark) ── */
+body.theme-nebula {
+  --bg: #0f0a22;
+  --panel: #170f33;
+  --border: #3a2a73;
+  --text: #f2edff;
+  --muted: #a99bd6;
+  --up: #3de0b0;
+  --down: #ff5c9a;
+  --gold: #c084fc;
+  --on-accent: #14062a;
+  --danger-hover-bg: rgba(255,92,154,0.16);
+  --accent-hover-bg: rgba(192,132,252,0.14);
+  --accent-drop-bg: rgba(192,132,252,0.22);
+  --accent-dot-ring: rgba(192,132,252,0.18);
+  --ctl: #1d1340;
+  --ctl-text: #dcd0ff;
+  --seg-active-bg: #c084fc;
+  --seg-active-text: #14062a;
+  --dcm-ctl: #1d1340;
+  --dcm-ctl-hover: #2a1c5a;
+  --dcm-ctl-text: #dcd0ff;
+  --dcm-pill-on: #3a2870;
+  --tf-line: #3a2a73;
+  --tf-label-bg: #1d1340;
+  --tf-on: #3a2870;
+  --tf-on-line: #7357c8;
+  --tf-on-hover: #46318a;
+  --tf-on-text: #f1e8ff;
+  --tf-off-text: #a99bd6;
+  --tf-hover: #221748;
+  --tf-accent: #c084fc;
+  --tp-blue: #c084fc;
+  --tp-accent: #c084fc;
+  --autofit-active-bg: #3a2870;
+  --autofit-active-text: #f1e8ff;
+  --autofit-active-border: #7357c8;
+  --pulse-sync: rgba(192,132,252,0.6);
+  --selection-bg: rgba(192,132,252,0.32);
+  --swatch-fallback: #c084fc;
+  --imp-none: #a99bd6;
+  --dcm-chk-a: #7357c8;
+  --dcm-chk-b: #2a1c5a;
+  --shadow-soft: rgba(6,2,18,0.4);
+  --shadow-dropdown: rgba(6,2,18,0.55);
+  --shadow-modal: rgba(6,2,18,0.6);
+  --shadow-panel: rgba(6,2,18,0.5);
+  --shadow-popover: rgba(6,2,18,0.65);
+  --shadow-symbol-list: rgba(6,2,18,0.6);
+  --dcm-shadow-color: rgba(6,2,18,0.6);
+  /* hand-tuned overlays, status and pulse colors */
+  --ov3: rgba(225,215,255,0.03);
+  --ov4: rgba(225,215,255,0.04);
+  --ov45: rgba(225,215,255,0.045);
+  --ov5: rgba(225,215,255,0.05);
+  --ov6: rgba(225,215,255,0.065);
+  --ov8: rgba(225,215,255,0.09);
+  --status-error: #e07a6a;
+  --imp-medium: #f0a24a;
+  --imp-low: #e6cf5a;
+  --imp-none: #a99bd6;
+  --pulse-live-strong: rgba(61,224,176,0.58);
+  --pulse-live-ring: rgba(61,224,176,0.48);
+  --pulse-live-fade: rgba(61,224,176,0);
+}
+
+/* ── Cotton (base: light) ── */
+
+/* ── Meadow (base: light) ── */
+
+/* ── Dawn (base: light) ── */
+
+/* ── v5.1.0: animated glass themes + Orbit Glass V2 ── */
+
+/* shared chrome: 3-stop signature gradient on title bar, header line, active items, scrollbars */
+
+/* ── Glass: translucent surfaces over one moving layer. Only transform is animated (GPU), no backdrop blur on always-visible panels. ── */
+
+/* floating, short-lived surfaces get real frosted glass */
+
+/* ── Orbit Glass V2 ── */
+
+/* ── Orbit Glass V3: V1 chrome, near-black chart with a very thin veil of the same colors ── */
+
+/* ── Orbit Glass V4: solid Setting-window color everywhere, gradient only on selected icons ── */
+body.theme-orbit-v4 {
+  --bg: #110b1b;
+  --panel: #191226;
+  --border: #423356;
+  --text: #f4ecff;
+  --muted: #978bac;
+  --up: #4bd3a2;
+  --down: #ff6f91;
+  --gold: #d3a6ff;
+  --on-accent: #1d0a30;
+  --ctl: #130e1e;
+  --ctl-text: #d8cfe6;
+  --seg-active-bg: #d3a6ff;
+  --seg-active-text: #1d0a30;
+  --dcm-ctl: #130e1e;
+  --dcm-ctl-hover: #2a2039;
+  --dcm-ctl-text: #d8cfe6;
+  --dcm-pill-on: #392c4b;
+  --dcm-chk-a: #695283;
+  --dcm-chk-b: #130e1e;
+  --tf-line: #423356;
+  --tf-label-bg: #130e1e;
+  --tf-on: #392c4b;
+  --tf-on-line: #695283;
+  --tf-on-hover: #49395d;
+  --tf-on-text: #f4ecff;
+  --tf-off-text: #7e7391;
+  --tf-hover: #2a2039;
+  --tf-accent: #d3a6ff;
+  --tp-blue: #d3a6ff;
+  --tp-accent: #d3a6ff;
+  --autofit-active-bg: #392c4b;
+  --autofit-active-text: #f4ecff;
+  --autofit-active-border: #695283;
+  --status-error: #ff6f91;
+  --imp-medium: #f0993a;
+  --imp-low: #e3c53a;
+  --imp-none: #978bac;
+  --pulse-live-strong: rgba(75,211,162,0.6);
+  --pulse-live-ring: rgba(75,211,162,0.5);
+  --pulse-live-fade: rgba(75,211,162,0);
+  --pulse-sync: rgba(211,166,255,0.6);
+  --selection-bg: rgba(211,166,255,0.32);
+  --swatch-fallback: #d3a6ff;
+  --danger-hover-bg: rgba(255,111,145,0.16);
+  --danger-hover-bg-weak: rgba(255,111,145,0.12);
+  --accent-hover-bg: rgba(211,166,255,0.13);
+  --accent-drop-bg: rgba(211,166,255,0.2);
+  --accent-dot-ring: rgba(211,166,255,0.18);
+  --ov3: rgba(255,255,255,0.03);
+  --ov4: rgba(255,255,255,0.04);
+  --ov45: rgba(255,255,255,0.045);
+  --ov5: rgba(255,255,255,0.05);
+  --ov6: rgba(255,255,255,0.065);
+  --ov8: rgba(255,255,255,0.09);
+  --shadow-soft: rgba(0,0,0,0.3);
+  --shadow-dropdown: rgba(0,0,0,0.45);
+  --shadow-modal: rgba(0,0,0,0.55);
+  --shadow-panel: rgba(0,0,0,0.4);
+  --shadow-popover: rgba(0,0,0,0.55);
+  --shadow-symbol-list: rgba(0,0,0,0.5);
+  --dcm-shadow-color: rgba(0,0,0,0.55);
+}
+body.theme-orbit-v4 { background: var(--panel); }
+body.theme-orbit-v4 header { --tb-sel: linear-gradient(135deg, color-mix(in srgb, #b36bff 34%, var(--panel)), color-mix(in srgb, #ffb070 34%, var(--panel))); --tb-accent: var(--text); }
+body.theme-orbit-v4 header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle, #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active { box-shadow: inset 0 0 0 1px color-mix(in srgb, #ff6fae 60%, transparent); color: var(--text); }
+body.theme-orbit-v4 :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button, .obj-panel-sort-list button).active,
+body.theme-orbit-v4 :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button).active:hover,
+body.theme-orbit-v4 #autofit-btn.active { background: linear-gradient(135deg, color-mix(in srgb, #b36bff 34%, var(--panel)), color-mix(in srgb, #ffb070 34%, var(--panel))); border-color: color-mix(in srgb, #ff6fae 60%, transparent); color: var(--text); }
+body.theme-orbit-v4 .settings-tab.active { color: var(--gold); }
+/* ── Velvet Teal ── */
+body.theme-velvet-teal {
+  --bg: #09161c;
+  --panel: #10222a;
+  --border: #214a4e;
+  --text: #e4f4f4;
+  --muted: #80a0a6;
+  --up: #3ccf9c;
+  --down: #f07178;
+  --gold: #5fd6cc;
+  --on-accent: #04211e;
+  --ctl: #0c1c23;
+  --ctl-text: #c6dbdd;
+  --seg-active-bg: #5fd6cc;
+  --seg-active-text: #04211e;
+  --dcm-ctl: #0c1c23;
+  --dcm-ctl-hover: #163237;
+  --dcm-ctl-text: #c6dbdd;
+  --dcm-pill-on: #1d4145;
+  --dcm-chk-a: #31706f;
+  --dcm-chk-b: #0c1c23;
+  --tf-line: #214a4e;
+  --tf-label-bg: #0c1c23;
+  --tf-on: #1d4145;
+  --tf-on-line: #31706f;
+  --tf-on-hover: #235052;
+  --tf-on-text: #e4f4f4;
+  --tf-off-text: #6a878d;
+  --tf-hover: #163237;
+  --tf-accent: #5fd6cc;
+  --tp-blue: #5fd6cc;
+  --tp-accent: #5fd6cc;
+  --autofit-active-bg: #1d4145;
+  --autofit-active-text: #e4f4f4;
+  --autofit-active-border: #31706f;
+  --status-error: #f07178;
+  --imp-medium: #f0993a;
+  --imp-low: #e3c53a;
+  --imp-none: #80a0a6;
+  --pulse-live-strong: rgba(60,207,156,0.6);
+  --pulse-live-ring: rgba(60,207,156,0.5);
+  --pulse-live-fade: rgba(60,207,156,0);
+  --pulse-sync: rgba(95,214,204,0.6);
+  --selection-bg: rgba(95,214,204,0.32);
+  --swatch-fallback: #5fd6cc;
+  --danger-hover-bg: rgba(240,113,120,0.16);
+  --danger-hover-bg-weak: rgba(240,113,120,0.12);
+  --accent-hover-bg: rgba(95,214,204,0.13);
+  --accent-drop-bg: rgba(95,214,204,0.2);
+  --accent-dot-ring: rgba(95,214,204,0.18);
+  --ov3: rgba(255,255,255,0.03);
+  --ov4: rgba(255,255,255,0.04);
+  --ov45: rgba(255,255,255,0.045);
+  --ov5: rgba(255,255,255,0.05);
+  --ov6: rgba(255,255,255,0.065);
+  --ov8: rgba(255,255,255,0.09);
+  --shadow-soft: rgba(0,0,0,0.3);
+  --shadow-dropdown: rgba(0,0,0,0.45);
+  --shadow-modal: rgba(0,0,0,0.55);
+  --shadow-panel: rgba(0,0,0,0.4);
+  --shadow-popover: rgba(0,0,0,0.55);
+  --shadow-symbol-list: rgba(0,0,0,0.5);
+  --dcm-shadow-color: rgba(0,0,0,0.55);
+  background: var(--panel);
+}
+body.theme-velvet-teal header { --tb-sel: linear-gradient(135deg, color-mix(in srgb, #14b8a6 34%, var(--panel)), color-mix(in srgb, #6366f1 34%, var(--panel))); --tb-accent: var(--text); }
+body.theme-velvet-teal header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle, #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active { box-shadow: inset 0 0 0 1px color-mix(in srgb, #38bdf8 60%, transparent); color: var(--text); }
+body.theme-velvet-teal :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button, .obj-panel-sort-list button).active,
+body.theme-velvet-teal :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button).active:hover,
+body.theme-velvet-teal #autofit-btn.active { background: linear-gradient(135deg, color-mix(in srgb, #14b8a6 34%, var(--panel)), color-mix(in srgb, #6366f1 34%, var(--panel))); border-color: color-mix(in srgb, #38bdf8 60%, transparent); color: var(--text); }
+body.theme-velvet-teal .settings-tab.active { color: var(--gold); }
+/* ── Velvet Amber ── */
+body.theme-velvet-amber {
+  --bg: #140f0c;
+  --panel: #211a15;
+  --border: #4e3a26;
+  --text: #f6ede4;
+  --muted: #a6948a;
+  --up: #4cc293;
+  --down: #ea6462;
+  --gold: #eeaa62;
+  --on-accent: #2a1604;
+  --ctl: #1a1410;
+  --ctl-text: #ded2c9;
+  --seg-active-bg: #eeaa62;
+  --seg-active-text: #2a1604;
+  --dcm-ctl: #1a1410;
+  --dcm-ctl-hover: #33261a;
+  --dcm-ctl-text: #ded2c9;
+  --dcm-pill-on: #443220;
+  --dcm-chk-a: #795835;
+  --dcm-chk-b: #1a1410;
+  --tf-line: #4e3a26;
+  --tf-label-bg: #1a1410;
+  --tf-on: #443220;
+  --tf-on-line: #795835;
+  --tf-on-hover: #553e27;
+  --tf-on-text: #f6ede4;
+  --tf-off-text: #8b7c73;
+  --tf-hover: #33261a;
+  --tf-accent: #eeaa62;
+  --tp-blue: #eeaa62;
+  --tp-accent: #eeaa62;
+  --autofit-active-bg: #443220;
+  --autofit-active-text: #f6ede4;
+  --autofit-active-border: #795835;
+  --status-error: #ea6462;
+  --imp-medium: #f0993a;
+  --imp-low: #e3c53a;
+  --imp-none: #a6948a;
+  --pulse-live-strong: rgba(76,194,147,0.6);
+  --pulse-live-ring: rgba(76,194,147,0.5);
+  --pulse-live-fade: rgba(76,194,147,0);
+  --pulse-sync: rgba(238,170,98,0.6);
+  --selection-bg: rgba(238,170,98,0.32);
+  --swatch-fallback: #eeaa62;
+  --danger-hover-bg: rgba(234,100,98,0.16);
+  --danger-hover-bg-weak: rgba(234,100,98,0.12);
+  --accent-hover-bg: rgba(238,170,98,0.13);
+  --accent-drop-bg: rgba(238,170,98,0.2);
+  --accent-dot-ring: rgba(238,170,98,0.18);
+  --ov3: rgba(255,255,255,0.03);
+  --ov4: rgba(255,255,255,0.04);
+  --ov45: rgba(255,255,255,0.045);
+  --ov5: rgba(255,255,255,0.05);
+  --ov6: rgba(255,255,255,0.065);
+  --ov8: rgba(255,255,255,0.09);
+  --shadow-soft: rgba(0,0,0,0.3);
+  --shadow-dropdown: rgba(0,0,0,0.45);
+  --shadow-modal: rgba(0,0,0,0.55);
+  --shadow-panel: rgba(0,0,0,0.4);
+  --shadow-popover: rgba(0,0,0,0.55);
+  --shadow-symbol-list: rgba(0,0,0,0.5);
+  --dcm-shadow-color: rgba(0,0,0,0.55);
+  background: var(--panel);
+}
+body.theme-velvet-amber header { --tb-sel: linear-gradient(135deg, color-mix(in srgb, #f59e0b 34%, var(--panel)), color-mix(in srgb, #c026d3 34%, var(--panel))); --tb-accent: var(--text); }
+body.theme-velvet-amber header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle, #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active { box-shadow: inset 0 0 0 1px color-mix(in srgb, #f97362 60%, transparent); color: var(--text); }
+body.theme-velvet-amber :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button, .obj-panel-sort-list button).active,
+body.theme-velvet-amber :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button).active:hover,
+body.theme-velvet-amber #autofit-btn.active { background: linear-gradient(135deg, color-mix(in srgb, #f59e0b 34%, var(--panel)), color-mix(in srgb, #c026d3 34%, var(--panel))); border-color: color-mix(in srgb, #f97362 60%, transparent); color: var(--text); }
+body.theme-velvet-amber .settings-tab.active { color: var(--gold); }
+/* ── Velvet Cobalt ── */
+body.theme-velvet-cobalt {
+  --bg: #0b0f1f;
+  --panel: #141a30;
+  --border: #2f395e;
+  --text: #e9edff;
+  --muted: #8a93bb;
+  --up: #35cfa6;
+  --down: #f26d85;
+  --gold: #8ea6ff;
+  --on-accent: #0a1234;
+  --ctl: #101428;
+  --ctl-text: #ccd2eb;
+  --seg-active-bg: #8ea6ff;
+  --seg-active-text: #0a1234;
+  --dcm-ctl: #101428;
+  --dcm-ctl-hover: #1f2642;
+  --dcm-ctl-text: #ccd2eb;
+  --dcm-pill-on: #293153;
+  --dcm-chk-a: #495689;
+  --dcm-chk-b: #101428;
+  --tf-line: #2f395e;
+  --tf-label-bg: #101428;
+  --tf-on: #293153;
+  --tf-on-line: #495689;
+  --tf-on-hover: #333d64;
+  --tf-on-text: #e9edff;
+  --tf-off-text: #727b9f;
+  --tf-hover: #1f2642;
+  --tf-accent: #8ea6ff;
+  --tp-blue: #8ea6ff;
+  --tp-accent: #8ea6ff;
+  --autofit-active-bg: #293153;
+  --autofit-active-text: #e9edff;
+  --autofit-active-border: #495689;
+  --status-error: #f26d85;
+  --imp-medium: #f0993a;
+  --imp-low: #e3c53a;
+  --imp-none: #8a93bb;
+  --pulse-live-strong: rgba(53,207,166,0.6);
+  --pulse-live-ring: rgba(53,207,166,0.5);
+  --pulse-live-fade: rgba(53,207,166,0);
+  --pulse-sync: rgba(142,166,255,0.6);
+  --selection-bg: rgba(142,166,255,0.32);
+  --swatch-fallback: #8ea6ff;
+  --danger-hover-bg: rgba(242,109,133,0.16);
+  --danger-hover-bg-weak: rgba(242,109,133,0.12);
+  --accent-hover-bg: rgba(142,166,255,0.13);
+  --accent-drop-bg: rgba(142,166,255,0.2);
+  --accent-dot-ring: rgba(142,166,255,0.18);
+  --ov3: rgba(255,255,255,0.03);
+  --ov4: rgba(255,255,255,0.04);
+  --ov45: rgba(255,255,255,0.045);
+  --ov5: rgba(255,255,255,0.05);
+  --ov6: rgba(255,255,255,0.065);
+  --ov8: rgba(255,255,255,0.09);
+  --shadow-soft: rgba(0,0,0,0.3);
+  --shadow-dropdown: rgba(0,0,0,0.45);
+  --shadow-modal: rgba(0,0,0,0.55);
+  --shadow-panel: rgba(0,0,0,0.4);
+  --shadow-popover: rgba(0,0,0,0.55);
+  --shadow-symbol-list: rgba(0,0,0,0.5);
+  --dcm-shadow-color: rgba(0,0,0,0.55);
+  background: var(--panel);
+}
+body.theme-velvet-cobalt header { --tb-sel: linear-gradient(135deg, color-mix(in srgb, #3b82f6 34%, var(--panel)), color-mix(in srgb, #22d3ee 34%, var(--panel))); --tb-accent: var(--text); }
+body.theme-velvet-cobalt header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle, #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active { box-shadow: inset 0 0 0 1px color-mix(in srgb, #8b7bff 60%, transparent); color: var(--text); }
+body.theme-velvet-cobalt :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button, .obj-panel-sort-list button).active,
+body.theme-velvet-cobalt :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button).active:hover,
+body.theme-velvet-cobalt #autofit-btn.active { background: linear-gradient(135deg, color-mix(in srgb, #3b82f6 34%, var(--panel)), color-mix(in srgb, #22d3ee 34%, var(--panel))); border-color: color-mix(in srgb, #8b7bff 60%, transparent); color: var(--text); }
+body.theme-velvet-cobalt .settings-tab.active { color: var(--gold); }
+/* ── Linen Violet ── */
+
+/* ── Linen Rose ── */
+body.theme-linen-rose {
+  --bg: #fffaf9;
+  --panel: #f8eae9;
+  --border: #e5b8c3;
+  --text: #45262e;
+  --muted: #856570;
+  --up: #138a68;
+  --down: #cc3346;
+  --gold: #b8456a;
+  --on-accent: #ffffff;
+  --ctl: #f9f0f3;
+  --ctl-text: #583942;
+  --seg-active-bg: #b8456a;
+  --seg-active-text: #ffffff;
+  --dcm-ctl: #f9f0f3;
+  --dcm-ctl-hover: #f1dbe3;
+  --dcm-ctl-text: #583942;
+  --dcm-pill-on: #ecced8;
+  --dcm-chk-a: #dca3b5;
+  --dcm-chk-b: #ffffff;
+  --tf-line: #e5b8c3;
+  --tf-label-bg: #f9f0f3;
+  --tf-on: #ecced8;
+  --tf-on-line: #dca3b5;
+  --tf-on-hover: #e7c0cd;
+  --tf-on-text: #8a3952;
+  --tf-off-text: #9c8088;
+  --tf-hover: #f1dbe3;
+  --tf-accent: #b8456a;
+  --tp-blue: #b8456a;
+  --tp-accent: #b8456a;
+  --autofit-active-bg: #ecced8;
+  --autofit-active-text: #45262e;
+  --autofit-active-border: #dca3b5;
+  --status-error: #cc3346;
+  --imp-medium: #c9660a;
+  --imp-low: #a98600;
+  --imp-none: #856570;
+  --pulse-live-strong: rgba(19,138,104,0.6);
+  --pulse-live-ring: rgba(19,138,104,0.5);
+  --pulse-live-fade: rgba(19,138,104,0);
+  --pulse-sync: rgba(184,69,106,0.6);
+  --selection-bg: rgba(184,69,106,0.32);
+  --swatch-fallback: #b8456a;
+  --danger-hover-bg: rgba(204,51,70,0.16);
+  --danger-hover-bg-weak: rgba(204,51,70,0.12);
+  --accent-hover-bg: rgba(184,69,106,0.13);
+  --accent-drop-bg: rgba(184,69,106,0.2);
+  --accent-dot-ring: rgba(184,69,106,0.18);
+  --ov3: rgba(69,38,46,0.03);
+  --ov4: rgba(69,38,46,0.04);
+  --ov45: rgba(69,38,46,0.045);
+  --ov5: rgba(69,38,46,0.05);
+  --ov6: rgba(69,38,46,0.065);
+  --ov8: rgba(69,38,46,0.09);
+  --shadow-soft: rgba(126,54,76,0.08);
+  --shadow-dropdown: rgba(126,54,76,0.14);
+  --shadow-modal: rgba(126,54,76,0.22);
+  --shadow-panel: rgba(126,54,76,0.12);
+  --shadow-popover: rgba(126,54,76,0.2);
+  --shadow-symbol-list: rgba(126,54,76,0.18);
+  --dcm-shadow-color: rgba(126,54,76,0.2);
+  background: var(--panel);
+}
+body.theme-linen-rose header { --tb-sel: linear-gradient(135deg, color-mix(in srgb, #f4719a 34%, var(--panel)), color-mix(in srgb, #f6b04e 34%, var(--panel))); --tb-accent: var(--text); }
+body.theme-linen-rose header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle, #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active { box-shadow: inset 0 0 0 1px color-mix(in srgb, #e06a6a 60%, transparent); color: var(--text); }
+body.theme-linen-rose :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button, .obj-panel-sort-list button).active,
+body.theme-linen-rose :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button).active:hover,
+body.theme-linen-rose #autofit-btn.active { background: linear-gradient(135deg, color-mix(in srgb, #f4719a 34%, var(--panel)), color-mix(in srgb, #f6b04e 34%, var(--panel))); border-color: color-mix(in srgb, #e06a6a 60%, transparent); color: var(--text); }
+body.theme-linen-rose .settings-tab.active { color: var(--gold); }
+body.theme-linen-rose .settings-modal select option:checked, body.theme-linen-rose .mdo-control select option:checked { background-color: color-mix(in srgb, var(--gold) 16%, var(--panel)); color: var(--text); }
+body.theme-linen-rose .settings-modal .canvas-preset-dropdown-item:hover, body.theme-linen-rose .settings-modal .canvas-preset-dropdown-item:focus-within { background: color-mix(in srgb, var(--gold) 12%, transparent); }
+/* ── Linen Mint ── */
+
+/* ── Velvet Twilight ── */
+body.theme-velvet-twilight {
+  --bg: #0e1122;
+  --panel: #1a1e38;
+  --border: #313662;
+  --text: #e6e9fb;
+  --muted: #8a93c6;
+  --up: #3fb68b;
+  --down: #e5484d;
+  --gold: #818cf8;
+  --on-accent: #0b0d26;
+  --ctl: #14182d;
+  --ctl-text: #cacfeb;
+  --seg-active-bg: #818cf8;
+  --seg-active-text: #0b0d26;
+  --dcm-ctl: #14182d;
+  --dcm-ctl-hover: #212645;
+  --dcm-ctl-text: #cacfeb;
+  --dcm-pill-on: #2a2f56;
+  --dcm-chk-a: #454c88;
+  --dcm-chk-b: #14182d;
+  --tf-line: #313662;
+  --tf-label-bg: #14182d;
+  --tf-on: #2a2f56;
+  --tf-on-line: #454c88;
+  --tf-on-hover: #333866;
+  --tf-on-text: #e6e9fb;
+  --tf-off-text: #747caa;
+  --tf-hover: #212645;
+  --tf-accent: #818cf8;
+  --tp-blue: #818cf8;
+  --tp-accent: #818cf8;
+  --autofit-active-bg: #2a2f56;
+  --autofit-active-text: #e6e9fb;
+  --autofit-active-border: #454c88;
+  --status-error: #e5484d;
+  --imp-medium: #f0993a;
+  --imp-low: #e3c53a;
+  --imp-none: #8a93c6;
+  --pulse-live-strong: rgba(63,182,139,0.6);
+  --pulse-live-ring: rgba(63,182,139,0.5);
+  --pulse-live-fade: rgba(63,182,139,0);
+  --pulse-sync: rgba(129,140,248,0.6);
+  --selection-bg: rgba(129,140,248,0.32);
+  --swatch-fallback: #818cf8;
+  --danger-hover-bg: rgba(229,72,77,0.16);
+  --danger-hover-bg-weak: rgba(229,72,77,0.12);
+  --accent-hover-bg: rgba(129,140,248,0.13);
+  --accent-drop-bg: rgba(129,140,248,0.2);
+  --accent-dot-ring: rgba(129,140,248,0.18);
+  --ov3: rgba(255,255,255,0.03);
+  --ov4: rgba(255,255,255,0.04);
+  --ov45: rgba(255,255,255,0.045);
+  --ov5: rgba(255,255,255,0.05);
+  --ov6: rgba(255,255,255,0.065);
+  --ov8: rgba(255,255,255,0.09);
+  --shadow-soft: rgba(0,0,0,0.3);
+  --shadow-dropdown: rgba(0,0,0,0.45);
+  --shadow-modal: rgba(0,0,0,0.55);
+  --shadow-panel: rgba(0,0,0,0.4);
+  --shadow-popover: rgba(0,0,0,0.55);
+  --shadow-symbol-list: rgba(0,0,0,0.5);
+  --dcm-shadow-color: rgba(0,0,0,0.55);
+  background: var(--panel);
+}
+body.theme-velvet-twilight header { --tb-sel: linear-gradient(135deg, color-mix(in srgb, #6366f1 34%, var(--panel)), color-mix(in srgb, #c084fc 34%, var(--panel))); --tb-accent: var(--text); }
+body.theme-velvet-twilight header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle, #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active { box-shadow: inset 0 0 0 1px color-mix(in srgb, #818cf8 60%, transparent); color: var(--text); }
+body.theme-velvet-twilight :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button, .obj-panel-sort-list button).active,
+body.theme-velvet-twilight :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button).active:hover,
+body.theme-velvet-twilight #autofit-btn.active { background: linear-gradient(135deg, color-mix(in srgb, #6366f1 34%, var(--panel)), color-mix(in srgb, #c084fc 34%, var(--panel))); border-color: color-mix(in srgb, #818cf8 60%, transparent); color: var(--text); }
+body.theme-velvet-twilight .settings-tab.active { color: var(--gold); }
+/* ── Velvet Amethyst ── */
+body.theme-velvet-amethyst {
+  --bg: #0c0926;
+  --panel: #161238;
+  --border: #322e64;
+  --text: #ffffff;
+  --muted: #8582b8;
+  --up: #3fb68b;
+  --down: #e5484d;
+  --gold: #9490ff;
+  --on-accent: #0f0b2c;
+  --ctl: #110e2f;
+  --ctl-text: #dadaea;
+  --seg-active-bg: #9490ff;
+  --seg-active-text: #0f0b2c;
+  --dcm-ctl: #110e2f;
+  --dcm-ctl-hover: #211e48;
+  --dcm-ctl-text: #dadaea;
+  --dcm-pill-on: #2b2859;
+  --dcm-chk-a: #4c488d;
+  --dcm-chk-b: #110e2f;
+  --tf-line: #322e64;
+  --tf-label-bg: #110e2f;
+  --tf-on: #2b2859;
+  --tf-on-line: #4c488d;
+  --tf-on-hover: #363269;
+  --tf-on-text: #ffffff;
+  --tf-off-text: #6f6c9e;
+  --tf-hover: #211e48;
+  --tf-accent: #9490ff;
+  --tp-blue: #9490ff;
+  --tp-accent: #9490ff;
+  --autofit-active-bg: #2b2859;
+  --autofit-active-text: #ffffff;
+  --autofit-active-border: #4c488d;
+  --status-error: #e5484d;
+  --imp-medium: #f0993a;
+  --imp-low: #e3c53a;
+  --imp-none: #8582b8;
+  --pulse-live-strong: rgba(63,182,139,0.6);
+  --pulse-live-ring: rgba(63,182,139,0.5);
+  --pulse-live-fade: rgba(63,182,139,0);
+  --pulse-sync: rgba(148,144,255,0.6);
+  --selection-bg: rgba(148,144,255,0.32);
+  --swatch-fallback: #9490ff;
+  --danger-hover-bg: rgba(229,72,77,0.16);
+  --danger-hover-bg-weak: rgba(229,72,77,0.12);
+  --accent-hover-bg: rgba(148,144,255,0.13);
+  --accent-drop-bg: rgba(148,144,255,0.2);
+  --accent-dot-ring: rgba(148,144,255,0.18);
+  --ov3: rgba(255,255,255,0.03);
+  --ov4: rgba(255,255,255,0.04);
+  --ov45: rgba(255,255,255,0.045);
+  --ov5: rgba(255,255,255,0.05);
+  --ov6: rgba(255,255,255,0.065);
+  --ov8: rgba(255,255,255,0.09);
+  --shadow-soft: rgba(0,0,0,0.3);
+  --shadow-dropdown: rgba(0,0,0,0.45);
+  --shadow-modal: rgba(0,0,0,0.55);
+  --shadow-panel: rgba(0,0,0,0.4);
+  --shadow-popover: rgba(0,0,0,0.55);
+  --shadow-symbol-list: rgba(0,0,0,0.5);
+  --dcm-shadow-color: rgba(0,0,0,0.55);
+  background: var(--panel);
+}
+body.theme-velvet-amethyst header { --tb-sel: linear-gradient(135deg, color-mix(in srgb, #6d5dfc 34%, var(--panel)), color-mix(in srgb, #d07bea 34%, var(--panel))); --tb-accent: var(--text); }
+body.theme-velvet-amethyst header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle, #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active { box-shadow: inset 0 0 0 1px color-mix(in srgb, #9490ff 60%, transparent); color: var(--text); }
+body.theme-velvet-amethyst :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button, .obj-panel-sort-list button).active,
+body.theme-velvet-amethyst :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button).active:hover,
+body.theme-velvet-amethyst #autofit-btn.active { background: linear-gradient(135deg, color-mix(in srgb, #6d5dfc 34%, var(--panel)), color-mix(in srgb, #d07bea 34%, var(--panel))); border-color: color-mix(in srgb, #9490ff 60%, transparent); color: var(--text); }
+body.theme-velvet-amethyst .settings-tab.active { color: var(--gold); }
+/* ── Linen Lavender ── */
+
+/* ── Linen Sand ── */
+body.theme-linen-sand {
+  --bg: #fbf8f2;
+  --panel: #f3ecdf;
+  --border: #e0be9f;
+  --text: #3d2f1c;
+  --muted: #7d6a4d;
+  --up: #228057;
+  --down: #c93838;
+  --gold: #b45309;
+  --on-accent: #ffffff;
+  --ctl: #f9f1eb;
+  --ctl-text: #50412b;
+  --seg-active-bg: #b45309;
+  --seg-active-text: #ffffff;
+  --dcm-ctl: #f9f1eb;
+  --dcm-ctl-hover: #f1ded0;
+  --dcm-ctl-text: #50412b;
+  --dcm-pill-on: #ebd1be;
+  --dcm-chk-a: #daaa85;
+  --dcm-chk-b: #ffffff;
+  --tf-line: #e0be9f;
+  --tf-label-bg: #f9f1eb;
+  --tf-on: #ebd1be;
+  --tf-on-line: #daaa85;
+  --tf-on-hover: #e6c5ac;
+  --tf-on-text: #844511;
+  --tf-off-text: #95846a;
+  --tf-hover: #f1ded0;
+  --tf-accent: #b45309;
+  --tp-blue: #b45309;
+  --tp-accent: #b45309;
+  --autofit-active-bg: #ebd1be;
+  --autofit-active-text: #3d2f1c;
+  --autofit-active-border: #daaa85;
+  --status-error: #c93838;
+  --imp-medium: #c9660a;
+  --imp-low: #a98600;
+  --imp-none: #7d6a4d;
+  --pulse-live-strong: rgba(34,128,87,0.6);
+  --pulse-live-ring: rgba(34,128,87,0.5);
+  --pulse-live-fade: rgba(34,128,87,0);
+  --pulse-sync: rgba(180,83,9,0.6);
+  --selection-bg: rgba(180,83,9,0.32);
+  --swatch-fallback: #b45309;
+  --danger-hover-bg: rgba(201,56,56,0.16);
+  --danger-hover-bg-weak: rgba(201,56,56,0.12);
+  --accent-hover-bg: rgba(180,83,9,0.13);
+  --accent-drop-bg: rgba(180,83,9,0.2);
+  --accent-dot-ring: rgba(180,83,9,0.18);
+  --ov3: rgba(61,47,28,0.03);
+  --ov4: rgba(61,47,28,0.04);
+  --ov45: rgba(61,47,28,0.045);
+  --ov5: rgba(61,47,28,0.05);
+  --ov6: rgba(61,47,28,0.065);
+  --ov8: rgba(61,47,28,0.09);
+  --shadow-soft: rgba(120,65,18,0.08);
+  --shadow-dropdown: rgba(120,65,18,0.14);
+  --shadow-modal: rgba(120,65,18,0.22);
+  --shadow-panel: rgba(120,65,18,0.12);
+  --shadow-popover: rgba(120,65,18,0.2);
+  --shadow-symbol-list: rgba(120,65,18,0.18);
+  --dcm-shadow-color: rgba(120,65,18,0.2);
+  background: var(--panel);
+}
+body.theme-linen-sand header { --tb-sel: linear-gradient(135deg, color-mix(in srgb, #e0a040 34%, var(--panel)), color-mix(in srgb, #e8795a 34%, var(--panel))); --tb-accent: var(--text); }
+body.theme-linen-sand header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle, #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active { box-shadow: inset 0 0 0 1px color-mix(in srgb, #d08a3c 60%, transparent); color: var(--text); }
+body.theme-linen-sand :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button, .obj-panel-sort-list button).active,
+body.theme-linen-sand :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button).active:hover,
+body.theme-linen-sand #autofit-btn.active { background: linear-gradient(135deg, color-mix(in srgb, #e0a040 34%, var(--panel)), color-mix(in srgb, #e8795a 34%, var(--panel))); border-color: color-mix(in srgb, #d08a3c 60%, transparent); color: var(--text); }
+body.theme-linen-sand .settings-tab.active { color: var(--gold); }
+body.theme-linen-sand .settings-modal select option:checked, body.theme-linen-sand .mdo-control select option:checked { background-color: color-mix(in srgb, var(--gold) 16%, var(--panel)); color: var(--text); }
+body.theme-linen-sand .settings-modal .canvas-preset-dropdown-item:hover, body.theme-linen-sand .settings-modal .canvas-preset-dropdown-item:focus-within { background: color-mix(in srgb, var(--gold) 12%, transparent); }
+/* ── Linen Latte ── */
+body.theme-linen-latte {
+  --bg: #fbf7f4;
+  --panel: #efe6df;
+  --border: #d1bcae;
+  --text: #3f2e27;
+  --muted: #7f6a60;
+  --up: #23805c;
+  --down: #c43c40;
+  --gold: #8c5a3c;
+  --on-accent: #ffffff;
+  --ctl: #f6f2ef;
+  --ctl-text: #524038;
+  --seg-active-bg: #8c5a3c;
+  --seg-active-text: #ffffff;
+  --dcm-ctl: #f6f2ef;
+  --dcm-ctl-hover: #e9e0da;
+  --dcm-ctl-text: #524038;
+  --dcm-pill-on: #e1d4cb;
+  --dcm-chk-a: #c6ae9e;
+  --dcm-chk-b: #ffffff;
+  --tf-line: #d1bcae;
+  --tf-label-bg: #f6f2ef;
+  --tf-on: #e1d4cb;
+  --tf-on-line: #c6ae9e;
+  --tf-on-hover: #d8c7bd;
+  --tf-on-text: #6d4834;
+  --tf-off-text: #958379;
+  --tf-hover: #e9e0da;
+  --tf-accent: #8c5a3c;
+  --tp-blue: #8c5a3c;
+  --tp-accent: #8c5a3c;
+  --autofit-active-bg: #e1d4cb;
+  --autofit-active-text: #3f2e27;
+  --autofit-active-border: #c6ae9e;
+  --status-error: #c43c40;
+  --imp-medium: #c9660a;
+  --imp-low: #a98600;
+  --imp-none: #7f6a60;
+  --pulse-live-strong: rgba(35,128,92,0.6);
+  --pulse-live-ring: rgba(35,128,92,0.5);
+  --pulse-live-fade: rgba(35,128,92,0);
+  --pulse-sync: rgba(140,90,60,0.6);
+  --selection-bg: rgba(140,90,60,0.32);
+  --swatch-fallback: #8c5a3c;
+  --danger-hover-bg: rgba(196,60,64,0.16);
+  --danger-hover-bg-weak: rgba(196,60,64,0.12);
+  --accent-hover-bg: rgba(140,90,60,0.13);
+  --accent-drop-bg: rgba(140,90,60,0.2);
+  --accent-dot-ring: rgba(140,90,60,0.18);
+  --ov3: rgba(63,46,39,0.03);
+  --ov4: rgba(63,46,39,0.04);
+  --ov45: rgba(63,46,39,0.045);
+  --ov5: rgba(63,46,39,0.05);
+  --ov6: rgba(63,46,39,0.065);
+  --ov8: rgba(63,46,39,0.09);
+  --shadow-soft: rgba(102,68,50,0.08);
+  --shadow-dropdown: rgba(102,68,50,0.14);
+  --shadow-modal: rgba(102,68,50,0.22);
+  --shadow-panel: rgba(102,68,50,0.12);
+  --shadow-popover: rgba(102,68,50,0.2);
+  --shadow-symbol-list: rgba(102,68,50,0.18);
+  --dcm-shadow-color: rgba(102,68,50,0.2);
+  background: var(--panel);
+}
+body.theme-linen-latte header { --tb-sel: linear-gradient(135deg, color-mix(in srgb, #c08a62 34%, var(--panel)), color-mix(in srgb, #d9a0a0 34%, var(--panel))); --tb-accent: var(--text); }
+body.theme-linen-latte header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle, #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active { box-shadow: inset 0 0 0 1px color-mix(in srgb, #a9745a 60%, transparent); color: var(--text); }
+body.theme-linen-latte :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button, .obj-panel-sort-list button).active,
+body.theme-linen-latte :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button).active:hover,
+body.theme-linen-latte #autofit-btn.active { background: linear-gradient(135deg, color-mix(in srgb, #c08a62 34%, var(--panel)), color-mix(in srgb, #d9a0a0 34%, var(--panel))); border-color: color-mix(in srgb, #a9745a 60%, transparent); color: var(--text); }
+body.theme-linen-latte .settings-tab.active { color: var(--gold); }
+body.theme-linen-latte .settings-modal select option:checked, body.theme-linen-latte .mdo-control select option:checked { background-color: color-mix(in srgb, var(--gold) 16%, var(--panel)); color: var(--text); }
+body.theme-linen-latte .settings-modal .canvas-preset-dropdown-item:hover, body.theme-linen-latte .settings-modal .canvas-preset-dropdown-item:focus-within { background: color-mix(in srgb, var(--gold) 12%, transparent); }
+/* ── Linen Olive ── */
+
+/* ── Linen Clay ── */
+body.theme-linen-clay {
+  --bg: #fdf8f5;
+  --panel: #f5e7de;
+  --border: #e1b8a9;
+  --text: #46281f;
+  --muted: #876359;
+  --up: #237f62;
+  --down: #c2303c;
+  --gold: #b14a2e;
+  --on-accent: #ffffff;
+  --ctl: #f9f1ee;
+  --ctl-text: #5a3a30;
+  --seg-active-bg: #b14a2e;
+  --seg-active-text: #ffffff;
+  --dcm-ctl: #f9f1ee;
+  --dcm-ctl-hover: #f0ddd7;
+  --dcm-ctl-text: #5a3a30;
+  --dcm-pill-on: #ebd0c8;
+  --dcm-chk-a: #d9a698;
+  --dcm-chk-b: #ffffff;
+  --tf-line: #e1b8a9;
+  --tf-label-bg: #f9f1ee;
+  --tf-on: #ebd0c8;
+  --tf-on-line: #d9a698;
+  --tf-on-hover: #e5c2b8;
+  --tf-on-text: #863c28;
+  --tf-off-text: #9d7d74;
+  --tf-hover: #f0ddd7;
+  --tf-accent: #b14a2e;
+  --tp-blue: #b14a2e;
+  --tp-accent: #b14a2e;
+  --autofit-active-bg: #ebd0c8;
+  --autofit-active-text: #46281f;
+  --autofit-active-border: #d9a698;
+  --status-error: #c2303c;
+  --imp-medium: #c9660a;
+  --imp-low: #a98600;
+  --imp-none: #876359;
+  --pulse-live-strong: rgba(35,127,98,0.6);
+  --pulse-live-ring: rgba(35,127,98,0.5);
+  --pulse-live-fade: rgba(35,127,98,0);
+  --pulse-sync: rgba(177,74,46,0.6);
+  --selection-bg: rgba(177,74,46,0.32);
+  --swatch-fallback: #b14a2e;
+  --danger-hover-bg: rgba(194,48,60,0.16);
+  --danger-hover-bg-weak: rgba(194,48,60,0.12);
+  --accent-hover-bg: rgba(177,74,46,0.13);
+  --accent-drop-bg: rgba(177,74,46,0.2);
+  --accent-dot-ring: rgba(177,74,46,0.18);
+  --ov3: rgba(70,40,31,0.03);
+  --ov4: rgba(70,40,31,0.04);
+  --ov45: rgba(70,40,31,0.045);
+  --ov5: rgba(70,40,31,0.05);
+  --ov6: rgba(70,40,31,0.065);
+  --ov8: rgba(70,40,31,0.09);
+  --shadow-soft: rgba(124,57,38,0.08);
+  --shadow-dropdown: rgba(124,57,38,0.14);
+  --shadow-modal: rgba(124,57,38,0.22);
+  --shadow-panel: rgba(124,57,38,0.12);
+  --shadow-popover: rgba(124,57,38,0.2);
+  --shadow-symbol-list: rgba(124,57,38,0.18);
+  --dcm-shadow-color: rgba(124,57,38,0.2);
+  background: var(--panel);
+}
+body.theme-linen-clay header { --tb-sel: linear-gradient(135deg, color-mix(in srgb, #e8845a 34%, var(--panel)), color-mix(in srgb, #d98aa0 34%, var(--panel))); --tb-accent: var(--text); }
+body.theme-linen-clay header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle, #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active { box-shadow: inset 0 0 0 1px color-mix(in srgb, #c9684a 60%, transparent); color: var(--text); }
+body.theme-linen-clay :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button, .obj-panel-sort-list button).active,
+body.theme-linen-clay :is(.mdo-view-btn, .mdo-src-btn, .vh-lang button).active:hover,
+body.theme-linen-clay #autofit-btn.active { background: linear-gradient(135deg, color-mix(in srgb, #e8845a 34%, var(--panel)), color-mix(in srgb, #d98aa0 34%, var(--panel))); border-color: color-mix(in srgb, #c9684a 60%, transparent); color: var(--text); }
+body.theme-linen-clay .settings-tab.active { color: var(--gold); }
+body.theme-linen-clay .settings-modal select option:checked, body.theme-linen-clay .mdo-control select option:checked { background-color: color-mix(in srgb, var(--gold) 16%, var(--panel)); color: var(--text); }
+body.theme-linen-clay .settings-modal .canvas-preset-dropdown-item:hover, body.theme-linen-clay .settings-modal .canvas-preset-dropdown-item:focus-within { background: color-mix(in srgb, var(--gold) 12%, transparent); }
+

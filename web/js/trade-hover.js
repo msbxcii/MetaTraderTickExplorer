@@ -53,16 +53,15 @@
     return v;
   }
 
-  // Real time -> logical index, sub-candle precise (bar centre = integer, so a
-  // bar's open time sits on its left edge, like a real time axis).
+  // v138: real time -> logical index of the candle that CONTAINS it (integer = bar centre), so
+  // entry/exit dots sit on the candle at any timeframe, never between two candles.
   function tLogical(arr, tf, t) {
-    var n = arr.length;
-    if (t <= arr[0].time) return (t - arr[0].time) / tf - 0.5;
-    var last = arr[n - 1].time;
-    if (t >= last) return (n - 1) + (t - last) / tf - 0.5;
+    var n = arr.length, first = arr[0].time, last = arr[n - 1].time;
+    if (t < first) return Math.floor((t - first) / tf);
+    if (t >= last) return (n - 1) + Math.floor((t - last) / tf);
     var lo = 0, hi = n - 1;
     while (hi - lo > 1) { var m = (lo + hi) >> 1; if (arr[m].time <= t) lo = m; else hi = m; }
-    return lo + Math.min((t - arr[lo].time) / tf, 1) - 0.5;
+    return lo;
   }
 
   function fmtT(t) { return new Date((window.App && App.Tz ? App.Tz.toUser(t) : t) * 1000).toISOString().substr(11, 8); } // broker time, UTC getters
@@ -78,7 +77,7 @@
     if (v.lid === curId && v.lines.length) return;
     killLines(v);
     var fg = "#ffffff";
-    [cur.t.ep, cur.t.xp].forEach(function (price) {
+    (cur.t.open ? [cur.t.ep] : [cur.t.ep, cur.t.xp]).forEach(function (price) {
       try {
         v.lines.push([v.p.series, v.p.series.createPriceLine({
           price: price, color: c, lineVisible: false, lineWidth: 1, lineStyle: 0,
@@ -116,8 +115,9 @@
     var ctx = v.ctx, cv = v.cv, W = v.el.clientWidth, H = v.el.clientHeight;
     var hide = function () { if (v.lines.length) killLines(v); if (v.sig !== "h") { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); v.sig = "h"; } };
     if (!arr || !arr.length || !tf) return hide();
-    var x1 = v.C.logicalToX(tLogical(arr, tf, t.et)), x2 = v.C.logicalToX(tLogical(arr, tf, t.xt));
-    var y1 = v.C.priceToY(t.ep), y2 = v.C.priceToY(t.xp);
+    var op = !!t.open;   // v138: open trade -> entry point only (no result box)
+    var x1 = v.C.logicalToX(tLogical(arr, tf, t.et)), x2 = op ? x1 : v.C.logicalToX(tLogical(arr, tf, t.xt));
+    var y1 = v.C.priceToY(t.ep), y2 = op ? y1 : v.C.priceToY(t.xp);
     if (x1 === null || x2 === null || y1 === null || y2 === null) return hide();
     var pw, ph;
     try { var s = p.chart.paneSize(0); pw = s.width; ph = s.height; }
@@ -125,7 +125,7 @@
     if (Math.max(x1, x2) < 0 || Math.min(x1, x2) > pw || Math.max(y1, y2) < 0 || Math.min(y1, y2) > ph) return hide(); // not in view
     var dpr = window.devicePixelRatio || 1, cs = getComputedStyle(document.body);
     var up = cs.getPropertyValue("--up").trim() || "#3fb68b", dn = cs.getPropertyValue("--down").trim() || "#e5484d";
-    var c0 = cur.net >= 0 ? up : dn;
+    var c0 = cur.color || (cur.net >= 0 ? up : dn);
     ensureLines(v, c0);
     var sig = [x1, x2, y1, y2, pw, ph, W, H, dpr, curId].map(function (n) { return Math.round(n * 10); }).join(",") + up + dn;
     if (sig === v.sig) return;
@@ -135,30 +135,34 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
-    var c = cur.net >= 0 ? up : dn;
+    var c = c0;
     var L = Math.min(x1, x2), R = Math.max(x1, x2), T = Math.min(y1, y2), B = Math.max(y1, y2);
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
     // guide lines (entry/exit price = horizontal, entry/exit time = vertical)
     ctx.setLineDash([3, 3]); ctx.strokeStyle = c; ctx.globalAlpha = 0.55; ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(0, y1); ctx.lineTo(pw, y1); ctx.moveTo(0, y2); ctx.lineTo(pw, y2);
-    ctx.moveTo(x1, 0); ctx.lineTo(x1, ph); ctx.moveTo(x2, 0); ctx.lineTo(x2, ph);
+    ctx.moveTo(0, y1); ctx.lineTo(pw, y1); ctx.moveTo(x1, 0); ctx.lineTo(x1, ph);
+    if (!op) { ctx.moveTo(0, y2); ctx.lineTo(pw, y2); ctx.moveTo(x2, 0); ctx.lineTo(x2, ph); }
     ctx.stroke();
     ctx.globalAlpha = 1; ctx.setLineDash([]);
-    // box: green = profit, red = loss
-    ctx.fillStyle = c; ctx.globalAlpha = 0.16; ctx.fillRect(L, T, R - L, Math.max(B - T, 1)); ctx.globalAlpha = 1;
-    ctx.strokeStyle = c; ctx.lineWidth = 1.5; ctx.strokeRect(L, T, R - L, Math.max(B - T, 1));
-    // corners: entry = solid, exit = ring with white fill
-    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x1, y1, 4, 0, 7); ctx.fill();
-    ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(x2, y2, 4, 0, 7); ctx.fill();
-    ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.stroke();
+    if (!op) {
+      // box: green = profit, red = loss
+      ctx.fillStyle = c; ctx.globalAlpha = 0.16; ctx.fillRect(L, T, R - L, Math.max(B - T, 1)); ctx.globalAlpha = 1;
+      ctx.strokeStyle = c; ctx.lineWidth = 1.5; ctx.strokeRect(L, T, R - L, Math.max(B - T, 1));
+    }
+    // corners: entry = solid + white ring (v138), exit = ring with white fill
+    if (cur.skip !== "entry") { ctx.fillStyle = c; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x1, y1, 4, 0, 7); ctx.fill(); ctx.stroke(); }
+    if (!op && cur.skip !== "exit") {
+      ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(x2, y2, 4, 0, 7); ctx.fill();
+      ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.stroke();
+    }
     ctx.restore();
     // time axis labels (price labels are the native price lines above)
     ctx.font = "12px " + App.FONT_FAMILY;
     var items = [];
     if (x1 >= 0 && x1 <= pw) items.push({ x: x1, txt: fmtT(t.et) });
-    if (x2 >= 0 && x2 <= pw) items.push({ x: x2, txt: fmtT(t.xt) });
+    if (!op && x2 >= 0 && x2 <= pw) items.push({ x: x2, txt: fmtT(t.xt) });
     if (items.length) timeTags(ctx, items, pw, ph, Math.max(H - ph, 16), c, "#ffffff");
   }
 
@@ -176,10 +180,12 @@
   }
 
   // ---- public ---------------------------------------------------------------
-  function show(t, net) {
+  // v138: a trade without time_close is an open trade -> only its entry point is drawn; `color` overrides the win/loss colour.
+  function show(t, net, color, skip) {   // skip = "entry" | "exit": that dot is drawn (blinking) by the Journal instead
     // Only a trade of the chart's own symbol can be drawn (prices must match).
-    if (!t || !t.time_open || !t.time_close || (App.symbol && t.symbol && t.symbol !== App.symbol)) { hide(); return; }
-    cur = { t: { et: Number(t.time_open), xt: Number(t.time_close), ep: Number(t.price_open), xp: Number(t.price_close), digits: t.digits }, net: Number(net) || 0 };
+    if (!t || !t.time_open || (App.symbol && t.symbol && t.symbol !== App.symbol)) { hide(); return; }
+    var op = !t.time_close;
+    cur = { t: { et: Number(t.time_open), xt: Number(t.time_close), ep: Number(t.price_open), xp: Number(t.price_close), digits: t.digits, open: op }, net: Number(net) || 0, color: color || null, skip: skip || "" };
     curId++;
     views.forEach(function (v) { v.sig = ""; });
     if (!raf) raf = requestAnimationFrame(frame);
@@ -208,5 +214,5 @@
     if (App.MultiPanel && App.MultiPanel.jumpAllToTimestamp) App.MultiPanel.jumpAllToTimestamp(mid);
   }
 
-  App.TradeHover = { show: show, hide: hide, jump: jump };
+  App.TradeHover = { show: show, hide: hide, jump: jump, logical: tLogical };   // v138: logical lets the Journal draw trade entry dots at the same x
 })();

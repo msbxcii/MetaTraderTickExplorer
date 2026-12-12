@@ -3,6 +3,195 @@
 // The Persian bullet list may be shorter than the English one (some lines are merged).
 window.VERSION_HISTORY = [
   {
+    v: "6.0.0",
+    updates: [
+      { t: "Add Journal Mode", b: [
+        "New Journal button in the toolbar turns Journal Mode on and opens the Journal panel, which contains the list of journals and a text editor",
+        "Each journal is a note with a date and time; it is drawn on the chart as a journal line and is created by clicking the + button and selecting a point on the chart",
+        "The journal text supports object tags: typing @ lets you draw a new object and tag it",
+        "The journal text supports trade tags: the Trade history checkbox shows the symbol's closed and open trades on the chart (entry and exit points), and a trade can be tagged in the text so it is saved with the journal",
+        "Hovering the mouse over a tag in the text editor makes that object blink on the chart",
+        "In Journal Mode, objects that were already drawn on the chart stay hidden",
+        "Objects drawn in a journal are visible only inside that journal",
+        "To draw objects in a journal you can use the toolbar (draw only) or type @ in the text and pick the tool you want (draw and auto-tag)",
+        "Typing @ in the text editor lists the objects drawn in that journal, and selecting one tags it",
+        "Typing @ in the text editor and then clicking an object on the chart tags that object in the text",
+        "Journals are saved per symbol in output/journals",
+        "In the journal list, journals of other symbols are shown dimmed",
+        "Clicking a journal in the list, or clicking its journal line on the chart, activates that journal and draws its own objects",
+      ], fa: { t: "افزودن حالت ژورنال نویسی (Journal Mode)", b: [
+        "دکمه جدید Journal در نوار ابزار ، حالت ژورنال را روشن می‌کند و پنل ژورنال ، شامل فهرست ژورنال‌ها و ویرایشگر متن را باز می‌کند",
+        "هر ژورنال یک یادداشت با تاریخ و ساعت است که روی چارت به شکل یک خط ژورنال ترسیم می‌شود و با زدن دکمه + و انتخاب یک نقطه روی چارت ایجاد میشود",
+        "متن ژورنال از تگ‌ اشیاء پشتیبانی می‌کند: با تایپ @ می‌توان شیء جدید ترسیم و آنرا تگ کرد",
+        "متن ژورنال از تگ معاملات پشتیبانی میکند : تیک Trade history معاملات بسته و باز نماد را روی چارت نمایش می‌دهد (نقطه ورود و خروج) و هر معامله را می‌توان در متن تگ کرد تا همراه ژورنال ذخیره شود",
+        "با رفتن ماوس روی یک تگ در ویرایشگر متن ، همان شیء روی چارت به صورت چشمک زن نمایش داده میشود",
+        "در حالت ژورنال نویسی ، اشیائی که از قبل روی نمودار ترسیم شده اند مخفی میمانند",
+        "اشیائی که در هر ژورنال ترسیم می‌شوند فقط داخل همان ژورنال دیده میشوند",
+        "برای ترسیم اشیاء در ژورنال، میتوان از نوار ابزار استفاده کرد ( فقط ترسیم ) و یا با نوشتن @ در متن، ابزار مورد نظر را انتخاب کرد ( ترسیم و تگ خودکار )",
+        "با نوشتن @ در ویرایشگر متن ، اشیاء ترسیم شده در آن ژورنال نمایش داده میشود که با انتخاب هر شیء تگ میشود",
+        "با نوشتن @ در ویرایشگر متن و کلیک روی یک شیء بر روی چارت ، آن شیء در متن تگ میشود",
+        "ژورنال‌ها به تفکیک نماد در مسیر output/journals ذخیره می‌شوند",
+        "در فهرست ژورنال ها ، ژورنال‌ نمادهای دیگر به صورت کم‌رنگ نمایش داده می‌شوند",
+        "با کلیک روی هر ژورنال در فهرست ژورنال ها و یا کلیک روی خط ژورنال در داخل چارت ، آن ژورنال فعال میشود و اشیاء منحصر به آن ترسیم میشوند",
+      ] } },
+      { t: "Add journal sharing (Export / Import)", b: [
+        "Each journal can be exported as a plain-text JSON file and shared with others",
+        "To export a journal, go to its row in the journal list and select the Share button",
+        "Journal files from others are added with the Import button or by dropping the file onto the journal list panel",
+        "Imported journals are read-only and cannot be changed, unless you add them to your own journal list with the Save as mine option",
+        "Every user has a journaling ID, which the app uses to group journal authors (Imported authors)",
+        "Your own journals are grouped under Mine, and journals of other authors are grouped under Imported Authors",
+        "When you import an author's journals, you can give that author a custom name (instead of the journaling ID)",
+        "Each journal is saved with a version number, so identical journals with new changes are only updated and are not saved as new journals",
+        "If the author's broker uses a different name for a symbol than your broker, you can double-click the symbol name to map it to your broker's symbol",
+        "Users who have not enabled Enable Local Timezone in Settings / Sessions & Timezone cannot use journal Import / Export, because broker clocks may have an offset",
+        "Journals you have not viewed yet are marked with a small dot on their title row in the journal list",
+        "Journal file security: malware on a system cannot infect plain-text (non-executable) files. Journal files are text files and are never executed. The journal is rebuilt by the app itself, and a file that breaks the format is rejected",
+      ], fa: { t: "افزودن اشتراک‌گذاری ژورنال (Export / Import)", b: [
+        "هر ژورنال را می‌توان به صورت یک فایل متنی JSON خروجی گرفت و آنرا به دیگران به اشتراک گذاشت",
+        "برای خروجی گرفتن از هر ژورنال ، روی ردیف آن ژورنال در فهرست ژورنال ها بروید و دکمه Share را انتخاب کنید",
+        "فایل ژورنال دیگران با دکمه Import و یا انداختن فایل روی پنل فهرست ژورنال ها ، اضافه میشود",
+        "ژورنال های Import شده فقط خواندنی هستند و قابلیت تغیر ندارند مگر آنکه از طریق گزینه Save as mine ، آنرا به لیست ژورنال های خودتان اضافه کنید",
+        "هر کاربر یک شناسه ژورنال نویسی دارد که برنامه از طریق آن نویسندگان ژورنال ها را دسته بندی میکند (Imported authors)",
+        "ژورنال های شخصی در گروه Mine و ژورنال های سایر نویسندگان در گروه Imported Authors دسته بندی میشوند",
+        "با Import ژورنال یک نویسنده میتوانید برای آن نویسنده از یک نام دلخواه استفاده کنید (به جای شناسه ژورنال نویسی)",
+        "هر ژورنال با شماره نسخه ذخیره میشود بدین ترتیب ژورنال های یکسان با تغیرات جدید فقط بروز رسانی میشوند و به عنوان ژورنال جدید ذخیره نمیشوند",
+        "در صورتیکه بروکر ژورنال نویسنده برای نماد مشخصی ، از نامی متفاوت با بروکر شما استفاده کرده باشد ، با دابل کلیک روی نام نماد میتوانید آنرا به نماد بروکر خودتان نگاشت کنید",
+        "کاربرانی که گزینه Enable Local Timezone را در تنظیمات Setting / sessions & timezone فعال نکرده باشند ، نمیتوانند از قابلیت Import /Export ژورنال استفاده کنند چون ساعت بروکر ها ممکن است Offset داشته باشند.",
+        "ژورنال هایی که هنوز مشاهده نکردید با یک نقطه کوچک در ردیف تایتل آن ، در فهرست ژورنال ها نمایش داده میشود",
+        "امنیت فایل ژورنال : سیستم های حاوی بدافزار نمیتوانند فایل های متنی (غیر اجرایی ) را آلوده کنند . فایل های ژورنال از نوع متنی هستند و هرگز اجرا نمیشوند . ژورنال توسط خود برنامه بازسازی می‌شود و فایلی که قالب را بشکند رد می‌شود",
+      ] } },
+      { t: "Add Quick Action menu", b: [
+        "Holding the Quick Action key over the chart (default Q, changeable in the Keyboard Shortcuts tab) opens a radial menu of drawing tools around the mouse",
+        "Moving the mouse toward a tool highlights it, and releasing the shortcut or clicking selects it",
+        "The crosshair stays hidden while the menu is open",
+      ], fa: { t: "افزودن منوی Quick Action", b: [
+        "با نگه داشتن کلید Quick Action روی چارت (پیش‌فرض Q ، قابل تغییر در تب Keyboard Shortcuts) ، یک منوی دایره‌ای از ابزارهای ترسیم دور ماوس باز می‌شود",
+        "با حرکت ماوس به سمت یک ابزار ، آن ابزار هایلایت می‌شود و با رها کردن شورتکات و یا کلیک موس انتخاب می‌شود",
+        "تا زمانی که منو باز است کراس‌هیر مخفی می‌ماند",
+      ] } },
+      { t: "Add Point tool", b: [
+        "New Point tool: a point that can sit anywhere between the Low and High of a candle and is always drawn on the chart",
+        "When a Point is placed on the High/Low of a candle in a higher timeframe, it takes the exact second of that High/Low from the 1-second candles in that range, so it sits at the exact time of the highest peak or lowest valley on every timeframe; this makes the tool ideal for marking highs and lows to be displayed in Multichart mode",
+        "A Point has no handles, and its selected state blinks",
+      ], fa: { t: "افزودن ابزار Point", b: [
+        "ابزار جدید Point : نقطه ای است که در هر کندل میتواند در حد فاصل بین Low تا High قرار گیرد و همواره روی نمودار ترسیم میشود",
+        "در صورت قرار گرفتن Point بر روی راس Low/High یک کندل در تایم فریم بالاتر ، ثانیه دقیق Low/High را از کندل‌های ۱ ثانیه‌ای در آن بازه می‌گیرد ، بنابراین در همه تایم‌فریم‌ها در زمان دقیق ثبت بالاترین قله یا پایین ترین دره قرار میگیرد به همین منظور این ابزار برای نشانگذاری سقف و کف ها برای نمایش در حالت مولتی چارت ایده آل است",
+        "Point دستگیره ندارد  و حالت سلکت شده در آن به صورت چشمک زن است",
+      ] } },
+      { t: "Add startup splash screen and always open maximized", b: [
+        "A splash screen is shown while the app starts and fades away once the chart window is ready",
+        "The chart window now always opens maximized",
+      ], fa: { t: "افزودن صفحه Splash هنگام اجرا و باز شدن همیشه Maximize", b: [
+        "هنگام اجرای برنامه یک صفحه Splash نمایش داده می‌شود و پس از آماده شدن پنجره چارت محو می‌شود",
+        "پنجره چارت اکنون همیشه به صورت Maximize باز می‌شود",
+      ] } },
+      { t: "Redesign the Get Started Wizard window", b: [
+        "The Get Started Wizard uses a new design matching the purple theme",
+        "The Get Started window opens centered with the same apparent size on every monitor and DPI scale, and uses the Splash screen color scheme",
+      ], fa: { t: "باز طراحی پنجره GetStarted Wizard", b: [
+        "پنجره GetStarted Wizard از طراحی جدید منطبق با تم بنفش استفاده میکند",
+        "پنجره Get Started در مرکز صفحه و با اندازه ظاهری یکسان در همه مانیتورها و مقیاس‌های DPI باز می‌شود و از رنگ‌بندی صفحه Splash استفاده می‌کند",
+      ] } },
+      { t: "Redesign toolbar icons", b: [
+        "New icons were created for the Horizontal Line, Vertical Line, Trend Line, Rectangle, Fib Retracement, Fib Expansion, Point, Market Profile and Log buttons, consistent with each other in thickness and design",
+      ], fa: { t: "بازطراحی آیکون های نوار ابزار", b: [
+        "آیکون‌های جدید برای دکمه‌های خط افقی ، خط عمودی ، Trend Line ، مستطیل ، Fib Retracement ، Fib Expansion ، Point ، Market Profile و Log ایجاد شده است که از لحاظ ضخامت و طراحی مشابه یکدیگر هستند",
+      ] } },
+      { t: "Redesign the object settings panel", b: [
+        "The object settings panel has been redesigned",
+        "Settings now consist of three tabs: Style, Position and Timeframes",
+        "The Hide button was removed from the panel",
+        "The Timeframes tab has All and Only current quick buttons, and the timeframe of the current chart cannot be switched off",
+      ], fa: { t: "بازطراحی پنل تنظیمات اشیاء", b: [
+        "پنل تنظیمات اشیاء بازطراحی شده است",
+        "تنظیمات شامل سه تب Style ، Position , Timeframe شده است",
+        "دکمه Hide از پنل حذف شد",
+        "تب Timeframes دکمه‌های سریع All و Only current دارد و تایم‌فریم فعلی چارت را نمی‌توان خاموش کرد",
+      ] } },
+      { t: "Add new Multichart layouts and remember panel timeframes", b: [
+        "Layout 4: panel 1 on the top half and panel 2 on the bottom half",
+        "Layout 5: panel 1 on the right half and panels 2 and 3 stacked on the left half",
+        "Layout 6: panel 1 on the top half and panels 2 and 3 side by side on the bottom half",
+        "Each Multichart layout remembers the timeframes of its panels, and they are restored after the app is restarted",
+        "The timeframe picker of each panel is placed in the top-left corner of that panel",
+        "The default timeframe when the app starts or a new symbol is selected in Single Chart mode changed to 15 minutes (previously 1 second)",
+      ], fa: { t: "افزودن چیدمان‌های جدید Multichart و حافظه تایم‌فریم پنل‌ها", b: [
+        "چیدمان ۴ : پنل 1 نیمه بالا و پنل 2 نیمه پایین",
+        "چیدمان ۵ : پنل 1 نیمه راست و پنل‌های ۲ و ۳ روی هم در نیمه چپ",
+        "چیدمان ۶ : پنل 1 نیمه بالا و پنل‌های ۲ و ۳ کنار هم در نیمه پایین",
+        "هر چیدمان مولتی چارت ، تایم‌فریم پنل‌های خود را به خاطر می‌سپارد و بعد از راه‌اندازی مجدد برنامه نیز بازیابی می‌شود",
+        "انتخابگر تایم‌فریم برای هر پنل ، درگوشه بالا سمت چپ آن پنل قرار گرفته است",
+        "تایم‌فریم‌ پیشفرض اجرای نرم افزار یا انتخاب نماد جدید در حالت Single Chart به 15 دقیقه تغیر پیدا کرده است ( قدیم 1 ثانیه )",
+      ] } },
+      { t: "Add 28 built-in themes and a Light / Dark Mode toggle", b: [
+        "28 new ready-made themes (14 dark and 14 light) were added to the default themes",
+        "New sun / moon button in the title bar switches between the LightMode and DarkMode themes",
+        "Any built-in theme or personal preset can be set as the LightMode or DarkMode theme from the Preset list in the Canvas menu",
+        "Mouse wheel over the closed preset row switches presets one by one, and the preset list opens upward with more room",
+      ], fa: { t: "افزودن ۲۸ تم پیشفرض و دکمه حالت Light/Dark Mode", b: [
+        "۲۸ تم آماده جدید (۱۴ تیره و ۱۴ روشن ) به تم های پیشفرض اضافه شد",
+        "دکمه خورشید / ماه جدید در نوار عنوان ، بین تم LightMode و DarkMode جابه‌جا می‌شود",
+        "هر تم آماده یا پریست شخصی را می‌توان از لیست Preset در منوی Canvas به عنوان تم LightMode یا DarkMode تعیین کرد",
+        "چرخ ماوس روی ردیف بسته پریست‌ها ، پریست‌ها را یکی‌یکی عوض می‌کند و لیست پریست‌ها با فضای بیشتر به سمت بالا باز می‌شود",
+      ] } },
+      { t: "Add Full Screen mode", b: [
+        "Full screen mode also covers the Windows taskbar",
+        "Full screen is turned on with F11 or its button in the title bar and is exited with Esc",
+        "In full screen mode the title bar is hidden and reappears when the mouse moves to the top edge",
+      ], fa: { t: "افزودن حالت تمام‌صفحه (Full Screen)", b: [
+        "حالت تمام صفحه، فضای Taskbar ویندوز را نیز میپوشاند",
+        "حالت تمام‌صفحه با F11 یا دکمه آن در نوار عنوان روشن می‌شود و با Esc خارج می‌شود",
+        "در حالت تمام صفحه ، نوار عنوان مخفی می‌شود و با رفتن ماوس به لبه بالا دوباره ظاهر می‌شود",
+      ] } },
+      { t: "Add News and Sessions On/Off switches to the title bar", b: [
+        "The News switch shows or hides the news lines on the chart without changing the filters",
+        "The Sessions switch shows or hides the session bands without changing the session settings",
+        "While a switch is off, the News or Sessions list is dimmed and blurred and a hint is shown",
+        "The state of both switches is kept after the app is restarted",
+        "News now has its own panel and button, to the right of the Trade panel",
+      ], fa: { t: "افزودن کلید روشن / خاموش News و Sessions به نوار عنوان", b: [
+        "کلید News خطوط خبر روی چارت را بدون تغییر فیلترها نمایش میدهد یا مخفی می‌کند",
+        "کلید Sessions باندهای سشن را بدون تغییر تنظیمات سشن ها نمایش می‌دهد یا مخفی می‌کند",
+        "تا زمانی که کلید خاموش است ، لیست News یا Sessions کم‌رنگ و بلور می‌شود و یک راهنما نمایش داده می‌شود",
+        "وضعیت هر دو کلید پس از راه‌اندازی مجدد برنامه حفظ می‌شود",
+        "News اکنون پنل و دکمه مخصوص خود را در سمت راست پنل Trade دارد",
+      ] } },
+      { t: "Blink an object when hovering its row in the Object Tree", b: [
+        "Hovering over any Object Tree row makes the same object blink on the chart",
+        "Double-clicking an object row in the Object Tree panel only renames it and does not trigger the time jump",
+      ], fa: { t: "چشمک زدن شیء با رفتن ماوس روی ردیف آن در Object Tree", b: [
+        "با رفتن ماوس روی هر ردیف Object Tree ، همان شیء روی چارت چشمک می‌زند",
+        "دابل کلیک روی ردیف های اشیاء در پنل Object Tree ، فقط باعث تغیر نام میشود و پرش زمانی را فعال نمیکند",
+      ] } },
+      { t: "Keep the downloaded update's versioned file name", b: [
+        "The downloaded update file keeps the release's original name together with the version number",
+        "EXEs of older versions in the Update folder are no longer deleted when a new version is downloaded",
+        "After running the downloaded version, the About tab returns to Check for Updates instead of Open Update Folder",
+      ], fa: { t: "حفظ نام نسخه‌دار فایل آپدیت دانلودشده", b: [
+        "فایل آپدیت دانلود شده ، نام اصلی Release را همراه با شماره نسخه ثبت میکند",
+        "EXE نسخه‌های قدیمی داخل پوشه Update هنگام دانلود نسخه جدید دیگر حذف نمی‌شوند",
+        "پس از اجرای نسخه دانلود شده ، تب About به جای Open Update Folder دوباره به Check for Updates برمی‌گردد",
+      ] } },
+      { t: "Improve the crosshair", b: [
+        "The crosshair always moves from candle to candle (time snaps to the nearest candle) and the price stays free",
+        "The crosshair is hidden while dragging the price or time axis",
+        "Pressing the Alt key no longer locks the crosshair",
+      ], fa: { t: "بهبود کراس‌هیر", b: [
+        "کراس‌هیر همیشه از کندل به کندل حرکت می‌کند (زمان به نزدیک‌ترین کندل می‌چسبد) و قیمت آزاد می‌ماند",
+        "هنگام درگ محور قیمت یا زمان ، کراس‌هیر مخفی می‌شود",
+        "فشردن کلید Alt کراسهیر را قفل نمی‌کند",
+      ] } },
+      { t: "Minor changes", b: [
+        "Trade entry and exit points sit on the candle containing them on every timeframe, and an open trade shows only its entry point",
+        "The keyboard focus ring was removed from the whole app",
+      ], fa: { t: "تغییرات جزئی", b: [
+        "نقاط ورود و خروج معاملات در همه تایم‌فریم‌ها روی کندل شامل آن‌ها قرار می‌گیرند و معامله باز فقط نقطه ورود را نمایش می‌دهد",
+        "حلقه فوکوس کیبورد از کل برنامه حذف شد",
+      ] } },
+    ],
+  },
+  {
     v: "5.1.0",
     updates: [
       { t: "Add AutoFit to rectangles", b: [

@@ -103,6 +103,7 @@
           return;
         }
         lastBulkDelete = null;
+        if (App.Journal && App.Journal.undoLast && App.Journal.undoLast()) return;  // v138 Update 3: the newest Point counts like any object
         if (!App.drawObjects.length) return;
         var removed = App.drawObjects.pop();
         if (App.activeMenuObject === removed) App.DrawingContextMenu.close();
@@ -125,12 +126,13 @@
       id: "deleteSelected", label: "Delete Selected Object(s)",
       default: { ctrl: false, shift: false, alt: false, code: "Delete" },
       run: function () {
+        var jpDel = (App.journalMode && App.Journal && App.Journal.delSelPts) ? App.Journal.delSelPts() : 0;   // v138 Update 3: box-selected Points
         var targets = (App.panelSelectedObjects && App.panelSelectedObjects.length)
           ? App.panelSelectedObjects.slice()
           : (App.selectedObject ? [App.selectedObject] : []);
-        if (!targets.length) return;
+        if (!targets.length) { if (jpDel && App.DrawingEngine) App.DrawingEngine.showHint(jpDel === 1 ? "Object deleted" : jpDel + " objects deleted"); return; }
         lastBulkDelete = null; // a targeted delete isn't the bulk-undo case
-        var removedCount = 0;
+        var removedCount = jpDel;
         targets.forEach(function (obj) {
           if (App.DrawingEngine && App.DrawingEngine.removeObject(obj)) removedCount++;
         });
@@ -242,6 +244,12 @@
       id: "objFibExt", label: "Object: Fib Expansion",
       default: null,
       run: function () { if (App.DrawingEngine) App.DrawingEngine.setTool("fibext"); },
+    },
+    // v147: Quick Action menu - hold to open the radial tool picker, release to select (see quick-action.js).
+    {
+      id: "quickAction", label: "Quick Action Menu (hold)", noRepeat: true, hold: true,
+      default: { ctrl: false, shift: false, alt: false, code: "KeyQ" },
+      run: function () { if (!App.QuickAction || !App.QuickAction.open()) return false; },
     },
     // v132: Replay-only shortcuts (no effect, and the key is left alone, outside Replay mode).
     {
@@ -487,6 +495,19 @@
       if (evt.button === 3 || evt.button === 4) evt.preventDefault();
     }, true);
   });
+
+  // v147: hold-type actions (Quick Action menu) finish when their key / mouse button is released.
+  function releaseHold(code) {
+    for (var i = 0; i < ACTIONS.length; i++) {
+      var a = ACTIONS[i];
+      if (a.hold && bindings[a.id] && bindings[a.id].code === code && App.QuickAction) App.QuickAction.release();
+    }
+  }
+  document.addEventListener("keyup", function (evt) { if (App.QuickAction && App.QuickAction.isOpen()) releaseHold(evt.code); }, true);
+  window.addEventListener("pointerup", function (evt) {
+    var c = mouseCode(evt);
+    if (c && App.QuickAction && App.QuickAction.isOpen()) releaseHold(c);
+  }, true);
 
   document.addEventListener("keydown", function (evt) {
     if (capturing) return; // handled by the capture listener below instead

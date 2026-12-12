@@ -139,6 +139,7 @@
     rect: "Rectangle",
     fib: "Fib Retracement",
     fibext: "Fib Expansion",
+    point: "Point",  // v139
   };
 
   // ---- Fix 6: out-of-range bounds cache -----------------------------------
@@ -280,6 +281,7 @@
   // A left click on a row, respecting Ctrl (toggle) / Shift (range) / plain
   // (collapse-to-one, and — per Fix 2 — this IS the chart's selection too).
   function handleRowClick(obj, evt) {
+    cancelPendingJump();  // v145
     if (evt.shiftKey && App.panelLastClickedObject) {
       lastRowClick = { obj: null, time: 0 };
       App.panelSelectedObjects = selectRange(App.panelLastClickedObject, obj);
@@ -628,10 +630,18 @@
     input.addEventListener("click", function (evt) { evt.stopPropagation(); });
   }
 
+  // v145: the Jump is delayed by the double-click window and cancelled by a double-click (rename only).
+  var jumpTimer = null;
+  function cancelPendingJump() { if (jumpTimer) { clearTimeout(jumpTimer); jumpTimer = null; } }
   function selectAndJump(obj) {
+    cancelPendingJump();
     App.selectedObject = obj;
     App.interaction = null;
     refresh();
+    jumpTimer = setTimeout(function () { jumpTimer = null; doJump(obj); }, DOUBLE_CLICK_MS);
+  }
+
+  function doJump(obj) {
 
     // v33.2 fix 3: a grey/out-of-range row can be selected (and its
     // lock/hide/delete buttons used) exactly like any other row, but it
@@ -658,7 +668,22 @@
     if (App.MultiPanel && App.MultiPanel.jumpAllToTimestamp) App.MultiPanel.jumpAllToTimestamp(anchor);
   }
 
+  // v145: hovering an Object Tree row makes that object blink on the chart (same as Journal @tag hover).
+  function setHoverFlash(id) {
+    var cur = (App.hoverFlashId === undefined) ? null : App.hoverFlashId;
+    if (id === cur) return;
+    App.hoverFlashId = id;
+    if (App.DrawingEngine && App.DrawingEngine.requestRender) App.DrawingEngine.requestRender();
+  }
+  dom.objectsPanelList.addEventListener("mouseover", function (e) {
+    var r = e.target.closest ? e.target.closest(".obj-row[data-obj-id]") : null;
+    setHoverFlash(r ? +r.dataset.objId : null);
+  });
+  dom.objectsPanelList.addEventListener("mouseleave", function () { setHoverFlash(null); });
+  dom.objectsPanelList.addEventListener("dragstart", function () { setHoverFlash(null); });
+
   function refresh() {
+    if (App.hoverFlashId != null && !App.drawObjects.some(function (x) { return x.id === App.hoverFlashId; })) setHoverFlash(null);  // v145
     // v41 perf: every selection change in this panel (row click, Ctrl/Shift
     // multi-select, rename, folder collapse) calls refresh() whether or not
     // it also calls App.DrawingEngine.persistChange() - and a selection

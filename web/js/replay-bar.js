@@ -305,11 +305,37 @@
     dom.rbdBackdrop.classList.remove("open");
   }
 
+  // v138: the same Select Date window, opened by Journal Mode's "+" button to choose a new journal's
+  // date-time (opts: title, seed = broker time, onSelect(brokerTs)). Works with or without Replay.
+  var customPick = null;
+  function openPicker(opts) {
+    if (!window.pywebview || !opts) return;
+    customPick = opts;
+    var seed = Number(opts.seed) || Math.floor(Date.now() / 1000);
+    var titleEl = document.getElementById("rbd-title");
+    if (titleEl) titleEl.textContent = opts.title || "Select date";
+    if (App.Tz) seed = App.Tz.toUser(seed);
+    dom.rbdDateInput.value = fmtDate(seed);
+    dom.rbdTimeInput.value = fmtTime(seed);
+    calSelectedTs = seed;
+    var d = new Date(seed * 1000);
+    calYear = d.getUTCFullYear();
+    calMonth = d.getUTCMonth();
+    dom.rbdBackdrop.classList.add("open");
+    renderCalendar();
+    window.pywebview.api.get_history_bounds(1).then(function (b) {
+      bounds = b || null;
+      renderCalendar();
+      validateFields();
+    }).catch(function () { bounds = null; });
+  }
+
   // v132 (bug fix): dismissing the Select Date window (X, Cancel, Esc, click outside) while Replay has no
   // start point yet used to leave Replay on, with the bar still waiting for a date. It now exits Replay
   // completely (bar closed, header icon unselected). Re-opening the window mid-replay and cancelling keeps
   // the running replay, since a start point already exists then.
   function cancelSelectDate() {
+    if (customPick) { customPick = null; closeSelectDate(); return; }  // v138
     closeSelectDate();
     if (App.replayActive && !hasSelection) exitReplayMode();
   }
@@ -334,6 +360,12 @@
     var ts = validateFields();
     if (ts === null) return;
     closeSelectDate();
+    if (customPick) {  // v138: Journal Mode's "+" picked a date-time
+      var cb = customPick.onSelect;
+      customPick = null;
+      if (cb) cb(App.Tz ? App.Tz.toBroker(ts) : ts);
+      return;
+    }
     beginReplayAt(App.Tz ? App.Tz.toBroker(ts) : ts);  // v92
   });
 
@@ -354,7 +386,7 @@
     if (!App.DrawingEngine || !App.DrawingEngine.getAnchorTime) return;
     var rf = {};
     App.objectFolders.forEach(function (f) { if (f.replay) rf[f.id] = true; });
-    App.drawObjects.forEach(function (obj) {
+    App.normalObjects().forEach(function (obj) {  // v138: the objects of a journal are never Replay-hidden
       if (obj.hidden) return; // already hidden by the user - leave it alone
       if (rf[obj.folderId]) return; // v120: "On Replay" objects are always visible
       var t = App.DrawingEngine.getAnchorTime(obj);
@@ -371,8 +403,9 @@
   function restoreObjectVisibility() {
     if (!forceHiddenIds.length) return;
     forceHiddenIds.forEach(function (id) {
-      for (var i = 0; i < App.drawObjects.length; i++) {
-        if (App.drawObjects[i].id === id) { if (App.drawObjects[i]._replayHid) App.drawObjects[i].hidden = false; App.drawObjects[i]._replayHid = false; break; } // v126
+      var nl = App.normalObjects();  // v138
+      for (var i = 0; i < nl.length; i++) {
+        if (nl[i].id === id) { if (nl[i]._replayHid) nl[i].hidden = false; nl[i]._replayHid = false; break; } // v126
       }
     });
     forceHiddenIds = [];
@@ -877,6 +910,7 @@
   setPlayIcon(false);
 
   App.ReplayBar = {
+    openPicker: openPicker,  // v138
     isActive: function () { return App.replayActive; },
     // v40 Update 4: called by chart-core.js's tf-dropdown click handler
     // whenever Replay is active, instead of a real backend tf switch.

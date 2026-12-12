@@ -237,6 +237,167 @@
     var l = C.timeToLogical(time);
     return l === null || l === undefined ? null : Math.floor(l + 1e-7);
   }
+  // ---- v139: Point object (same look / behaviour as the Journal Point; normal naming, editable name) ----
+  var PT_BLUE = "#2f81f7", PT_R = 6;
+  var ptLast = null;   // last picked colour, shared with the Journal Point (same localStorage key)
+  try { ptLast = JSON.parse(localStorage.getItem("jpt-last")); if (!ptLast || !/^#[0-9a-f]{6}$/i.test(ptLast.c)) ptLast = null; } catch (e) { ptLast = null; }
+  var ptHover = null, ptPrev = null, ptSup = false;   // hovered Point, placement preview {surface,time,price}
+  // v145: object flashed by Journal @tag hover OR by hovering its Object Tree row (same blink).
+  function flashObjId() {
+    var h = App.hoverFlashId;
+    if (h !== null && h !== undefined) return h;
+    return (App.journalMode && App.Journal) ? App.Journal.flashObjectId() : null;
+  }
+  function ptFlashObj() {   // v145: Point hovered in the Object Tree acts like a hovered Point (full lines + blinking ring + axis labels)
+    var h = App.hoverFlashId;
+    if (h === null || h === undefined) return null;
+    for (var i = 0; i < App.drawObjects.length; i++) { var o = App.drawObjects[i]; if (o.id === h) return o.type === "point" ? o : null; }
+    return null;
+  }
+  function ptBlink() { return 0.5 + 0.5 * Math.cos(Date.now() / 800 * 2 * Math.PI); }
+  function ptStyle() {
+    return { borderColor: ptLast ? ptLast.c : PT_BLUE, borderOpacity: ptLast ? ptLast.a : 100, borderWidth: 2, borderStyle: "solid", fillColor: PT_BLUE, fillOpacity: 0 };
+  }
+  function ptSnap(surface, x, y) {   // candle under the mouse, price kept within its High-Low
+    var arr = surface.getCandles ? surface.getCandles() : null;
+    if (!arr || !arr.length) return null;
+    var lg = surface.C.xToLogical(x), p = surface.C.yToPrice(y);
+    if (lg === null || lg === undefined || !isFinite(lg) || p === null || p === undefined) return null;
+    var c = arr[Math.max(0, Math.min(arr.length - 1, Math.round(lg)))];
+    return { time: c.time, price: Math.max(c.low, Math.min(c.high, p)), c: c };
+  }
+  function ptDragObj() { var it = App.interaction; return it && it.kind === "move" && it.obj && it.obj.type === "point" ? it.obj : null; }
+  function ptSelected(obj) { return App.selectedObject === obj || (App.panelSelectedObjects && App.panelSelectedObjects.indexOf(obj) !== -1); }
+  function ptBlinking() {
+    if (ptHover || ptDragObj()) return true;
+    if (App.selectedObject && App.selectedObject.type === "point") return true;
+    var ps = App.panelSelectedObjects;
+    if (ps) for (var i = 0; i < ps.length; i++) if (ps[i] && ps[i].type === "point") return true;
+    return false;
+  }
+  function ptCross() {   // the mouse crosshair is hidden while a Point shows its own lines
+    if (App.journalMode) return;
+    var on = !!(ptHover || ptDragObj() || App.currentTool === "point");
+    if (on === ptSup) return;
+    ptSup = on;
+    if (App.FreeCrosshair && App.FreeCrosshair.suppress) App.FreeCrosshair.suppress(on);
+  }
+  // v151: align the Point centre to the candle wick's real centre pixel (the chart rounds wicks to device pixels).
+  function ptMark(surface, ctx, x, y, col, lines, blinkRing, w, h) {
+    var dp = App.dpr || 1, ww = Math.max(1, Math.floor(dp));
+    x = (Math.round(x * dp) + (ww % 2 ? 0.5 : 0)) / dp; y = (Math.round(y * dp) + 0.5) / dp;
+    ctx.save(); ctx.strokeStyle = col; ctx.setLineDash([]);
+    if (lines) {
+      var g = vGap(surface, x);
+      ctx.lineWidth = 1.5; ctx.beginPath();
+      ctx.moveTo(0, y); ctx.lineTo(x - PT_R, y); ctx.moveTo(x + PT_R, y); ctx.lineTo(w, y);
+      if (g) { if (g.a > 0) { ctx.moveTo(x, 0); ctx.lineTo(x, Math.min(h, g.a)); } if (g.b < h) { ctx.moveTo(x, Math.max(0, g.b)); ctx.lineTo(x, h); } }
+      else { ctx.moveTo(x, 0); ctx.lineTo(x, y - PT_R); ctx.moveTo(x, y + PT_R); ctx.lineTo(x, h); }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = blinkRing ? ptBlink() : 1; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, PT_R, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+  function ptColOf(st) { return hexToRgba((st && st.borderColor) || PT_BLUE, st && st.borderOpacity != null ? st.borderOpacity : 100); }
+  function ptXY(surface, t, price) {
+    var l = snapLogical(surface.C, t); if (l === null) return null;
+    var x = surface.C.logicalToX(l), y = surface.C.priceToY(price);
+    return x === null || x === undefined || y === null || y === undefined || !isFinite(y) ? null : { x: x, y: y };
+  }
+  // higher timeframe: the exact second comes from the 1s data (backend), asked once the position is final
+  function ptRefine(obj, surface, c) {
+    var api = window.pywebview && window.pywebview.api, tf = surface && surface.getTf ? surface.getTf() : 0;
+    if (!api || !api.find_point_time || !(tf > 1) || !c) return;
+    var p0 = obj.points[0], t0 = p0.time, pr = p0.price, mode = pr >= c.high ? "hi" : pr <= c.low ? "lo" : "mid";
+    api.find_point_time(c.time, c.time + tf - 1, pr, mode).then(function (t) {
+      if (!t || t === t0 || App.drawObjects.indexOf(obj) === -1 || obj.points[0].time !== t0 || obj.points[0].price !== pr) return;
+      obj.points[0].time = t; persistChange();
+    });
+  }
+  function ptPriceLine(surface, price, color) {   // same native price label as a selected Horizontal Line
+    var ln = surface._dptLine;
+    if (price === null || price === undefined || !surface.series) {
+      if (ln) { try { surface.series.removePriceLine(ln.l); } catch (e) { /* gone */ } surface._dptLine = null; }
+      return;
+    }
+    if (!ln) surface._dptLine = { p: price, c: color, l: surface.series.createPriceLine({ price: price, color: color, lineWidth: 1, lineStyle: 0, lineVisible: false, axisLabelVisible: true, axisLabelColor: color, axisLabelTextColor: contrastTextColor(color), title: "" }) };
+    else if (ln.p !== price || ln.c !== color) { ln.l.applyOptions({ price: price, color: color, axisLabelColor: color, axisLabelTextColor: contrastTextColor(color) }); ln.p = price; ln.c = color; }
+  }
+  function ptAxis(surface, ctx, plot, cssW, cssH) {
+    var o = ptDragObj() || ptHover || ptFlashObj(), t = null, p = null, c = PT_BLUE;
+    if (o && !o.hidden && App.drawObjects.indexOf(o) !== -1) { t = o.points[0].time; p = o.points[0].price; c = (o.style && o.style.borderColor) || PT_BLUE; }
+    else if (ptPrev) { t = ptPrev.time; p = ptPrev.price; c = ptLast ? ptLast.c : PT_BLUE; }
+    if (t !== null) {
+      var l = snapLogical(surface.C, t), x = l === null ? null : surface.C.logicalToX(l);
+      if (x !== null && x !== undefined && x >= 0 && x <= plot.w) drawTimeAxisLabel(ctx, c, x, plot.h, cssH - plot.h, cssW, t);
+    }
+    ptPriceLine(surface, p, c);
+  }
+
+  // Right-click style panel: name (editable) + colour/opacity + delete + close (same as the Journal Point panel)
+  var ptm = null, ptmObj = null, ptmName = null, ptmSw = null;
+  function ptMenuBuild() {
+    ptm = document.createElement("div");
+    ptm.id = "dpt-menu"; ptm.className = "draw-context-menu";
+    ptm.innerHTML = '<div class="dcm-title"><div class="dcm-name-wrap"><input type="text" class="dcm-in dcm-name-input" id="dpt-name" value="" aria-label="Name" spellcheck="false"></div>' +
+      '<span class="dcm-header-actions"><button type="button" class="dcm-color-swatch" id="dpt-color" title="Color"></button>' +
+      '<button type="button" class="dcm-header-btn dcm-header-btn-danger" id="dpt-del" title="Delete"></button>' +
+      '<button type="button" class="dcm-header-btn" id="dpt-close" title="Close"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></span></div>';
+    document.body.appendChild(ptm);
+    ptmName = ptm.querySelector("#dpt-name"); ptmSw = ptm.querySelector("#dpt-color");
+    ptm.querySelector("#dpt-del").innerHTML = App.Icons.trash();
+    if (App.ColorField) App.ColorField.attach(ptmSw, { opacity: true, value: PT_BLUE });
+    ptmName.addEventListener("keydown", function (e) {
+      e.stopPropagation();
+      if (e.key === "Enter") { e.preventDefault(); ptmName.blur(); }
+      else if (e.key === "Escape") { e.preventDefault(); if (ptmObj) ptmName.value = ptmObj.name || ""; ptMenuClose(); }
+    });
+    ptmName.addEventListener("change", ptNameCommit);
+    ptmSw.addEventListener("input", function () {
+      if (!ptmObj) return;
+      ptmObj.style.borderColor = ptmSw.value; ptmObj.style.borderOpacity = ptmSw.opacity;
+      ptLast = { c: ptmSw.value, a: ptmSw.opacity }; requestRender();
+    });
+    ptmSw.addEventListener("change", function () { try { localStorage.setItem("jpt-last", JSON.stringify(ptLast)); } catch (e) { /* ignore */ } persistChange(); });
+    ptm.querySelector("#dpt-close").addEventListener("click", ptMenuClose);
+    ptm.querySelector("#dpt-del").addEventListener("click", function () { var o = ptmObj; ptMenuClose(); if (o) removeObject(o); });
+    document.addEventListener("mousedown", function (e) {
+      if (ptm.classList.contains("open") && !ptm.contains(e.target) && !(App.ColorField && App.ColorField.isPickerTarget(e.target))) ptMenuClose();
+    }, true);
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && ptm.classList.contains("open")) ptMenuClose(); });
+  }
+  function ptNameCommit() {
+    if (!ptmObj) return;
+    var v = ptmName.value.trim();
+    if (!v) { ptmName.value = ptmObj.name || ""; return; }
+    if (v !== ptmObj.name) { ptmObj.name = v; persistChange(); }
+  }
+  function ptMenuOpen(obj, x, y) {
+    if (!ptm) ptMenuBuild();
+    if (App.DrawingContextMenu) { App.DrawingContextMenu.close(); if (App.DrawingContextMenu.closeGroup) App.DrawingContextMenu.closeGroup(); }
+    ptmObj = obj;
+    ptmName.value = obj.name || "Point";
+    ptmSw.value = (obj.style && obj.style.borderColor) || PT_BLUE;
+    ptmSw.opacity = obj.style && obj.style.borderOpacity != null ? obj.style.borderOpacity : 100;
+    ptm.classList.add("open");
+    ptm.style.left = Math.max(4, Math.min(x + 10, innerWidth - ptm.offsetWidth - 4)) + "px";
+    ptm.style.top = Math.max(4, Math.min(y, innerHeight - ptm.offsetHeight - 4)) + "px";
+  }
+  function ptMenuClose() {
+    if (!ptm || !ptm.classList.contains("open")) return;
+    if (document.activeElement === ptmName) ptNameCommit();
+    ptm.classList.remove("open"); ptmObj = null;
+  }
+  // Delete removes the hovered Point even without selecting it (as in Journal Mode)
+  window.addEventListener("keydown", function (e) {
+    if (e.key !== "Delete" || App.journalMode || !ptHover || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
+    var tg = e.target;
+    if (tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable)) return;
+    if (ptHover.locked || App.drawObjects.indexOf(ptHover) === -1) return;
+    e.preventDefault(); e.stopPropagation(); removeObject(ptHover);
+  }, true);
+
   function snapTimeAtX(C, x) {
     var lg = C.xToLogical(x);
     return lg === null || lg === undefined ? null : C.logicalToTime(Math.round(lg));
@@ -263,6 +424,7 @@
 
   var TOOL_DEFS = [
     { id: "cursor", label: "Cursor", icon: App.Icons.cursor() },
+    { id: "point",  label: "Point", icon: App.Icons.point() },  // v139: Point tool (same as the Journal Point)
     { id: "trend",  label: "Trend Line", icon: App.Icons.trend() },
     { id: "hline",  label: "Horizontal Line", icon: App.Icons.hline() },
     { id: "vline",  label: "Vertical Line", icon: App.Icons.vline() },
@@ -288,6 +450,7 @@
     rect: "Rectangle",
     fib: "Fib Retracement",
     fibext: "Fib Expansion",
+    point: "Point",  // v139
   };
 
   // v47: Fib Retracement — level price + preview-dash helpers shared by
@@ -452,6 +615,7 @@
   var SESSION_MAX_TF = 3600;
   function paintSessions(surface, ctx, w, h) {
     var list = App.sessions;
+    if (document.body.classList.contains("sess-off")) return;   // v152: titlebar switch
     if (!list || !list.length || App.jumpRenderSuppressed || !surface.getCandles) return;
     var tf = surfaceTf(surface);
     if (!tf || tf > SESSION_MAX_TF) return;
@@ -520,11 +684,13 @@
 
   function paintRectFills(surface, ctx) {
     var tf = surfaceTf(surface);
+    var jf = surface._jBlink != null ? flashObjId() : null;
     function one(obj) {
       if (!fillableRect(obj, tf)) return;
       var px = computeObjectPixels(surface, obj);
       if (!px) return;
-      ctx.fillStyle = hexToRgba(obj.style.fillColor, obj.style.fillOpacity);
+      // v138 Update 1: flashed Rectangle fill pulses 0 -> its own opacity with the stroke
+      ctx.fillStyle = hexToRgba(obj.style.fillColor, jf !== null && obj.id === jf ? obj.style.fillOpacity * surface._jBlink : obj.style.fillOpacity);
       ctx.fillRect(Math.min(px.x1, px.x2), Math.min(px.y1, px.y2), Math.abs(px.x2 - px.x1), Math.abs(px.y2 - px.y1));
     }
     App.drawObjects.forEach(one);
@@ -537,8 +703,10 @@
     var prim = surface._fillPrim;
     if (!prim) return;
     var tf = surfaceTf(surface), sig = "";
+    var jf = surface._jBlink != null ? flashObjId() : null;
     function add(o) {
       if (!fillableRect(o, tf)) return;
+      if (jf !== null && o.id === jf) sig += "B" + surface._jBlink.toFixed(3);  // v138 Update 1
       sig += o.style.fillColor + o.style.fillOpacity + ":" +
         o.points.map(function (p) { return p.time + "/" + p.price; }).join(",") + ";";
     }
@@ -697,6 +865,7 @@
       btn.innerHTML = def.icon;
       btn.addEventListener("click", function () {
         if (def.id === "ruler") { if (App.Ruler && App.Ruler.toggleArm) App.Ruler.toggleArm(); return; }  // v132
+        if (App.journalMode && App.Journal && App.Journal.toolClick && App.Journal.toolClick(def.id)) return;  // Journal A: the header toolbar drives Journal Mode too
         setTool(def.id);
       });
       dom.toolbarEl.appendChild(btn);
@@ -714,6 +883,7 @@
         ? !!(App.Ruler && App.Ruler.isArmed && App.Ruler.isArmed())   // v132: Ruler armed or running
         : btn.dataset.tool === App.currentTool);
     });
+    if (App.Journal && App.Journal.syncTools) App.Journal.syncTools();  // Journal A: after the loop, so Journal's "picking a Point" look wins
   }
   document.addEventListener("App:rulerChanged", updateToolbarUI);  // v132
 
@@ -733,8 +903,10 @@
       App.interaction = null;
     }
     App.currentTool = toolId;
+    if (toolId !== "point" && ptPrev) { ptPrev = null; requestRender(); }  // v139
     if (SNAP_TYPES[toolId] === 1 && lastHover && lastHover.surface) setMagnet(lastHover.surface, HSNAP);  // v133
     updateToolbarUI();
+    ptCross();  // v139
     surfaces.forEach(function (s) {
       s.canvas.classList.toggle("drawing", toolId !== "cursor");
       // Let the .drawing class (or its absence) govern pointer-events
@@ -845,15 +1017,21 @@
     var cssW = surface.canvas.width / App.dpr, cssH = surface.canvas.height / App.dpr;
     var plot = plotAreaSize(surface, cssW, cssH);
     if (x < 0 || y < 0 || x > plot.w || y > plot.h) return null;
+    // v138: two passes - finite objects (rect / trend / fib borders) win over the full-width hline / vline.
+    // v139: a Point is tested first (pass 0), like in Journal Mode.
+    for (var pass = 0; pass < 3; pass++)
     for (var i = App.drawObjects.length - 1; i >= 0; i--) {
       var obj = App.drawObjects[i];
       if (obj.hidden) continue;
       if (obj.locked && !includeLocked) continue;
+      if (pass !== (obj.type === "point" ? 0 : (obj.type === "hline" || obj.type === "vline") ? 2 : 1)) continue;
       if (!isObjectVisibleAtTf(obj, surfaceTf(surface))) continue;
       var px = objectPixels(surface, obj);
       if (!px) continue;
 
-      if (obj.type === "hline") {
+      if (obj.type === "point") {
+        if ((x - px.x) * (x - px.x) + (y - px.y) * (y - px.y) <= 100) return obj;   // v139: within 10px of the ring
+      } else if (obj.type === "hline") {
         if (Math.abs(y - px.y) <= App.HIT_TOLERANCE) return obj;
       } else if (obj.type === "vline") {
         if (Math.abs(x - px.x) <= App.HIT_TOLERANCE) return obj;
@@ -906,6 +1084,7 @@
 
   function computeObjectPixels(surface, obj) {
     var C = surface.C;
+    if (obj.type === "point") return ptXY(surface, obj.points[0].time, obj.points[0].price);  // v139
     if (obj.type === "hline") {
       var y = C.priceToY(obj.points[0].price);
       if (y === null) return null;
@@ -1062,7 +1241,7 @@
   }
 
   function cloneObjectDeep(obj) {
-    var isTimeBased = obj.type === "trend" || obj.type === "rect" || obj.type === "vline" || obj.type === "fib" || obj.type === "fibext";
+    var isTimeBased = obj.type === "trend" || obj.type === "rect" || obj.type === "vline" || obj.type === "fib" || obj.type === "fibext" || obj.type === "point";
     return {
       type: obj.type,
       points: obj.points.map(function (p) {
@@ -1137,6 +1316,8 @@
     // v108: brighten the pill while hovered (repaint only when it changes).
     var hp = hit && hit.kind === "addtext" ? hit.obj : null;
     if (hp !== hoverPillObj) { hoverPillObj = hp; requestRender(); }
+    var ho = hit && hit.kind === "move" && hit.obj.type === "point" ? hit.obj : null;  // v139
+    if (ho !== ptHover) { ptHover = ho; ptCross(); requestRender(); }
   }
 
   // v40: Ctrl+click on an object toggles it in/out of the multi-selection
@@ -1171,6 +1352,7 @@
     var minY = Math.min(box.startY, box.curY), maxY = Math.max(box.startY, box.curY);
     if (obj.type === "hline") return px.y >= minY && px.y <= maxY;
     if (obj.type === "vline") return px.x >= minX && px.x <= maxX;
+    if (obj.type === "point") return px.x >= minX && px.x <= maxX && px.y >= minY && px.y <= maxY;  // v139
     var oMinX, oMaxX, oMinY, oMaxY;
     if (obj.type === "trend" || obj.type === "rect" || obj.type === "fib" || obj.type === "fibext") {
       var hasThird = px.x3 !== undefined;
@@ -1191,6 +1373,7 @@
   function finalizeSelectionBox(surface) {
     var box = App.selectionBox;
     if (!box) return;
+    if (App.journalMode && App.Journal && App.Journal.boxSelect) App.Journal.boxSelect(surface, box);   // v138 Update 3: Points join the box selection
     var matched = App.drawObjects.filter(function (obj) { return objectIntersectsBox(surface, obj, box); });
     matched.forEach(function (obj) {
       if (App.panelSelectedObjects.indexOf(obj) === -1) App.panelSelectedObjects.push(obj);
@@ -1279,6 +1462,7 @@
       App.panelSelectedObjects = [];
       App.panelLastClickedObject = null;
       App.interaction = null;
+      if (App.journalMode && App.Journal && App.Journal.clearPtSel) App.Journal.clearPtSel();   // v138 Update 3
       surface.canvas.style.pointerEvents = "none";
       if (App.ObjectsPanel) App.ObjectsPanel.refresh();
       return;
@@ -1331,7 +1515,7 @@
       if (App.ObjectsPanel) App.ObjectsPanel.refresh();
     }
 
-    var workObjIsTimeBased = workObj.type === "trend" || workObj.type === "rect" || workObj.type === "vline" || workObj.type === "fib" || workObj.type === "fibext";
+    var workObjIsTimeBased = workObj.type === "trend" || workObj.type === "rect" || workObj.type === "vline" || workObj.type === "fib" || workObj.type === "fibext" || workObj.type === "point";
     App.interaction = {
       kind: "move",
       obj: workObj,
@@ -1400,6 +1584,12 @@
         obj.points[0].price = mgM.price;
       } else if (mgM && obj.type === "vline") {
         obj.points[0].time = mgM.time;
+      } else if (obj.type === "point") {
+        // v139: the Point follows the candle under the mouse, kept within its High-Low
+        var sp = ptSnap(surface, pos.x, pos.y);
+        if (sp && (sp.price !== obj.points[0].price || snapLogical(C, sp.time) !== snapLogical(C, obj.points[0].time))) {
+          obj.points[0].time = sp.time; obj.points[0].price = sp.price; App.interaction.ptC = sp.c;
+        }
       } else if (obj.type === "hline") {
         // Fix 2: a horizontal line only moves along its own axis (price).
         obj.points[0].price = App.interaction.startPoints[0].price + dp;
@@ -1516,7 +1706,9 @@
     // plain click that never hit anything leaves App.interaction null, so
     // this doesn't fire on every idle click, only on an actual change.
     if (App.interaction && App.interaction.surface === surface) {
+      var pi = App.interaction;
       persistChange();
+      if (pi.obj && pi.obj.type === "point" && pi.ptC) ptRefine(pi.obj, surface, pi.ptC);  // v139
     }
     App.interaction = null;
     clearAllMagnets();
@@ -1858,6 +2050,11 @@
   function drawOneObject(surface, ctx, obj, w, h, skipText) {
     var px = objectPixels(surface, obj);
     if (!px) return;
+    if (obj.type === "point") {   // v139: ring only; hovered / dragged = full lines + blinking ring; selected = blinking ring
+      var pp = surface._paintPlot, full = obj === ptHover || obj === ptDragObj() || obj === ptFlashObj();
+      ptMark(surface, ctx, px.x, px.y, ptColOf(obj.style), full, full || ptSelected(obj), pp ? pp.w : w, pp ? pp.h : h);
+      return;
+    }
     var style = obj.style;
     // v36 Fix 3: a border width of 0 means "no border" — the object is
     // still selectable (hit-testing uses its own fixed pixel tolerance,
@@ -2221,10 +2418,21 @@
     // V64.2: Daily Break lines sit underneath every drawn object.
     drawDailyBreaks(surface, ctx, plot.w, plot.h);
     if (App.News) App.News.paint(surface, ctx, plot.w, plot.h);  // v111: news lines + dots
+    if (App.journalMode && App.Journal) App.Journal.paintBelow(surface, ctx, plot.w, plot.h);  // v138: trade history + journal lines
     var panelTf = surfaceTf(surface);
+    var jFlash = flashObjId();  // v138 (v145: also Object Tree row hover)
+    surface._jBlink = jFlash !== null ? ptBlink() : null;  // v138 Update 1: one value shared by stroke + Rectangle fill -> in sync
     App.drawObjects.forEach(function (obj) {
-      if (!obj.hidden && isObjectVisibleAtTf(obj, panelTf)) drawOneObject(surface, ctx, obj, cssW, cssH);
+      if (!obj.hidden && isObjectVisibleAtTf(obj, panelTf)) {
+        if (jFlash !== null && obj.id === jFlash && !(obj.type === "point" && obj.id === App.hoverFlashId)) {  // v138 (v145: a Point blinks only its ring): hovered @tag -> the object fades fully on/off (same pace as the Point ring)
+          ctx.save();
+          ctx.globalAlpha = surface._jBlink;
+          drawOneObject(surface, ctx, obj, cssW, cssH);
+          ctx.restore();
+        } else drawOneObject(surface, ctx, obj, cssW, cssH);
+      }
     });
+    if (App.journalMode && App.Journal) App.Journal.paintAbove(surface, ctx, plot.w, plot.h);  // v138: journal points, picker preview
     // v33.2 fix 4: a Ctrl/Shift multi-selection in the Object Tree panel
     // highlights EVERY selected object on the chart, not just the single
     // App.selectedObject — matching the panel's own uniform yellow
@@ -2236,12 +2444,15 @@
       : (App.selectedObject ? [App.selectedObject] : [])
     ).filter(function (obj) { return obj && isObjectVisibleAtTf(obj, panelTf); });
     selectedForChart.forEach(function (obj) {
-      if (!obj || obj.hidden || App.drawObjects.indexOf(obj) === -1) return;
+      if (!obj || obj.hidden || App.drawObjects.indexOf(obj) === -1 || obj.type === "point") return;  // v139: a Point has no handles
       // The highlight band for hline/vline goes underneath the line itself
       // so it doesn't obscure it; draw it first for those two types.
       if (obj.type === "hline" || obj.type === "vline") {
+        var jb = jFlash !== null && obj.id === jFlash;  // v142: selected H/V line blinks as a whole (band + line) like unselected ones
+        if (jb) { ctx.save(); ctx.globalAlpha = surface._jBlink; }
         drawSelectionHandles(surface, ctx, obj, cssW, cssH);
         drawOneObject(surface, ctx, obj, cssW, cssH, true);
+        if (jb) ctx.restore();
       } else {
         drawSelectionHandles(surface, ctx, obj, cssW, cssH);
       }
@@ -2251,6 +2462,7 @@
     // every surface too so its live preview is visible on whichever panel
     // it's being placed on.
     if (App.pendingObject) drawOneObject(surface, ctx, App.pendingObject, cssW, cssH);
+    if (ptPrev) { var pq = ptXY(surface, ptPrev.time, ptPrev.price); if (pq) ptMark(surface, ctx, pq.x, pq.y, ptColOf(ptLast ? { borderColor: ptLast.c, borderOpacity: ptLast.a } : null), true, false, plot.w, plot.h); }  // v139: preview on every panel
     // v40: the Ctrl+drag rubber-band selection box itself, drawn only on
     // the surface it's actually being dragged on.
     if (App.selectionBox && App.selectionBox.surface === surface) drawSelectionBoxRect(ctx, App.selectionBox);
@@ -2265,6 +2477,8 @@
     ctx.save();
     ctx.setTransform(App.dpr, 0, 0, App.dpr, 0, 0);
     drawAxisDecorations(surface, ctx, selectedForChart, plot, cssW, cssH);
+    ptAxis(surface, ctx, plot, cssW, cssH);  // v139: Point time / price labels
+    if (App.journalMode && App.Journal) App.Journal.paintAxis(surface, ctx, plot, cssW, cssH);  // v138: time/price tags
     ctx.restore();
     syncHlineAxisLabels(surface, selectedForChart);
     syncFillPrimitive(surface);
@@ -2318,9 +2532,13 @@
   // gives an hline for free on the price axis (lightweight-charts has no
   // matching "time line" API, so this one has to be hand-painted).
   function drawVlineTimeLabel(ctx, obj, x, plotTop, timeScaleH, cssW, shownTime) {
+    drawTimeAxisLabel(ctx, (obj.style && obj.style.borderColor) || "#2962ff", x, plotTop, timeScaleH, cssW,
+      shownTime !== undefined && shownTime !== null ? shownTime : obj.points[0].time);  // v133
+  }
+  // v138 Update 6: shared pill (Vline / Journal line / Point time label); Point price pill below uses the same font + height.
+  function drawTimeAxisLabel(ctx, color, x, plotTop, timeScaleH, cssW, t) {
     if (timeScaleH < 10) return;
-    var text = formatAxisTime(shownTime !== undefined && shownTime !== null ? shownTime : obj.points[0].time);  // v133
-    var color = (obj.style && obj.style.borderColor) || "#2962ff";
+    var text = formatAxisTime(t);
     ctx.save();
     ctx.font = "11px " + App.FONT_FAMILY;
     var padX = 6;
@@ -2336,6 +2554,19 @@
     ctx.fillText(text, boxX + boxW / 2, boxY + boxH / 2 + 0.5);
     ctx.restore();
   }
+  function drawPriceAxisLabel(ctx, color, y, plotW, cssW, text) {   // v138 Update 6
+    var boxW = cssW - plotW; if (boxW < 10) return;
+    var boxH = 20;
+    ctx.save();
+    ctx.font = "11px " + App.FONT_FAMILY;
+    ctx.fillStyle = color;
+    ctx.fillRect(plotW, y - boxH / 2, boxW, boxH);
+    ctx.fillStyle = contrastTextColor(color);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(text, plotW + boxW / 2, y + 0.5);
+    ctx.restore();
+  }
+  App.AxisLabel = { time: drawTimeAxisLabel, price: drawPriceAxisLabel };
 
   function drawAxisDecorations(surface, ctx, selectedForChart, plot, cssW, cssH) {
     if (!selectedForChart || !selectedForChart.length) return;
@@ -2432,6 +2663,7 @@
     if (activityUntil[key] && activityUntil[key] > now) return true;
     if (App.replayActive && App.replayPlaying) return true;
     if (App.jumpRenderSuppressed) return true;
+    if ((ptBlinking() || (App.hoverFlashId !== null && App.hoverFlashId !== undefined)) && (!surface._paintedAt || now - surface._paintedAt >= 40)) return true;  // v139: blinking Point (~25 fps)
     // Safety net: even if some mutation path were ever to forget its
     // requestRender(), the overlay self-heals within IDLE_HEARTBEAT_MS
     // rather than leaving a stale frame on screen indefinitely.
@@ -2514,8 +2746,8 @@
   // call through this same funnel, don't each need their own requestRender().
   function persistChange() {
     requestRender();
-    if (App.DrawingPersistence) App.DrawingPersistence.scheduleSave();
-    if (App.ObjectsPanel) App.ObjectsPanel.refresh();
+    if (App.DrawingPersistence) App.DrawingPersistence.scheduleSave();  // v138: routes to the Journal in Journal Mode
+    if (App.ObjectsPanel && !App.journalMode) App.ObjectsPanel.refresh();
   }
 
   function finalizeObject(obj) {
@@ -2528,7 +2760,7 @@
     if (obj.folderId === undefined) obj.folderId = null;
     // v120: objects drawn during Replay are kept (no longer temporary) in
     // the shared "On Replay" folder (hidden outside Replay, see below).
-    if (App.replayActive) obj.folderId = ensureReplayFolder().id;
+    if (App.replayActive && !App.journalMode) obj.folderId = ensureReplayFolder().id;  // v138: journal objects never join the Replay folder
     App.drawObjects.push(obj);
     App.pendingObject = null;
     App.dragStart = null;
@@ -2549,8 +2781,9 @@
     var ids = {}, any = false, i;
     App.objectFolders.forEach(function (f) { if (f.replay) { ids[f.id] = true; any = true; } });
     if (!any) return;
-    for (i = 0; i < App.drawObjects.length; i++) {
-      var o = App.drawObjects[i];
+    var normal = App.normalObjects();  // v138
+    for (i = 0; i < normal.length; i++) {
+      var o = normal[i];
       if (ids[o.folderId] && !!o.hidden !== hidden) {
         o.hidden = hidden;
         if (hidden) {
@@ -2574,6 +2807,8 @@
     if (psIdx !== -1) App.panelSelectedObjects.splice(psIdx, 1);
     if (App.panelLastClickedObject === obj) App.panelLastClickedObject = null;
     if (App.activeMenuObject === obj) App.DrawingContextMenu.close();
+    if (ptmObj === obj) ptMenuClose();  // v139
+    if (ptHover === obj) { ptHover = null; ptCross(); }
     persistChange();
     return true;
   }
@@ -2602,7 +2837,7 @@
   // point times.
   function getAnchorTime(obj) {
     if (!obj || obj.type === "hline") return null;
-    if (obj.type === "vline") return obj.points[0].time;
+    if (obj.type === "vline" || obj.type === "point") return obj.points[0].time;  // v139
     // v53: generalized to the object's LAST point (was always points[1])
     // so a 3-point Fib Expansion anchors on its own full time span too,
     // rather than just its first two clicks.
@@ -2641,6 +2876,12 @@
     if (evt.button !== 0) return; // left button only for drawing
     var C = surface.C;
     var pos = mousePos(surface, evt);
+    if (App.currentTool === "point") {   // v139: one click places the Point on the candle (within its High-Low)
+      var ps0 = ptSnap(surface, pos.x, pos.y); if (!ps0) return;
+      var po = { type: "point", points: [{ time: ps0.time, price: ps0.price }], style: ptStyle() };
+      finalizeObject(po); ptPrev = null; returnToCursor(); ptRefine(po, surface, ps0.c);
+      return;
+    }
     var logical = C.xToLogical(pos.x);
     var price = C.yToPrice(pos.y);
     if (logical === null || logical === undefined || price === null || price === undefined) return;
@@ -2718,6 +2959,11 @@
 
   function onCanvasMouseMove(surface, evt) {
     if (App.currentTool === "cursor") { handleCursorMouseMove(surface, evt); return; }
+    if (App.currentTool === "point") {   // v139: Point preview follows the candle under the mouse
+      var pps = ptSnap(surface, mousePos(surface, evt).x, mousePos(surface, evt).y);
+      if (pps && (!ptPrev || ptPrev.surface !== surface || ptPrev.time !== pps.time || ptPrev.price !== pps.price)) { ptPrev = { surface: surface, time: pps.time, price: pps.price }; requestRender(); }
+      return;
+    }
     // v36.9 Fix 3: the live preview now tracks the mouse continuously while
     // a trend/rect/fib(ext) placement is pending — no button needs to be
     // held down.
@@ -2815,6 +3061,7 @@
       // v21 restore: losing the mouse mid-drag of a trend/rect shouldn't
       // leave a half-finished pending object stuck forever.
       if (App.dragStart && App.dragStart.surface === surface) cancelPendingObject();
+      if (ptPrev && ptPrev.surface === surface) { ptPrev = null; requestRender(); }  // v139
       if (App.selectionBox && App.selectionBox.surface === surface) {
         App.selectionBox = null;
         // v40 fix: restore panning if the box gesture is abandoned by the
@@ -2842,6 +3089,7 @@
     });
     surface.container.addEventListener("mouseleave", function () {
       if (lastHover && lastHover.surface === surface) lastHover = null;
+      if (ptHover && !App.interaction) { ptHover = null; ptCross(); requestRender(); }  // v139
     });
     surface.container.addEventListener("mousedown", function (evt) {
       markActive();
@@ -2868,12 +3116,16 @@
         var isGroupSelected = App.panelSelectedObjects &&
           App.panelSelectedObjects.length > 1 &&
           App.panelSelectedObjects.indexOf(hit) !== -1;
+        ptMenuClose();  // v139
         if (isGroupSelected) {
           App.DrawingContextMenu.openGroup(App.panelSelectedObjects.slice(), evt.clientX, evt.clientY);
+        } else if (hit.type === "point") {
+          ptMenuOpen(hit, evt.clientX, evt.clientY);  // v139: Point style panel (as in Journal Mode)
         } else {
           App.DrawingContextMenu.open(hit, evt.clientX, evt.clientY);
         }
       } else {
+        ptMenuClose();  // v139
         App.DrawingContextMenu.close();
         if (App.DrawingContextMenu.closeGroup) App.DrawingContextMenu.closeGroup();
       }
@@ -3062,6 +3314,12 @@
     // nothing) if the mouse isn't currently over any chart panel.
     placeAtLastMouse: placeAtLastMouse,
     hitTest: function (x, y, opts) { return primarySurface ? hitTest(primarySurface, x, y, opts) : null; },
+    // v138: true when a non-line object (or a selected object's handle) is under x,y - Journal lines yield to it.
+    hitAt: function (s, x, y, opts) { return hitTest(s, x, y, opts); },   // v138: object under x,y of a given surface (Journal @ picking from the chart)
+    solidHit: function (s, x, y) {
+      var h = computeCursorHit(s, x, y);
+      return !!h && (h.kind === "resize" || (h.obj.type !== "hline" && h.obj.type !== "vline"));
+    },
     // v89 Updates 4/5 (see isDrawingBusy / ownsPointer above).
     isDrawingBusy: isDrawingBusy,
     ownsPointer: ownsPointer,
@@ -3081,6 +3339,7 @@
     // right-click editor, resize, etc.) calls this so the next frame
     // actually repaints. See the dirty-render note above `surfaces`.
     requestRender: requestRender,
+    keepRenderingFor: keepRenderingFor,  // v138
     refreshSessions: refreshSessions,  // v93
     getSurfaces: function () { return surfaces; },  // v111
     // v70.7 Update 2: Timeframe Based Hidden/Show — used by drawing-

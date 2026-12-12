@@ -451,6 +451,8 @@ window.App = {
     canvasPresetSaveInput: document.getElementById("canvas-preset-save-input"),
     canvasPresetSaveConfirm: document.getElementById("canvas-preset-save-confirm"),
     canvasPresetSaveCancel: document.getElementById("canvas-preset-save-cancel"),
+    canvasPresetModeLight: document.getElementById("canvas-preset-mode-light"),  // v139
+    canvasPresetModeDark: document.getElementById("canvas-preset-mode-dark"),
 
     // v51: Keyboard Shortcuts tab.
     kbdShortcutsTbody: document.getElementById("kbd-shortcuts-tbody"),
@@ -460,3 +462,12 @@ window.App = {
 
 // drawCtx is derived from drawCanvas, kept alongside the other drawing refs.
 window.App.dom.drawCtx = window.App.dom.drawCanvas.getContext("2d");
+
+// v138: Journal Mode swaps App.drawObjects for the selected journal's own objects (see journal.js);
+// the normal objects wait in App.journalStash meanwhile. Anything that must keep working on the
+// NORMAL objects (saving, Replay hiding) asks for them through this one function.
+window.App.journalMode = false;
+window.App.journalStash = null;
+window.App.normalObjects = function () {
+  return window.App.journalMode && window.App.journalStash ? window.App.journalStash : window.App.drawObjects;
+};

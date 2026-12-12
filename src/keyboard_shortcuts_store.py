@@ -27,9 +27,9 @@ _FILENAME = "keyboard_shortcuts.json"
 
 
 class KeyboardShortcutsStore:
-    def __init__(self, settings_dir, logger=None):
+    def __init__(self, settings_dir, logger=None, filename=_FILENAME):  # v151: filename reused for panel_timeframes
         self._dir = settings_dir
-        self._path = os.path.join(settings_dir, _FILENAME)
+        self._path = os.path.join(settings_dir, filename)
         self._logger = logger
         self._lock = threading.Lock()
         os.makedirs(self._dir, exist_ok=True)

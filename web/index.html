@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <title>MetaTrader Tick Explorer</title>
 <!-- v104: hidden only until ui-scale.js applies the interface scale (no flash at the wrong size); fail-safe reveal. -->
+<script>try{if(sessionStorage.getItem("jnReopen")==="1")document.documentElement.classList.add("jn-pre");}catch(e){}</script>  <!-- v141: Journal panel drawn open from the first paint after a symbol switch -->
 <script>document.documentElement.classList.add("ui-scale-pending");setTimeout(function(){document.documentElement.classList.remove("ui-scale-pending");},2500);</script>
 <!-- v27.1: switched back from the unpkg CDN to a locally-vendored copy of
      Lightweight Charts v5.2.1 (was on CDN briefly in the first v27 build),
@@ -14,7 +15,8 @@
 <link rel="stylesheet" href="theme-colors.css">
 <style>
   html.ui-scale-pending body { visibility: hidden; }  /* v104 */
-  :root { --font-ui: "Inter", "Segoe UI", system-ui, sans-serif; }
+  :root {
+    --panel-head-h: 41px;  /* v139 Update 3 */ --font-ui: "Inter", "Segoe UI", system-ui, sans-serif; }
   button, input, select, textarea { font-family: inherit; }
   /* v98: Inter is now bundled locally (web/vendor/fonts, SIL OFL) instead of being
      fetched from Google Fonts with font-display:swap. The web font used to arrive a
@@ -106,10 +108,9 @@
         navigating by Tab. :focus-visible fires exclusively for keyboard
         focus, so this restores that cue in the app's own accent without
         bringing the mouse-click ring back. */
-  :focus-visible {
-    outline: 1px solid var(--gold);
-    outline-offset: 1px;
-  }
+  /* v151: keyboard-focus ring removed app-wide (it only served Tab navigation and
+     showed up around the last-clicked button after F11/Esc). */
+  :focus, :focus-visible { outline: none; }
 
   html, body {
     margin: 0;
@@ -220,6 +221,39 @@
     pointer-events: none;
   }
 
+  /* v139 Update 2: theme toggle - sun in dark theme, moon in light theme */
+  #custom-titlebar .titlebar-theme svg, #custom-titlebar .titlebar-news svg { width: 13px; height: 13px; }
+  /* v139 Update 3: globe icons are filled shapes (not strokes) */
+  #custom-titlebar .titlebar-btn.titlebar-news svg .gl { fill: currentColor; stroke: none; }
+  /* v139 Update 3: News Off = dimmed globe, cut-out gap around a solid diagonal slash */
+  #custom-titlebar .titlebar-btn.titlebar-news svg .sl { fill: none; stroke: currentColor; stroke-width: 9; stroke-linecap: round; }
+  #custom-titlebar .titlebar-btn.titlebar-news svg .mk-bg { fill: #fff; stroke: none; }
+  #custom-titlebar .titlebar-btn.titlebar-news svg .mk-cut { fill: none; stroke: #000; stroke-width: 21; stroke-linecap: round; }
+  #custom-titlebar .titlebar-news .tn-off, body.news-off #custom-titlebar .titlebar-news .tn-on { display: none; }
+  body.news-off #custom-titlebar .titlebar-news .tn-off { display: block; }
+  /* v152: Sessions switch off -> table blurred + hint (same look as the News tab) */
+  #settings-pane-sessions .tbl { position: relative; }
+  .sess-off-hint { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; text-align: center; padding: 0 24px; font-size: 12.5px; color: var(--text); pointer-events: none; z-index: 2; }
+  body.sess-off .sess-off-hint { display: flex; }
+  body.sess-off #settings-pane-sessions .tbl > :not(.sess-off-hint) { filter: blur(3px); opacity: .35; pointer-events: none; }
+  /* v152: sessions On/Off switch (left of the News icon) */
+  #custom-titlebar .titlebar-sess svg { width: 18px; height: 13px; }
+  #custom-titlebar .titlebar-sess svg * { stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+  #custom-titlebar .titlebar-sess svg .fl { fill: currentColor; stroke: none; }
+  #custom-titlebar .titlebar-sess svg .sl2 { stroke-width: 1.5; }
+  #custom-titlebar .titlebar-sess .ts-off, body.sess-off #custom-titlebar .titlebar-sess .ts-on { display: none; }
+  body.sess-off #custom-titlebar .titlebar-sess .ts-off { display: block; }
+  /* v151: full screen - title bar hidden (slides in at the top edge), window covers the taskbar */
+  #custom-titlebar .titlebar-fs svg { width: 13px; height: 13px; }
+  #custom-titlebar .titlebar-fs svg * { stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+  #custom-titlebar .titlebar-fs .tf-exit, body.fs-mode #custom-titlebar .titlebar-fs .tf-enter { display: none; }
+  body.fs-mode #custom-titlebar .titlebar-fs .tf-exit { display: block; }
+  body.fs-mode #custom-titlebar { position: fixed; top: 0; left: 0; right: 0; height: var(--fs-tb-h, 40px); z-index: 100000; transform: translateY(-100%); pointer-events: none; transition: transform .12s ease-out; }
+  body.fs-mode.fs-reveal #custom-titlebar { transform: none; pointer-events: auto; }
+  body.fs-mode .resize-grip { display: none; }
+  #custom-titlebar .titlebar-theme svg * { stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+  #custom-titlebar .titlebar-theme .tt-moon, body.light-theme #custom-titlebar .titlebar-theme .tt-sun { display: none; }
+  body.light-theme #custom-titlebar .titlebar-theme .tt-moon { display: block; }
   #custom-titlebar .titlebar-btn svg * {
     fill: none;
     stroke: currentColor;
@@ -707,6 +741,21 @@
      single panel silently fills the whole row exactly as #chart-surface
      always did — no visual change at layout "1". */
   .chart-panels-row-1 .chart-panel { flex: 1 1 100%; }
+  /* v150: layout 4 - two panels stacked vertically. */
+  .chart-panels-row-4 { flex-direction: column; }
+  /* v150: layout 5 - primary fills the right half, panels 2/3 stacked on the left. */
+  .chart-panels-row-5 { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  .chart-panels-row-5.is-max, .chart-panels-row-6.is-max { display: flex; }
+  /* v150: layout 6 - primary fills the top half, panels 2/3 side by side below. */
+  .chart-panels-row-6 { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  .chart-panels-row-6 .chart-panel { min-width: 0; min-height: 0; }
+  .chart-panels-row-6 #chart-panel-1 { grid-column: 1 / 3; grid-row: 1; }
+  .chart-panels-row-6 #chart-panel-2 { grid-column: 1; grid-row: 2; }
+  .chart-panels-row-6 #chart-panel-3 { grid-column: 2; grid-row: 2; }
+  .chart-panels-row-5 .chart-panel { min-width: 0; min-height: 0; }
+  .chart-panels-row-5 #chart-panel-1 { grid-column: 2; grid-row: 1 / 3; }
+  .chart-panels-row-5 #chart-panel-2 { grid-column: 1; grid-row: 1; }
+  .chart-panels-row-5 #chart-panel-3 { grid-column: 1; grid-row: 2; }
 
   .chart-panel-primary {
     flex: 1 1 0;
@@ -1544,6 +1593,168 @@
   #draw-context-menu.locked-mode .dcm-section,
   #draw-context-menu.locked-mode #dcm-preset-row { display: none !important; }
 
+  /* =========================================================================
+     v143: redesigned Object Settings panel (tabs: Style / Position /
+     Timeframes). Applied per object type via the .dcm-v2 class (see
+     NEW_DESIGN in drawing-context-menu.js); every other type keeps the old
+     single-column layout below until it is converted. Colors come from the
+     --tf-* theme tokens (theme-colors.css).
+     ========================================================================= */
+  #draw-context-menu .dcm-tabs,
+  #draw-context-menu .dcm-tf-quick,
+  #draw-context-menu .dcm-rect-price { display: none; }
+  #draw-context-menu .dcm-pane { display: contents; }
+  #draw-context-menu:not(.dcm-v2) #dcm-tf-section { order: 1; }
+  #draw-context-menu:not(.dcm-v2) #dcm-preset-row { order: 2; }
+  #draw-context-menu:not(.dcm-v2) #dcm-style-section { order: 3; }
+  #draw-context-menu:not(.dcm-v2) #dcm-fib-levels-section { order: 4; }
+  #draw-context-menu:not(.dcm-v2) #dcm-time-section { order: 5; }
+  #draw-context-menu:not(.dcm-v2) #dcm-text-section { order: 6; }
+  #draw-context-menu:not(.dcm-v2) .dcm-unlock { order: 9; }
+
+  #draw-context-menu.dcm-v2 #dcm-header-hide { display: none; }
+  #draw-context-menu.dcm-v2 .dcm-tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2px; padding: 2px; background: var(--tf-label-bg); border: 1px solid var(--tf-line); border-radius: 6px; }
+  #draw-context-menu.dcm-v2.locked-mode .dcm-tabs { display: none; }
+  #draw-context-menu.dcm-v2 .dcm-tab { appearance: none; border: 1px solid transparent; background: transparent; color: var(--tf-off-text); height: 26px; border-radius: 5px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-weight: 500; font-size: 12px; white-space: nowrap; }
+  #draw-context-menu.dcm-v2 .dcm-tab:hover { color: var(--tf-on-text); background: var(--tf-hover); }
+  #draw-context-menu.dcm-v2 .dcm-tab.on { background: var(--tf-on); border-color: var(--tf-on-line); color: var(--tf-on-text); }
+  #draw-context-menu.dcm-v2 .dcm-pane { display: none; flex-direction: column; gap: 12px; justify-content: flex-start; }
+  #draw-context-menu.dcm-v2 .dcm-pane.on { display: flex; }
+  #draw-context-menu.dcm-v2.locked-mode .dcm-pane { display: none; }
+  #draw-context-menu.dcm-v2.locked-mode .dcm-pane[data-p="tf"] { display: flex; }
+  #draw-context-menu.dcm-v2 .dcm-pane[data-p="style"] { padding-top: 8px; min-height: 164px; }
+  #draw-context-menu.dcm-v2 .dcm-pane[data-p="position"] { gap: 9px; min-height: 164px; }
+  #draw-context-menu.dcm-v2 .dcm-pane[data-p="tf"] { gap: 8px; padding-bottom: 3px; }
+  #draw-context-menu.dcm-v2 .dcm-section { padding: 0; border: 0; background: none; }
+  #draw-context-menu.dcm-v2 #dcm-style-section { border-top: 1px solid var(--tf-line); padding-top: 12px; gap: 12px; }
+  #draw-context-menu.dcm-v2 #dcm-time-section { gap: 9px; }
+  #draw-context-menu.dcm-v2 #dcm-preset-row { gap: 8px; }
+  #draw-context-menu.dcm-v2 .dcm-hr { height: 1px; background: var(--tf-line); margin: 2px 0; }
+  #draw-context-menu.dcm-v2 .dcm-rect-price { display: flex; flex-direction: column; gap: 9px; }
+
+  /* header + name field */
+  #draw-context-menu.dcm-v2 .dcm-name-input { background: var(--tf-label-bg); border: 1px solid var(--tf-line); color: var(--tf-on-text); }
+  #draw-context-menu.dcm-v2 .dcm-name-input:hover,
+  #draw-context-menu.dcm-v2 .dcm-name-input:focus { border-color: var(--tf-on-line); background: var(--tf-label-bg); }
+  #draw-context-menu.dcm-v2 .dcm-header-btn { color: var(--tf-accent); }
+  #draw-context-menu.dcm-v2 .dcm-header-btn:hover { color: var(--tf-on-text); background: var(--tf-hover); }
+  #draw-context-menu.dcm-v2 .dcm-header-btn.active { color: var(--tf-on-text); }
+  #draw-context-menu.dcm-v2 .dcm-header-btn-danger:hover { color: var(--down); background: var(--danger-hover-bg); }
+  #draw-context-menu.dcm-v2 .dcm-header-af.active { color: var(--tf-on-text); background: var(--tf-on); border-color: var(--tf-on-line); }
+
+  /* Style + Position controls */
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) .dcm-sel select,
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) input:not([type=checkbox]),
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) .dcm-btn,
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) .dcm-color-swatch,
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) .dcm-preset-dropdown-btn { background-color: var(--tf-label-bg) !important; border: 1px solid var(--tf-line) !important; color: var(--tf-on-text) !important; }
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) .dcm-sel select:hover,
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) input:not([type=checkbox]):hover,
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) .dcm-btn:hover,
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) .dcm-color-swatch:hover,
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) .dcm-preset-dropdown-btn:hover { background-color: var(--tf-hover) !important; border-color: var(--tf-on-line) !important; }
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) input:focus,
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) select:focus { border-color: var(--tf-on-line) !important; outline: none; }
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) .dcm-in.dcm-dt-invalid { border-color: var(--down) !important; }
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) .dcm-lab,
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) label { color: var(--tf-on-text); }
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) .dcm-cv,
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) .dcm-btn svg { stroke: var(--tf-accent); }
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) input[type=checkbox] { border-color: var(--tf-accent); }
+  #draw-context-menu.dcm-v2 .dcm-pane:is([data-p="style"],[data-p="position"]) input[type=checkbox]:checked { background-color: var(--tf-accent); }
+
+  /* Timeframes tab */
+  #draw-context-menu.dcm-v2 #dcm-tf-section { border: 0; padding: 0; background: none; gap: 8px; }
+  #draw-context-menu.dcm-v2 #dcm-tf-header { display: none; }
+  #draw-context-menu.dcm-v2 .dcm-tf-section.collapsed .dcm-tf-body { display: flex; }
+  #draw-context-menu.dcm-v2 .dcm-tf-quick { display: flex; gap: 6px; }
+  #draw-context-menu.dcm-v2 .dcm-tf-qa { appearance: none; height: 24px; padding: 0 10px; border: 1px solid var(--tf-line); border-radius: 5px; background: var(--tf-label-bg); color: var(--tf-on-text); font: 500 11.5px "Inter", "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+  #draw-context-menu.dcm-v2 .dcm-tf-qa:hover { background: var(--tf-hover); border-color: var(--tf-on-text); }
+  #draw-context-menu.dcm-v2 .dcm-tf-body { border: 1px solid var(--tf-line); border-radius: 6px; overflow: hidden; padding: 0; gap: 0; }
+  #draw-context-menu.dcm-v2 .dcm-tf-row { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 8px; height: 36px; padding: 0 8px 0 0; border: 0; background: none; }
+  #draw-context-menu.dcm-v2 .dcm-tf-row + .dcm-tf-row { border-top: 1px solid var(--tf-line); }
+  #draw-context-menu.dcm-v2 .dcm-tf-row-check { display: flex; align-items: center; gap: 6px; align-self: stretch; padding: 0 0 0 9px; background: var(--tf-label-bg); border-right: 1px solid var(--tf-line); font-size: 11.5px; font-weight: 500; color: var(--text); cursor: pointer; }
+  #draw-context-menu.dcm-v2 input.dcm-tf-group-checkbox { width: 12px; height: 12px; border-color: var(--tf-on-text); }
+  #draw-context-menu.dcm-v2 input.dcm-tf-group-checkbox:checked { background: var(--tf-accent); }
+  #draw-context-menu.dcm-v2 .dcm-tf-pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  #draw-context-menu.dcm-v2 .dcm-tf-pill { width: 100%; min-width: 0; padding: 4px 0; border: 1px solid var(--tf-line); border-radius: 4px; background: transparent; color: var(--tf-off-text); font-size: 10.5px; line-height: 1; text-align: center; }
+  #draw-context-menu.dcm-v2 .dcm-tf-pill:hover { background: var(--tf-hover); border-color: var(--tf-on-line); color: var(--tf-on-text); }
+  #draw-context-menu.dcm-v2 .dcm-tf-pill.active { background: var(--tf-on); border-color: var(--tf-on-line); color: var(--tf-on-text); }
+  #draw-context-menu.dcm-v2 .dcm-tf-pill.active:hover { background: var(--tf-on-hover); }
+
+  /* v143: checkbox tick exactly as in the design files (overrides the old group-checkbox tick size) */
+  #draw-context-menu.dcm-v2 input[type="checkbox"]::after { width: 3px; height: 6px; border-width: 0 1.6px 1.6px 0; border-style: solid; border-color: var(--panel); transform: rotate(40deg) translate(-.5px, -.5px); }
+  body:not(.light-theme):not(.theme-ivory-white) #draw-context-menu.dcm-v2 .dcm-tf-body input.dcm-tf-group-checkbox:checked { background: var(--tf-on); border-color: var(--tf-on-line); }
+  body:not(.light-theme):not(.theme-ivory-white) #draw-context-menu.dcm-v2 .dcm-tf-body input.dcm-tf-group-checkbox::after { border-color: var(--tf-on-text); }
+
+  /* v143: Vertical Line (text row + textarea) */
+  #draw-context-menu.dcm-v2:is([data-t="vline"],[data-t="hline"]) .dcm-pane[data-p="style"],
+  #draw-context-menu.dcm-v2:is([data-t="vline"],[data-t="hline"]) .dcm-pane[data-p="position"] { min-height: 226px; }
+  #draw-context-menu.dcm-v2 #dcm-text-section { border-top: 1px solid var(--tf-line); padding-top: 12px; gap: 12px; }
+  #draw-context-menu.dcm-v2 .dcm-in::placeholder { color: var(--tf-off-text); opacity: 1; }
+  #draw-context-menu.dcm-v2 .dcm-pane[data-p="style"] textarea { background-color: var(--tf-label-bg) !important; border: 1px solid var(--tf-line) !important; color: var(--tf-on-text) !important; }
+  #draw-context-menu.dcm-v2 .dcm-pane[data-p="style"] textarea:hover { background-color: var(--tf-hover) !important; border-color: var(--tf-on-line) !important; }
+  #draw-context-menu.dcm-v2 .dcm-pane[data-p="style"] textarea:focus { border-color: var(--tf-on-line) !important; outline: none; }
+
+  /* v143: current timeframe pill can't be turned off */
+  #draw-context-menu .dcm-tf-pill.dcm-tf-current { cursor: default; }
+
+  /* v143: Trend Line — no Position fields, so two tabs only */
+  #draw-context-menu.dcm-v2[data-nopos] .dcm-tab[data-p="position"] { display: none; }
+  #draw-context-menu.dcm-v2[data-nopos] .dcm-tabs { grid-template-columns: 1fr 1fr; }
+
+  /* v143: Fib Retracement — equal-height panes + level table */
+  #draw-context-menu .dcm-panes { display: contents; }
+  #draw-context-menu.dcm-v2 .dcm-panes { display: grid; }
+  #draw-context-menu.dcm-v2:is([data-t="fib"],[data-t="fibext"]) .dcm-pane { grid-area: 1 / 1; display: flex; visibility: hidden; align-self: start; }
+  #draw-context-menu.dcm-v2:is([data-t="fib"],[data-t="fibext"]) .dcm-pane.on { visibility: visible; }
+  #draw-context-menu.dcm-v2:is([data-t="fib"],[data-t="fibext"]) .dcm-pane[data-p="style"] { min-height: 0; }
+  #draw-context-menu.dcm-v2:is([data-t="fib"],[data-t="fibext"]) .dcm-pane[data-p="position"] { min-height: 0; padding-top: 8px; }
+  #draw-context-menu.dcm-v2.locked-mode:is([data-t="fib"],[data-t="fibext"]) .dcm-pane:not([data-p="tf"]) { display: none; }
+  #draw-context-menu.dcm-v2.locked-mode:is([data-t="fib"],[data-t="fibext"]) .dcm-pane[data-p="tf"] { visibility: visible; }
+  #draw-context-menu.dcm-v2 #dcm-fib-levels-section { border-top: 1px solid var(--tf-line); padding-top: 12px; gap: 12px; }
+  #draw-context-menu.dcm-v2 .dcm-fib-table { border: 1px solid var(--tf-line); border-radius: 6px; overflow: hidden; background: none; }
+  #draw-context-menu.dcm-v2 .dcm-fib-table-head { display: grid; grid-template-columns: 56px 1fr 30px; align-items: stretch; gap: 0; height: 30px; padding: 0; background: var(--tf-label-bg); border-bottom: 1px solid var(--tf-line); font-size: 11px; font-weight: 500; color: var(--text); }
+  #draw-context-menu.dcm-v2 .dcm-fib-table-head > span { display: flex; align-items: center; padding-left: 8px; }
+  #draw-context-menu.dcm-v2 .dcm-fib-table-head > span:first-child { justify-content: center; padding: 0; border-right: 1px solid var(--tf-line); }
+  #draw-context-menu.dcm-v2 .dcm-fib-table-head .dcm-btn { align-self: center; justify-self: center; width: 22px; height: 22px; border: 0 !important; background: transparent !important; color: var(--tf-accent); }
+  #draw-context-menu.dcm-v2 .dcm-fib-table-head .dcm-btn svg { stroke: var(--tf-accent); }
+  #draw-context-menu.dcm-v2 .dcm-fib-table-head .dcm-btn:hover { background: var(--tf-on) !important; }
+  #draw-context-menu.dcm-v2 .dcm-fib-table-body { max-height: 150px; overflow-y: auto; border-top: 0; scrollbar-width: thin; scrollbar-color: var(--tf-on-line) transparent; }
+  #draw-context-menu.dcm-v2 .dcm-fib-row { grid-template-columns: 56px 1fr 30px; align-items: stretch; gap: 0; height: 31px; padding: 0; border-bottom: 0; }
+  #draw-context-menu.dcm-v2 .dcm-fib-row + .dcm-fib-row { border-top: 1px solid var(--tf-line); }
+  #draw-context-menu.dcm-v2 .dcm-fib-row:hover { background: none; }
+  #draw-context-menu.dcm-v2 .dcm-fib-level-input,
+  #draw-context-menu.dcm-v2 .dcm-fib-desc-input { height: auto; color: var(--tf-on-text); border: 1px solid transparent; border-radius: 4px; }
+  #draw-context-menu.dcm-v2 .dcm-fib-level-input { background: var(--tf-label-bg); border-right: 1px solid var(--tf-line); border-radius: 0; font-weight: 500; padding: 0 2px; }
+  #draw-context-menu.dcm-v2 .dcm-fib-level-input:disabled { color: var(--tf-off-text); background: var(--tf-label-bg); }
+  #draw-context-menu.dcm-v2 .dcm-fib-desc-input { background: transparent; margin: 3px 0 3px 4px; padding: 0 6px; align-self: center; height: 24px; }
+  #draw-context-menu.dcm-v2 .dcm-fib-desc-input:hover { background: var(--tf-hover); border-color: transparent; }
+  #draw-context-menu.dcm-v2 .dcm-fib-level-input:not(:disabled):hover { border-color: transparent; border-right-color: var(--tf-line); }
+  #draw-context-menu.dcm-v2 .dcm-fib-row input:not(:disabled):focus { border-color: var(--tf-on-line); background: transparent; }
+  #draw-context-menu.dcm-v2 .dcm-fib-level-input:not(:disabled):focus { background: var(--tf-label-bg); }
+  #draw-context-menu.dcm-v2 .dcm-fib-row-trash { align-self: center; justify-self: center; color: var(--tf-accent); }
+  #draw-context-menu.dcm-v2 .dcm-fib-row-trash:hover { color: var(--down); background: var(--danger-hover-bg); }
+
+  /* v138: Journal Point style panel (right-click a Point): name (read-only) + color + delete + close */
+  #jpt-menu, #dpt-menu { width: 200px; padding: 8px; gap: 8px; border-radius: 8px; box-shadow: var(--dcm-shadow-geo) var(--dcm-shadow-color); font: 12px/1.25 "Inter", "Segoe UI", system-ui, sans-serif; }
+  #jpt-menu button, #jpt-menu input, #dpt-menu button, #dpt-menu input { font: inherit; }
+  #jpt-menu .dcm-title, #dpt-menu .dcm-title { display: flex; align-items: center; gap: 6px; }
+  #jpt-menu .dcm-name-wrap, #dpt-menu .dcm-name-wrap { flex: 1 1 auto; min-width: 0; }
+  #jpt-menu .dcm-header-actions, #dpt-menu .dcm-header-actions { display: flex; flex: none; align-items: center; gap: 4px; }
+  #jpt-menu .dcm-in, #dpt-menu .dcm-in { display: block; width: 100%; min-width: 0; height: 28px; padding: 0 7px; background: var(--dcm-ctl); color: var(--muted); border: 1px solid transparent; border-radius: 5px; outline: none; opacity: .7; cursor: default; }
+  #jpt-menu .dcm-header-btn, #dpt-menu .dcm-header-btn { appearance: none; border: 0; background: transparent; color: var(--muted); width: 22px; height: 22px; padding: 0; border-radius: 4px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: color .12s ease, background-color .12s ease; }
+  #jpt-menu .dcm-header-btn svg, #dpt-menu .dcm-header-btn svg { width: 13px; height: 13px; display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  #jpt-menu .dcm-header-btn:hover, #dpt-menu .dcm-header-btn:hover { color: var(--text); background: var(--ov8); }
+  #jpt-menu .dcm-header-btn-danger:hover, #dpt-menu .dcm-header-btn-danger:hover { color: var(--down); background: var(--danger-hover-bg); }
+  #jpt-menu .dcm-color-swatch, #dpt-menu .dcm-color-swatch { appearance: none; -webkit-appearance: none; position: relative; display: block; flex: none; width: 24px; height: 24px; margin: 0; padding: 2px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel); overflow: hidden; background-clip: padding-box; cursor: pointer; }
+  #jpt-menu .dcm-color-swatch:hover, #dpt-menu .dcm-color-swatch:hover { border-color: var(--muted); }
+  #jpt-menu .dcm-color-swatch-fill, #dpt-menu .dcm-color-swatch-fill { position: absolute; inset: 2px; border-radius: 3px; overflow: hidden; background-image: linear-gradient(var(--sw-color, var(--swatch-fallback)), var(--sw-color, var(--swatch-fallback))), repeating-conic-gradient(var(--dcm-chk-a) 0% 25%, var(--dcm-chk-b) 0% 50%); background-size: auto, 8px 8px; background-clip: padding-box; }
+
+  /* v139: main-toolbar Point panel - the name is editable */
+  #dpt-menu .dcm-in { opacity: 1; cursor: text; color: var(--text); }
+  #dpt-menu .dcm-in:focus { border-color: var(--border); }
+
   /* Shared popover the swatches above open — see color-picker.js. Its
      background uses --bg (a shade darker than the panel's own --panel)
      so it reads as a distinct, still-on-theme surface floating over the
@@ -1681,7 +1892,8 @@
   }
   #objects-panel-toggle svg { width: 15px; height: 15px; display: block; }
   #objects-panel-toggle:hover { color: var(--text); background: var(--ov4); }
-  #objects-panel-toggle.active { background: var(--gold); color: var(--on-accent); }
+  #objects-panel-toggle.active, #journal-toggle.active { background: var(--gold); color: var(--on-accent); }
+  #journal-toggle svg { width: 15px; height: 15px; display: block; }
 
   /* ---- v40: Bar Replay toggle — sits in the header's tool cluster right
      before the Object Tree toggle (see index.html header markup), sharing
@@ -3138,6 +3350,9 @@
   .canvas-preset-dropdown.open .canvas-preset-dropdown-list { display: flex; }
   .canvas-preset-dropdown-item { display: flex; align-items: center; gap: 4px; border-radius: 5px; padding: 1px; }
   .canvas-preset-dropdown-item:hover { background: var(--ov6); }
+  .canvas-preset-no { display: inline-block; min-width: 24px; margin-right: 4px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .canvas-preset-dropdown-item.active { background: var(--ov8); box-shadow: inset 2px 0 0 var(--gold); }
+  .canvas-preset-dropdown-item.active .canvas-preset-dropdown-item-name { color: var(--gold); font-weight: 600; }
   .canvas-preset-dropdown-item-name {
     flex: 1 1 auto;
     min-width: 0;
@@ -3205,6 +3420,10 @@
     padding: 6px 8px;
   }
   .canvas-preset-name-input:focus { outline: none; border-color: var(--gold); }
+  /* v169: fixed "<Base theme> - " part of a custom theme name (only the text after it is editable) */
+  .canvas-preset-name-prefix { flex: 0 1 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+  .canvas-preset-name-prefix[hidden] { display: none; }
+  .canvas-preset-name-input { min-width: 0; }
   .canvas-icon-btn {
     appearance: none;
     flex: 0 0 auto;
@@ -3221,6 +3440,15 @@
   }
   .canvas-icon-btn:hover { border-color: var(--gold); color: var(--gold); }
   .canvas-icon-btn-danger:hover { border-color: var(--down); color: var(--down); }
+  /* v139: LightMode / DarkMode buttons + tags */
+  .canvas-mode-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+  .canvas-mode-btn { color: var(--muted); }
+  .canvas-mode-btn.on { color: var(--gold); border-color: var(--gold); background: var(--ov8); }
+  .canvas-preset-mode-tag { flex: none; font-size: 10px; line-height: 16px; padding: 0 6px; margin-right: 4px; border-radius: 8px; color: var(--gold); border: 1px solid var(--gold); white-space: nowrap; }
+  .canvas-preset-mode-tag.pick { cursor: pointer; background: none; font-family: inherit; }
+  .canvas-preset-mode-tag.pick.off { opacity: 0; }
+  .canvas-preset-dropdown-item:hover .canvas-preset-mode-tag.pick.off { opacity: .45; }
+  .canvas-preset-mode-tag.pick.off:hover { opacity: 1 !important; }
 
   /* v33.1 Fix 1: the panel is now a normal-flow flex sibling of
      #chart-surface (not position:absolute over it), sized via `width` /
@@ -3242,8 +3470,7 @@
   }
   .objects-panel.open {
     width: 250px;
-    border-left: 1px solid var(--border);
-    box-shadow: -8px 0 24px var(--shadow-panel);
+    border-left: 1px solid var(--border);  /* v138 Update 1: no shadow, only the divider line */
   }
   /* Fixed-width inner wrapper: while `.objects-panel` itself animates from
      0 -> 250px (so the chart smoothly shifts), its content must not reflow
@@ -3258,17 +3485,203 @@
     min-height: 0;
   }
 
+
+  /* ===== v138: Journal Mode (styles follow Journal_Mode_Mockup_v160) ===== */
+  /* Journal A: the drawing toolbar keeps its place in the header and is NOT dimmed in Journal Mode; only the Object Tree toggle waits */
+  body.jm #objects-panel-toggle { opacity: .3; pointer-events: none; }
+  body.jm header #objects-panel-toggle { background: transparent !important; color: var(--muted) !important; }
+  body.jm.jn-rom #draw-toolbar [data-tool]:not([data-tool="ruler"]) { opacity: .3; pointer-events: none; }  /* Journal A: read-only (imported) journal -> drawing tools wait */
+  /* v144: read-only journal -> dimmed tools show the neutral look, never the selected one */
+  body.jm.jn-rom #draw-toolbar [data-tool].active:not([data-tool="ruler"]) { background: transparent; color: var(--muted); font-weight: inherit; }
+  body.xyp #chart-container, body.xyp #chart-container * { cursor: crosshair !important; }
+  body.xyp #chart-container .jn-panel, body.xyp #chart-container .jn-panel * { cursor: default !important; }
+
+  /* ===== Journal A: Mine / Imported tabs, symbol -> day -> time list (follows Journal_Panel mockup A) ===== */
+  .jn-who { flex: 0 0 auto; margin: 10px 12px 6px; position: relative; }
+  .jn-cur { width: 100%; height: 34px; border: 0; border-radius: 8px; background: var(--ctl); color: var(--text); display: flex; align-items: center; gap: 9px; padding: 0 10px 0 8px; font: 500 12.5px Inter, "Segoe UI", sans-serif; cursor: pointer; text-align: left; }
+  .jn-cur:hover { background: var(--ov8); }
+  .jn-car { margin-left: auto; width: 12px; height: 12px; display: flex; color: var(--muted); transform: rotate(90deg); transition: transform .15s; }
+  .jn-car svg { width: 12px; height: 12px; }
+  .jn-who.open .jn-car { transform: rotate(-90deg); }
+  .jn-av { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 600 8.5px Inter, sans-serif; background: var(--ov8); color: var(--text); }
+  .jn-cnt { font-size: 10.5px; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+  .jn-menu { display: none; position: absolute; left: 0; right: 0; top: 38px; z-index: 30; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.45); max-height: 340px; overflow: auto; }
+  .jn-who.open .jn-menu { display: block; }
+  .jn-opt { display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 6px 0 8px; border-radius: 6px; cursor: pointer; font: 400 12.5px Inter, "Segoe UI", sans-serif; }
+  .jn-opt:hover { background: var(--ov8); }
+  .jn-opt.on { background: var(--ctl); }
+  .jn-onm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .jn-cur .jn-onm { flex: 0 1 auto; }
+  .jn-opt .jn-cnt { margin-left: auto; }
+  .jn-wb { opacity: 0; }
+  .jn-opt:hover .jn-wb { opacity: 1; }
+  .jn-wb:hover { color: var(--text); background: var(--ov8); }
+  .jn-wd:hover { color: var(--down); }
+  .jn-cfw { display: flex; gap: 2px; }
+  .jn-wsep { height: 1px; background: var(--border); margin: 4px 2px; }
+  .jn-wtip { padding: 5px 10px 3px; font-size: 10.5px; color: var(--muted); }
+  .jn-wren { flex: 1; min-width: 0; height: 24px; background: var(--bg); color: var(--text); border: 1px solid var(--gold); border-radius: 4px; padding: 0 6px; font: inherit; outline: 0; }
+  .jn-day { padding: 10px 18px 4px; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; user-select: none; }
+  .jn-row.jn-in.jn-tm { margin-left: 28px; margin-right: 6px; padding-left: 10px; height: 32px; }
+  .jn-row.jn-in.jn-tm .jn-name { font-size: 13px; font-weight: 600; }
+  .jn-row.jn-in.jn-tm:hover { background: var(--ov8); }
+  .jn-sym { margin: 2px 6px 0; }
+  .jn-sym .jn-name { font-weight: 600; text-transform: uppercase; }
+  .jn-ib.jn-on { color: var(--gold); background: var(--ov8); }
+  .jn-panel.open { width: 354px; }   /* v142: panel 330 -> 354px (wider by the marked area) */
+  html.jn-pre .jn-panel { width: 354px; transition: none !important; }   /* v141 */
+  html.jn-pre header #journal-toggle { background: var(--tb-sel); color: var(--tb-accent); transition: none !important; }   /* v141: button already lit on the first frame */
+  html.jn-pre header #objects-panel-toggle { opacity: .3; pointer-events: none; background: transparent; color: var(--muted); transition: none !important; }
+  .jn-panel .objects-panel-inner { width: 354px; }
+  .jn-pha { display: flex; align-items: center; gap: 10px; }
+  .jn-ib { width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; color: var(--muted); border-radius: 4px; border: 0; background: transparent; cursor: pointer; padding: 0; }
+  .jn-ib:hover { color: var(--text); background: var(--ov8); }
+  .jn-ib svg { width: 14px; height: 14px; }
+  .jn-thx { display: flex; align-items: center; gap: 5px; height: 20px; line-height: 20px; font-size: 11.5px; font-weight: 400; text-transform: none; letter-spacing: 0; cursor: pointer; margin: 0 4px 0 0; padding: 0; }   /* v138: same 20px row as the + / X buttons */
+  .jn-thx:hover { color: var(--text); }
+  .jn-thx input { margin: 0; width: 13px; height: 13px; flex: 0 0 auto; accent-color: var(--gold); cursor: pointer; }
+  #journal-tree { flex: 1 1 0; min-height: 0; overflow: auto; padding: 2px 0 8px; margin-right: 4px; }  /* v138: small gap between scrollbar and panel edge */
+  .jn-row { box-sizing: border-box; height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 6px; cursor: pointer; font-size: 12.5px; user-select: none; color: var(--text); }
+  .jn-row:hover { background: var(--ov5); }
+  .jn-row.sel { background: transparent; }  /* Journal A: rows highlight on hover only */  /* v138 Update 2: = tag highlight = Configuration number-box colour */
+  .jn-row.jn-in { margin-left: 26px; }
+  .jn-cr { flex: 0 0 auto; width: 14px; height: 14px; display: flex; align-items: center; justify-content: center; color: var(--muted); transition: transform .15s; }
+  .jn-cr svg { width: 12px; height: 12px; display: block; }
+  .jn-fold.openf .jn-cr { transform: rotate(90deg); }
+  .jn-name { font: 400 12.5px Inter, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: .02em; direction: ltr; }
+  .jn-fold .jn-name { font-weight: 600; }
+  .jn-badge { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; padding: 2px 7px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); }
+  .jn-rb { width: 20px; height: 20px; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: var(--muted); border: 0; background: transparent; cursor: pointer; padding: 0; }
+  .jn-rb svg { width: 13px; height: 13px; display: block; }
+  .jn-tr, .jn-cf { margin-left: auto; }
+  .jn-tr { display: none; }
+  .jn-row:hover .jn-tr { display: flex; }
+  .jn-tr:hover, .jn-no:hover { color: var(--down); background: var(--ov8); }
+  .jn-ok:hover { color: var(--up); background: var(--ov8); }
+  .jn-cf { display: none; gap: 2px; }
+  .jn-row.armed .jn-cf { display: flex; }
+  .jn-row.armed .jn-tr { display: none !important; }
+  .jn-edt { font: inherit; width: 150px; background: var(--bg); color: var(--text); border: 1px solid var(--gold); border-radius: 4px; padding: 1px 5px; outline: 0; direction: ltr; font-variant-numeric: tabular-nums; }
+  /* ===== v140: journal share (Export / Import) ===== */
+  .jn-sh { margin-left: auto; display: none; }
+  .jn-row:hover .jn-sh { display: flex; }
+  .jn-sh ~ .jn-tr { margin-left: 0; }
+  .jn-sh:hover { color: var(--gold); background: var(--ov8); }
+  .jn-sh.dis, #journal-import.dis { opacity: .35; cursor: not-allowed; }
+  .jn-sh.dis:hover { color: var(--muted); background: transparent; }
+  .jn-row.armed .jn-sh { display: none !important; }
+  .jn-row.jn-l1 { margin-left: 14px; } .jn-row.jn-l2 { margin-left: 28px; } .jn-row.jn-l3 { margin-left: 56px; }
+  .jn-row.dim .jn-name, .jn-row.dim .jn-badge, .jn-row.dim .jn-aid { opacity: .4; }
+  /* v141: dim other-symbol folders */
+  .jn-row.dim .jn-cr { opacity: .4; }
+  .jn-row.jn-act, .jn-row.jn-act:hover { background: var(--ctl); }   /* v141: active journal highlight */
+  .jn-row.jn-unread { position: relative; }
+  .jn-row.jn-unread::before { content: ""; position: absolute; left: -10px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--tb-accent, var(--gold)); }   /* v142: dot centred under the folder caret (caret centre = 21px, row starts at 28px) */
+  .jn-row.jn-unread.dim::before { opacity: .4; }   /* v142: dim row -> dim dot. Imported authors only: Mine rows never get .jn-unread */
+  .jn-row.jn-ro { cursor: default; } .jn-row.jn-ro:hover { background: transparent; }
+  .jn-aid { margin-left: 6px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .jn-row.jn-l3 .jn-aid { margin-left: auto; }
+  .jn-row.jn-l3 .jn-tr, .jn-row.jn-l3 .jn-cf { margin-left: auto; }   /* v140: version moved out of the row */
+  .jn-row.jn-l3 .jn-tr { margin-left: 4px; }
+  .jn-row.jn-l1 .jn-badge, .jn-row.jn-l2 .jn-badge { margin-left: auto; }
+  .jn-eye { margin-left: auto; }
+  .jn-eye:hover { color: var(--text); background: var(--ov8); }
+  .jn-eye.off { color: var(--muted); }
+  .jn-eye ~ .jn-tr { margin-left: 0; }
+  .jn-mr { display: flex; align-items: center; gap: 10px; }
+  .jn-ad { white-space: nowrap; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--text); font: inherit; font-size: 11px; cursor: pointer; }
+  .jn-ad svg { width: 12px; height: 12px; }
+  .jn-ad:hover { border-color: var(--gold); color: var(--gold); }
+  /* v140: Read-only / version / Save as mine strip under the journal text */
+  .jn-rofoot { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); }
+  .jn-rofoot .jn-rotag { text-transform: uppercase; letter-spacing: .06em; font-size: 10px; padding: 2px 7px; border: 1px solid var(--border); border-radius: 10px; }
+  .jn-rofoot .jn-rover { font-variant-numeric: tabular-nums; }
+  .jn-rofoot .jn-ad { margin-left: auto; }
+  /* v140: "Name this writer" dialog = Select Date dialog look */
+  .jn-nm-bd { z-index: 600; }
+  .jn-nm-modal .jn-nm-text { font-size: 12.5px; line-height: 1.65; color: var(--muted); margin: -6px 0 14px; }
+  .jn-nm-modal .jn-nm-text b { color: var(--text); font-weight: 600; direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+  .jn-nm-modal .rbd-field input { cursor: text; padding: 8px 9px; font-size: 13px; }
+  .jn-nm-modal .rbd-fields { margin-bottom: 18px; }
+  .rbd-actions .jn-nm-ok { background: var(--text); color: var(--panel); border-color: var(--text); font-weight: 600; }
+  .rbd-actions .jn-nm-ok:hover { opacity: .9; }
+  .jn-hb { margin-left: 6px; height: 20px; padding: 0 8px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--text); font: inherit; font-size: 11px; cursor: pointer; }
+  .jn-hb:hover { border-color: var(--gold); color: var(--gold); }
+  .jn-ro .jtx { display: none !important; }
+  .jn-panel.jn-drop #journal-tree { outline: 1px dashed var(--gold); outline-offset: -3px; }
+  #journal-ed { flex: 0 0 62%; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--border); }  /* Journal A: text panel = exactly 50% of the app height, the upper 50% is the journal list */
+  .jn-meta { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px 8px; color: var(--muted); font-size: 11.5px; flex: 0 0 auto; min-height: 26px; }
+  .jn-edbody { flex: 1; display: flex; min-height: 0; direction: ltr; }
+  #journal-text { box-sizing: border-box; min-height: 100%; overflow: visible; outline: 0; padding: 10px 12px; font: 14px/1.9 var(--vh-fa); user-select: text; white-space: pre-wrap; word-break: break-word; color: var(--text); cursor: text; text-align: justify; }  /* v138: I-beam caret + justified text */
+  /* v138: slim minimal scrollbar; its gutter is always reserved so it never pushes the text */
+  #journal-scroll { flex: 1; min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: auto; direction: ltr; }  /* v138: own scroller (bar on the right for RTL text); no reserved gutter -> equal left/right text gap, the bar only pushes the text when it appears */
+  #journal-scroll::-webkit-scrollbar { width: 10px; height: 0; }   /* 6px bar + 4px gap to the panel edge */
+  #journal-scroll::-webkit-scrollbar-track { background: transparent; }
+  #journal-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; border-right: 4px solid transparent; background-clip: padding-box; }
+  #journal-scroll::-webkit-scrollbar-thumb:hover { background: var(--muted); background-clip: padding-box; }
+  #journal-scroll::-webkit-scrollbar-corner { background: transparent; }
+  #journal-text[contenteditable="false"] { cursor: default; }
+  /* v138: "+" placement mode - panel dims, symbol list blurs behind a guide text, only "+" stays clickable */
+  .jn-panel .objects-panel-inner { position: relative; }
+  #journal-jp-hint { display: none; position: absolute; left: 0; right: 0; align-items: center; justify-content: center; text-align: center; padding: 0 24px; font-size: 12.5px; color: var(--text); pointer-events: none; z-index: 2; }
+  body.jp #journal-jp-hint { display: flex; }
+  body.jp .jn-panel .objects-panel-header > span:first-child, body.jp .jn-thx, body.jp #journal-close, body.jp #journal-who, body.jp #journal-tree, body.jp #journal-ed, body.jp .jn-foot { opacity: .35; pointer-events: none; }
+  body.jp #journal-tree, body.jp #journal-who { filter: blur(3px); }
+  /* v139: News switch off -> news list blurred + hint (same look as Journal "+") */
+  #tp-tab-news .nw-lists { position: relative; }
+  #tp-tab-news .nw-lists > * { transition: filter .15s ease, opacity .15s ease; }
+  .nw-off-hint { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; text-align: center; padding: 0 24px; font-size: 12.5px; color: var(--text); pointer-events: none; z-index: 2; }
+  body.news-off .nw-off-hint { display: flex; }
+  body.news-off #tp-tab-news .nw-lists > :not(.nw-off-hint) { filter: blur(3px); opacity: .35; pointer-events: none; }
+  body.jnh #chart-container, body.jnh #chart-container * { cursor: pointer !important; }  /* v138: hand over a journal line */
+  body.jnh #chart-container .jn-panel, body.jnh #chart-container .jn-panel * { cursor: default !important; }
+  body.xyp #chart-container #journal-text { cursor: text !important; }
+  #journal-text:empty::before { content: attr(data-ph); color: var(--muted); opacity: .8; pointer-events: none; }
+  .jtg { display: inline-block; direction: ltr; unicode-bidi: isolate; position: relative; margin: 0 2px; padding: 0 7px; text-align: center; line-height: 1.6; border-radius: 4px; background: var(--ctl); color: var(--ctl-text); cursor: pointer; white-space: nowrap; }  /* v138 Update 2 */
+  .jtn { font-size: 13px; }
+  .jtx { position: absolute; top: -6px; right: -6px; width: 14px; height: 14px; line-height: 12px; border-radius: 50%; background: var(--panel); border: 1px solid var(--border); pointer-events: none; font-style: normal; font-size: 12px; color: var(--muted); opacity: 0; transition: opacity .12s; }
+  .jtg:hover .jtx { opacity: 1; pointer-events: auto; }
+  .jtx:hover { color: var(--down); }
+  .jn-foot { flex: 0 0 auto; padding: 10px 12px; border-top: 1px solid var(--border); min-height: 38px; color: var(--muted); font-size: 12px; }
+  #journal-pick { display: none; position: fixed; z-index: 9000; min-width: 170px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+  #journal-pick button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border-radius: 5px; font-size: 13px; text-align: left; border: 0; background: transparent; color: var(--text); cursor: pointer; font-family: inherit; }
+  #journal-pick button.on { background: var(--ov8); }
+  #journal-pick .pk-pg { padding: 5px 10px 2px; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  #journal-pick .pk-row { display: flex; gap: 2px; padding: 2px 4px; }
+  #journal-pick .pk-row button { width: 30px; height: 28px; padding: 0; justify-content: center; }
+  #journal-pick .pk-pi { width: 15px; height: 15px; display: flex; color: var(--muted); }
+  #journal-pick .pk-pi svg { width: 15px; height: 15px; }
+  #journal-pick .pk-rw { display: flex; align-items: center; gap: 10px; padding: 2px 6px 2px 10px; }
+  #journal-pick .pk-rw { border-radius: 5px; cursor: pointer; }
+  #journal-pick .pk-rw.on { background: var(--ov8); }
+  #journal-pick .pk-rw.on .pk-sp button.on { background: transparent; }
+  #journal-pick .pk-rl { display: flex; align-items: center; gap: 8px; flex: 1; font-size: 13px; color: var(--text); }
+  #journal-pick .pk-sp { display: flex; align-items: stretch; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; }
+  #journal-pick .pk-sp button { width: auto; min-width: 58px; height: 24px; padding: 0 8px; justify-content: center; border-radius: 0; }
+  #journal-pick .pk-ars { display: flex; flex-direction: column; border-left: 1px solid var(--border); }
+  #journal-pick .pk-ar { flex: 1; width: 18px; display: flex; align-items: center; justify-content: center; color: var(--muted); cursor: pointer; }
+  #journal-pick .pk-ar + .pk-ar { border-top: 1px solid var(--border); }
+  #journal-pick .pk-ar svg { width: 8px; height: 8px; }
+  #journal-pick .pk-ar:hover { background: var(--ov8); color: var(--text); }
+  #journal-pick .pk-ar.off { opacity: .3; cursor: default; pointer-events: none; }
+  #journal-pick .pk-pe { padding: 6px 10px; color: var(--muted); font-size: 12px; }
+
   .objects-panel-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 12px;
+    box-sizing: border-box;
+    height: var(--panel-head-h);  /* v139 Update 3: one shared header height so every panel divider lines up */
+    padding: 0 12px;
     border-bottom: 1px solid var(--border);
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    /* v139 Update 3: one title style for every panel = the Journal title look (style B: 13px / 500 / normal case, shared with .tp-tab below) */
+    font-family: var(--font-ui);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--text);
+    text-transform: none;
+    letter-spacing: normal;
     flex: 0 0 auto;
   }
   .objects-panel-header .dcm-close { cursor: pointer; color: var(--muted); font-family: "Inter", "Segoe UI", system-ui, sans-serif; font-size: 14px; }
@@ -3332,6 +3745,11 @@
     background: var(--gold);
     color: var(--on-accent);
     font-weight: 600;
+  }
+  /* v145: Lavender - active sort item uses a tinted accent + theme text (its --on-accent is cream, off-theme). */
+  body.theme-ivory-white .obj-panel-sort-list button.active {
+    background: color-mix(in srgb, var(--gold) 20%, transparent);
+    color: var(--text);
   }
 
   .objects-panel-list {
@@ -3472,6 +3890,11 @@
   .obj-row {
     position: relative;
   }
+
+  /* v145: selected rows are spaced chips with a thin outline, so their rounded corners never overlap. */
+  .obj-row { margin-bottom: 3px; }
+  .obj-row.active,
+  .obj-row.panel-selected { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent); }
 
   .obj-row-btn {
     appearance: none;
@@ -3807,17 +4230,31 @@
   }
   .hint-toast.show { opacity: 1; }
 
+  /* v147: Quick Action menu (radial tool picker) - see quick-action.js */
+  #qa-menu { position: fixed; inset: 0; z-index: 8500; cursor: default; }
+  #qa-menu[hidden] { display: none; }
+  #qa-menu .qa-pie { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+  #qa-menu .qa-glass { position: absolute; left: -120px; top: -120px; width: 240px; height: 240px; border-radius: 50%; backdrop-filter: blur(12px) saturate(1.2); -webkit-backdrop-filter: blur(12px) saturate(1.2);
+    -webkit-mask-image: radial-gradient(circle, transparent 33.5px, #000 34px); mask-image: radial-gradient(circle, transparent 33.5px, #000 34px); }
+  #qa-menu .qa-svg { position: absolute; overflow: visible; }
+  #qa-menu .qa-sec { fill: var(--panel); fill-opacity: .45; stroke: var(--border); stroke-width: 1; }
+  #qa-menu .qa-sec.hot { fill: var(--gold); fill-opacity: 1; stroke: var(--gold); }
+  #qa-menu .qa-ic { position: absolute; width: 22px; height: 20px; margin: -10px -11px; color: var(--muted); display: grid; place-items: center; pointer-events: none; }
+  #qa-menu .qa-ic svg { width: 100%; height: 100%; }
+  #qa-menu .qa-ic.hot { color: var(--panel); transform: scale(1.25); }
+  #qa-menu .qa-lab { position: absolute; left: 0; transform: translate(-50%, 0); white-space: nowrap; background: var(--gold); color: var(--panel); border: 1px solid var(--gold); border-radius: 6px; padding: 4px 10px; font-weight: 600; font-size: 12px; pointer-events: none; }
+
   /* ---- V83: Trade panel. Same open/close width animation and header-
      toggle styling as the Object Tree; colors from the theme tokens so it
      follows Dark/Light Default automatically. */
-  #trade-panel-toggle {
+  #trade-panel-toggle, #news-panel-toggle {
     appearance: none; border: none; background: transparent; color: var(--muted);
     width: 26px; height: 26px; border-radius: 4px; display: flex;
     align-items: center; justify-content: center; cursor: pointer; padding: 0;
   }
-  #trade-panel-toggle svg { width: 14px; height: 14px; display: block; }
-  #trade-panel-toggle:hover { color: var(--text); background: var(--ov4); }
-  #trade-panel-toggle.active { background: var(--gold); color: var(--on-accent); }
+  #news-panel-toggle svg, #trade-panel-toggle svg { width: 14px; height: 14px; display: block; }
+  #news-panel-toggle:hover, #trade-panel-toggle:hover { color: var(--text); background: var(--ov4); }
+  #news-panel-toggle.active, #trade-panel-toggle.active { background: var(--gold); color: var(--on-accent); }
 
   .trade-panel {
     --tp-panel2: color-mix(in srgb, var(--text) 3%, var(--panel));
@@ -3830,10 +4267,10 @@
     display: flex; flex-direction: column; transition: width 0.18s ease;
     font-size: 12px; color: var(--text);
   }
-  .trade-panel.open { width: 310px; border-left: 1px solid var(--border); box-shadow: -8px 0 24px var(--shadow-panel); }
+  .trade-panel.open { width: 310px; border-left: 1px solid var(--border); }  /* v138 Update 1: no shadow */
   .trade-panel-inner { width: 310px; flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
-  .tp-tabs { display: flex; border-bottom: 1px solid var(--border); flex: 0 0 auto; }
-  .tp-tab { flex: 1; text-align: center; padding: 10px 0 9px; font-size: 12.5px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  .tp-tabs { display: flex; box-sizing: border-box; height: var(--panel-head-h); border-bottom: 1px solid var(--border); flex: 0 0 auto; }
+  .tp-tab { flex: 1; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0; font-family: var(--font-ui); font-size: 13px; font-weight: 500; line-height: 1.2; text-transform: none; letter-spacing: normal; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
   .tp-tab:hover { color: var(--text); }
   .tp-tab.active { color: var(--text); border-bottom-color: var(--tp-accent); }
   .tp-content { flex: 1 1 auto; min-height: 0; padding: 12px; display: flex; flex-direction: column; overflow: hidden; }
@@ -4380,8 +4817,8 @@
   }
 
   /* icon buttons (drawing tools, layout, panel toggles) */
-  header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle,
-             #objects-panel-toggle, #settings-toggle, #log-toggle) {
+  header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle) {
     position: relative;
     appearance: none;
     border: 0;
@@ -4398,8 +4835,8 @@
     cursor: pointer;
     transition: background .14s ease, color .14s ease, transform .1s ease;
   }
-  header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle,
-             #objects-panel-toggle, #settings-toggle, #log-toggle) svg {
+  header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle) svg {
     width: 16px;
     height: 16px;
     display: block;
@@ -4407,21 +4844,21 @@
   }
   header .layout-switcher .pill-btn { padding: 0; }
   header .layout-switcher .pill-btn svg { width: 16px; height: 12px; }
-  header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle,
-             #objects-panel-toggle, #settings-toggle, #log-toggle):hover {
+  header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle):hover {
     background: var(--tb-hov);
     color: var(--text);
   }
-  header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle,
-             #objects-panel-toggle, #settings-toggle, #log-toggle):hover svg {
+  header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle):hover svg {
     transform: scale(1.08);
   }
-  header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle,
-             #objects-panel-toggle, #settings-toggle, #log-toggle):active {
+  header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle):active {
     transform: scale(.92);
   }
-  header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle,
-             #objects-panel-toggle, #settings-toggle, #log-toggle).active {
+  header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active {
     background: var(--tb-sel);
     color: var(--tb-accent);
     font-weight: inherit;
@@ -4489,7 +4926,6 @@
     padding: 3px;
     border-radius: 10px;
     background: transparent;
-    transition: background 0.16s ease;
   }
   .tf-dropdown.tfx.open { background: var(--bg); }
 
@@ -4503,7 +4939,6 @@
     font-size: 13px;
     font-weight: 600;
     line-height: 22px;
-    transition: background 0.14s ease;
   }
   .tf-dropdown.tfx > .tf-dropdown-btn:hover:not(:disabled) { background: var(--ov8); }
   .tf-dropdown.tfx > .tf-dropdown-btn:disabled:hover { background: transparent; }
@@ -4514,7 +4949,6 @@
     width: 15px;
     height: 15px;
     color: var(--tf-clock-icon, var(--muted));
-    transition: color 0.14s ease;
   }
   .tf-dropdown.tfx .tf-ic svg { width: 15px; height: 15px; display: block; }
   .tf-dropdown.tfx > .tf-dropdown-btn:hover .tf-ic { color: var(--tf-clock-icon-hover, var(--text)); }
@@ -4569,7 +5003,6 @@
     font-size: 13px;
     line-height: 22px;
     white-space: nowrap;
-    transition: background 0.12s ease, color 0.12s ease;
   }
   .tf-dropdown.tfx.open > .tf-dropdown-list > button {
     animation: tfxPop 0.18s ease both;
@@ -4764,6 +5197,13 @@
   header .symbol-dropdown > .tf-dropdown-btn { height: 28px; padding: 0 9px; }
   header .symbol-dropdown .symbol { font-size: 13px; font-weight: 600; }
   header .symbol-dropdown .symbol .dot { width: 6px; height: 6px; }
+  /* v149.1: align the connection dot (+ symbol title) with the clock icon of
+     the docked timeframe picker on every chart panel. Clock centre sits at
+     x = 9px (dock button padding) + 7px (half of 14px icon) = 16px. The dot
+     centre was at 16 (header pad) + 1 (border) + 9 (btn pad) + 3 = 29px, so
+     the whole symbol block shifts left by 13px. Only the symbol block moves;
+     the timeframe pickers (primary + panels 2 & 3) stay identical. */
+  header .title-block { margin-left: -13px; }
   .tf-dropdown.tfx { padding: 2px; }
   .tf-dropdown.tfx > .tf-dropdown-btn { font-size: 12px; height: 24px; line-height: 24px; padding: 0 8px; }
   .tf-dropdown.tfx.open > .tf-dropdown-btn { width: 28px; padding: 0; }
@@ -4953,15 +5393,11 @@
      making the tab scroll: single-line status slot, tighter gaps. */
   .about-update-status { margin-top: 8px; min-height: 18px; }
   .about-update-progress:not([hidden]) { margin-top: 6px; }
-  /* minimal About scrollbar: 4px, no arrow buttons, faint thumb that only
-     firms up on hover. (scrollbar-width/-color are reset to auto because when
-     they are set Chromium ignores ::-webkit-scrollbar and draws arrows.) */
-  .about-text-box { scrollbar-width: auto; scrollbar-color: auto; }
-  .about-text-box::-webkit-scrollbar { width: 4px; }
-  .about-text-box::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+  /* v5.1.0: About scrollbar = Keyboard Shortcuts scrollbar */
+  .about-text-box { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+  .about-text-box::-webkit-scrollbar { width: 8px; }
   .about-text-box::-webkit-scrollbar-track { background: transparent; }
-  .about-text-box::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
-  .about-text-box::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 65%, transparent); }
+  .about-text-box::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
 
   @media (prefers-reduced-motion: reduce) {
     .tf-dropdown.tfx > .tf-dropdown-list,
@@ -4991,16 +5427,613 @@
   body.theme-ivory-white .mdo-extend-date-input::-webkit-calendar-picker-indicator:hover { background: var(--text); }
   /* v125: dark native calendar glyph on light themes (Extend date boxes) */
   body.light-theme .mdo-extend-date-input { color-scheme: light; }
-  /* v125: Lavender - accent-tinted selected/hover item in Settings dropdowns */
-  body.theme-ivory-white .settings-modal select option:checked,
-  body.theme-ivory-white .mdo-control select option:checked {
+  /* v125: Lavender (v165: + Sky/Mint/Sand) - accent-tinted selected/hover item in Settings dropdowns */
+  dy.theme-ivory-white .settings-modal select option:checked,
+  body.theme-sky .settings-modal select option:checked,
+  body.theme-mint .settings-modal select option:checked,
+  body.theme-sand .settings-modal select option:checked,
+  body.theme-rose .settings-modal select option:checked,
+  body.theme-honey .settings-modal select option:checked,
+  body.theme-stone .settings-modal select option:checked,
+  body.theme-porcelain .settings-modal select option:checked,
+  body.theme-opal .settings-modal select option:checked,
+  body.theme-apricot .settings-modal select option:checked,
+  body.theme-sage .settings-modal select option:checked,
+  body.theme-paper .settings-modal select option:checked,
+  body.theme-cobalt .settings-modal select option:checked,
+  body.theme-signal .settings-modal select option:checked,
+  body.theme-ink .settings-modal select option:checked,
+  body.theme-cotton .settings-modal select option:checked,
+  body.theme-meadow .settings-modal select option:checked,
+  body.theme-dawn .settings-modal select option:checked,
+  body.theme-blossom .settings-modal select option:checked,
+  body.theme-seafoam .settings-modal select option:checked,
+  body.theme-periwinkle .settings-modal select option:checked,
+  dy.theme-ivory-white .mdo-control select option:checked,
+  body.theme-sky .mdo-control select option:checked,
+  body.theme-mint .mdo-control select option:checked,
+  body.theme-sand .mdo-control select option:checked,
+  body.theme-rose .mdo-control select option:checked,
+  body.theme-honey .mdo-control select option:checked,
+  body.theme-stone .mdo-control select option:checked,
+  body.theme-porcelain .mdo-control select option:checked,
+  body.theme-opal .mdo-control select option:checked,
+  body.theme-apricot .mdo-control select option:checked,
+  body.theme-sage .mdo-control select option:checked,
+  body.theme-paper .mdo-control select option:checked,
+  body.theme-cobalt .mdo-control select option:checked,
+  body.theme-signal .mdo-control select option:checked,
+  body.theme-ink .mdo-control select option:checked,
+  body.theme-cotton .mdo-control select option:checked,
+  body.theme-meadow .mdo-control select option:checked,
+  body.theme-dawn .mdo-control select option:checked,
+  body.theme-blossom .mdo-control select option:checked,
+  body.theme-seafoam .mdo-control select option:checked,
+  body.theme-periwinkle .mdo-control select option:checked {
     background: linear-gradient(color-mix(in srgb, var(--gold) 20%, var(--panel)), color-mix(in srgb, var(--gold) 20%, var(--panel)));
     color: var(--text);
   }
-  body.theme-ivory-white .settings-modal .canvas-preset-dropdown-item:hover,
-  body.theme-ivory-white .settings-modal .canvas-preset-dropdown-item:focus-within {
+  dy.theme-ivory-white .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-sky .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-mint .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-sand .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-rose .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-honey .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-stone .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-porcelain .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-opal .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-apricot .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-sage .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-paper .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-cobalt .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-signal .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-ink .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-cotton .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-meadow .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-dawn .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-blossom .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-seafoam .settings-modal .canvas-preset-dropdown-item:hover,
+  body.theme-periwinkle .settings-modal .canvas-preset-dropdown-item:hover,
+  dy.theme-ivory-white .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-sky .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-mint .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-sand .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-rose .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-honey .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-stone .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-porcelain .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-opal .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-apricot .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-sage .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-paper .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-cobalt .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-signal .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-ink .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-cotton .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-meadow .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-dawn .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-blossom .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-seafoam .settings-modal .canvas-preset-dropdown-item:focus-within,
+  body.theme-periwinkle .settings-modal .canvas-preset-dropdown-item:focus-within {
     background: color-mix(in srgb, var(--gold) 14%, transparent);
   }
+
+  /* v155: "Amethyst" theme - same look as the Get Started wizard: indigo
+     gradient behind the app, the wizard's scrollbar thumb, and the soft violet
+     glow on active/primary accent elements. Colors are in theme-colors.css. */
+  body.theme-amethyst {
+    background:
+      radial-gradient(90% 45% at 0% 0%, rgba(84,80,190,.8) 0%, rgba(52,46,140,.42) 32%, rgba(20,16,60,0) 70%),
+      linear-gradient(170deg, #14103a 0%, var(--bg) 55%, #09071e 100%);
+    background-attachment: fixed;
+  }
+  body.theme-amethyst *::-webkit-scrollbar-thumb { background: #2f2a68; }
+  body.theme-amethyst *::-webkit-scrollbar-thumb:hover { background: #4b46a0; }
+  body.theme-amethyst { scrollbar-color: #2f2a68 var(--panel); }
+  body.theme-amethyst .obj-panel-sort-list button.active { box-shadow: 0 0 0 3px rgba(148,144,255,.16); }
+
+  /* v165d: flagship "Obsidian" (black + champagne gold) and "Porcelain" (ivory + ink navy).
+     Beyond the variables in theme-colors.css they carry hand-made details: a soft
+     ambient glow behind the app, tinted scrollbars, a hairline + shadow under the
+     title bar, and a thin accent ring on active toolbar icons / selected tabs. */
+  body.theme-obsidian {
+    background:
+      radial-gradient(70% 38% at 0% 0%, rgba(214,180,111,.10) 0%, rgba(214,180,111,0) 70%),
+      radial-gradient(60% 40% at 100% 100%, rgba(214,180,111,.05) 0%, rgba(214,180,111,0) 70%),
+      linear-gradient(180deg, #0b0a08 0%, var(--bg) 60%);
+    background-attachment: fixed;
+    scrollbar-color: #2c261a var(--panel);
+  }
+  body.theme-obsidian *::-webkit-scrollbar-thumb { background: #2c261a; }
+  body.theme-obsidian *::-webkit-scrollbar-thumb:hover { background: #5e4e2c; }
+  body.theme-obsidian header { box-shadow: 0 1px 0 rgba(214,180,111,.12), 0 10px 26px -14px rgba(0,0,0,.9); }
+  body.theme-obsidian header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active {
+    box-shadow: inset 0 0 0 1px rgba(214,180,111,.30), 0 0 14px -4px rgba(214,180,111,.45);
+  }
+  body.theme-obsidian .settings-tab.active { color: var(--gold); }
+  body.theme-obsidian .obj-panel-sort-list button.active { box-shadow: 0 0 0 3px rgba(214,180,111,.16); }
+
+  body.theme-porcelain {
+    background:
+      radial-gradient(80% 40% at 0% 0%, rgba(255,255,255,.85) 0%, rgba(255,255,255,0) 70%),
+      linear-gradient(180deg, #f6f4ee 0%, var(--bg) 100%);
+    background-attachment: fixed;
+    scrollbar-color: #d2ccbd var(--panel);
+  }
+  body.theme-porcelain *::-webkit-scrollbar-thumb { background: #d2ccbd; }
+  body.theme-porcelain *::-webkit-scrollbar-thumb:hover { background: #b3ab97; }
+  body.theme-porcelain header { box-shadow: 0 1px 0 rgba(27,34,48,.05), 0 8px 20px -12px rgba(27,34,48,.22); }
+  body.theme-porcelain header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active {
+    box-shadow: inset 0 0 0 1px rgba(29,53,87,.22);
+  }
+  body.theme-porcelain .settings-tab.active { color: var(--gold); }
+  body.theme-porcelain .obj-panel-sort-list button.active {
+    background: color-mix(in srgb, var(--gold) 14%, transparent); color: var(--text);
+    box-shadow: 0 0 0 3px rgba(29,53,87,.10);
+  }
+
+  /* v165e: flagship "Aurora" (midnight indigo with violet + teal northern-light glow) and
+     "Opal" (pearl white with an iridescent lilac / sky / blush sheen). Both draw a thin
+     gradient line under the title bar, tint the scrollbars and ring the active icons. */
+  body.theme-aurora {
+    background:
+      radial-gradient(60% 42% at 0% 0%, rgba(130,110,255,.26) 0%, rgba(130,110,255,0) 70%),
+      radial-gradient(55% 38% at 100% 0%, rgba(45,212,191,.15) 0%, rgba(45,212,191,0) 70%),
+      linear-gradient(175deg, #0e1433 0%, var(--bg) 55%, #060914 100%);
+    background-attachment: fixed;
+    scrollbar-color: #26335f var(--panel);
+  }
+  body.theme-aurora *::-webkit-scrollbar-thumb { background: #26335f; }
+  body.theme-aurora *::-webkit-scrollbar-thumb:hover { background: #4a5d9e; }
+  body.theme-aurora header { box-shadow: 0 10px 28px -16px rgba(0,0,0,.85); }
+  body.theme-aurora header::after, body.theme-opal header::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+  }
+  body.theme-aurora header::after { background: linear-gradient(90deg, transparent 0%, rgba(157,180,255,.6) 30%, rgba(126,231,214,.6) 70%, transparent 100%); }
+  body.theme-aurora header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active {
+    box-shadow: inset 0 0 0 1px rgba(157,180,255,.32), 0 0 14px -4px rgba(157,180,255,.5);
+  }
+  body.theme-aurora .settings-tab.active { color: var(--gold); }
+  body.theme-aurora .obj-panel-sort-list button.active { box-shadow: 0 0 0 3px rgba(157,180,255,.16); }
+
+  body.theme-opal {
+    background:
+      radial-gradient(55% 40% at 0% 0%, rgba(190,170,255,.38) 0%, rgba(190,170,255,0) 70%),
+      radial-gradient(50% 38% at 100% 0%, rgba(165,210,255,.34) 0%, rgba(165,210,255,0) 70%),
+      radial-gradient(60% 40% at 100% 100%, rgba(255,190,220,.26) 0%, rgba(255,190,220,0) 70%),
+      linear-gradient(180deg, #f8f6fe 0%, var(--bg) 100%);
+    background-attachment: fixed;
+    scrollbar-color: #cfc6ea var(--panel);
+  }
+  body.theme-opal *::-webkit-scrollbar-thumb { background: #cfc6ea; }
+  body.theme-opal *::-webkit-scrollbar-thumb:hover { background: #a99edb; }
+  body.theme-opal header { box-shadow: 0 8px 22px -14px rgba(60,40,140,.30); }
+  body.theme-opal header::after { background: linear-gradient(90deg, transparent 0%, rgba(150,125,240,.55) 25%, rgba(120,175,240,.55) 55%, rgba(240,150,195,.55) 80%, transparent 100%); }
+  body.theme-opal header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active {
+    box-shadow: inset 0 0 0 1px rgba(91,75,214,.28);
+  }
+  body.theme-opal .settings-tab.active { color: var(--gold); }
+  body.theme-opal .obj-panel-sort-list button.active {
+    background: color-mix(in srgb, var(--gold) 16%, transparent); color: var(--text);
+    box-shadow: 0 0 0 3px rgba(91,75,214,.12);
+  }
+
+  /* v165f: six more flagship themes - Rose Gold, Glacier, Terminal (dark), Apricot, Sage, Paper (light).
+     Each has a hand-made ambient glow, tinted scrollbars, a gradient hairline under the title bar and a ring on active icons. */
+  body.theme-rosegold {
+    background:
+      radial-gradient(60% 42% at 0% 0%, rgba(232,169,160,.15) 0%, rgba(0,0,0,0) 70%),
+      radial-gradient(55% 40% at 100% 100%, rgba(150,110,170,.12) 0%, rgba(0,0,0,0) 70%),
+      linear-gradient(180deg, color-mix(in srgb, var(--bg) 92%, #fff) 0%, var(--bg) 100%);
+    background-attachment: fixed;
+    scrollbar-color: #32262d var(--panel);
+  }
+  body.theme-rosegold *::-webkit-scrollbar-thumb { background: #32262d; }
+  body.theme-rosegold *::-webkit-scrollbar-thumb:hover { background: #6f5460; }
+  body.theme-rosegold header { box-shadow: 0 9px 24px -14px rgba(8,3,6,0.85); }
+  body.theme-rosegold header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, transparent 0%, rgba(232,169,160,.6) 30%, rgba(190,150,200,.5) 70%, transparent 100%); }
+  body.theme-rosegold header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active {
+    box-shadow: inset 0 0 0 1px rgba(232,169,160,.32), 0 0 14px -4px rgba(232,169,160,.45);
+  }
+  body.theme-rosegold .settings-tab.active { color: var(--gold); }
+  body.theme-rosegold .obj-panel-sort-list button.active { box-shadow: 0 0 0 3px rgba(232,169,160,.16); }
+  body.theme-glacier {
+    background:
+      radial-gradient(60% 42% at 0% 0%, rgba(165,227,245,.14) 0%, rgba(0,0,0,0) 70%),
+      radial-gradient(55% 40% at 100% 100%, rgba(110,150,255,.10) 0%, rgba(0,0,0,0) 70%),
+      linear-gradient(180deg, color-mix(in srgb, var(--bg) 92%, #fff) 0%, var(--bg) 100%);
+    background-attachment: fixed;
+    scrollbar-color: #25404f var(--panel);
+  }
+  body.theme-glacier *::-webkit-scrollbar-thumb { background: #25404f; }
+  body.theme-glacier *::-webkit-scrollbar-thumb:hover { background: #46718a; }
+  body.theme-glacier header { box-shadow: 0 9px 24px -14px rgba(2,8,14,0.85); }
+  body.theme-glacier header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, transparent 0%, rgba(165,227,245,.6) 30%, rgba(255,255,255,.35) 70%, transparent 100%); }
+  body.theme-glacier header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active {
+    box-shadow: inset 0 0 0 1px rgba(165,227,245,.32), 0 0 14px -4px rgba(165,227,245,.45);
+  }
+  body.theme-glacier .settings-tab.active { color: var(--gold); }
+  body.theme-glacier .obj-panel-sort-list button.active { box-shadow: 0 0 0 3px rgba(165,227,245,.16); }
+  body.theme-terminal {
+    background:
+      radial-gradient(60% 42% at 0% 0%, rgba(163,230,53,.09) 0%, rgba(0,0,0,0) 70%),
+      radial-gradient(55% 40% at 100% 100%, rgba(74,222,128,.07) 0%, rgba(0,0,0,0) 70%),
+      linear-gradient(180deg, color-mix(in srgb, var(--bg) 92%, #fff) 0%, var(--bg) 100%);
+    background-attachment: fixed;
+    scrollbar-color: #1f2e1f var(--panel);
+  }
+  body.theme-terminal *::-webkit-scrollbar-thumb { background: #1f2e1f; }
+  body.theme-terminal *::-webkit-scrollbar-thumb:hover { background: #4f7a30; }
+  body.theme-terminal header { box-shadow: 0 9px 24px -14px rgba(0,6,0,0.85); }
+  body.theme-terminal header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, transparent 0%, rgba(163,230,53,.55) 30%, rgba(74,222,128,.25) 70%, transparent 100%); }
+  body.theme-terminal header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active {
+    box-shadow: inset 0 0 0 1px rgba(163,230,53,.32), 0 0 14px -4px rgba(163,230,53,.45);
+  }
+  body.theme-terminal .settings-tab.active { color: var(--gold); }
+  body.theme-terminal .obj-panel-sort-list button.active { box-shadow: 0 0 0 3px rgba(163,230,53,.16); }
+  body.theme-apricot {
+    background:
+      radial-gradient(60% 42% at 0% 0%, rgba(255,190,150,.35) 0%, rgba(0,0,0,0) 70%),
+      radial-gradient(55% 40% at 100% 100%, rgba(255,170,190,.22) 0%, rgba(0,0,0,0) 70%),
+      linear-gradient(180deg, color-mix(in srgb, var(--bg) 70%, #fff) 0%, var(--bg) 100%);
+    background-attachment: fixed;
+    scrollbar-color: #ecd3bf var(--panel);
+  }
+  body.theme-apricot *::-webkit-scrollbar-thumb { background: #ecd3bf; }
+  body.theme-apricot *::-webkit-scrollbar-thumb:hover { background: #d9ae90; }
+  body.theme-apricot header { box-shadow: 0 9px 24px -14px rgba(120,50,20,0.28); }
+  body.theme-apricot header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, transparent 0%, rgba(217,72,43,.5) 30%, rgba(240,160,110,.5) 70%, transparent 100%); }
+  body.theme-apricot header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active {
+    box-shadow: inset 0 0 0 1px rgba(217,72,43,.28);
+  }
+  body.theme-apricot .settings-tab.active { color: var(--gold); }
+  body.theme-apricot .obj-panel-sort-list button.active { background: color-mix(in srgb, var(--gold) 16%, transparent); color: var(--text); box-shadow: 0 0 0 3px rgba(217,72,43,.12); }
+  body.theme-sage {
+    background:
+      radial-gradient(60% 42% at 0% 0%, rgba(190,215,150,.35) 0%, rgba(0,0,0,0) 70%),
+      radial-gradient(55% 40% at 100% 100%, rgba(235,215,150,.22) 0%, rgba(0,0,0,0) 70%),
+      linear-gradient(180deg, color-mix(in srgb, var(--bg) 70%, #fff) 0%, var(--bg) 100%);
+    background-attachment: fixed;
+    scrollbar-color: #d3dac5 var(--panel);
+  }
+  body.theme-sage *::-webkit-scrollbar-thumb { background: #d3dac5; }
+  body.theme-sage *::-webkit-scrollbar-thumb:hover { background: #aebb96; }
+  body.theme-sage header { box-shadow: 0 9px 24px -14px rgba(40,60,30,0.28); }
+  body.theme-sage header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, transparent 0%, rgba(77,107,58,.5) 30%, rgba(190,160,80,.45) 70%, transparent 100%); }
+  body.theme-sage header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active {
+    box-shadow: inset 0 0 0 1px rgba(77,107,58,.28);
+  }
+  body.theme-sage .settings-tab.active { color: var(--gold); }
+  body.theme-sage .obj-panel-sort-list button.active { background: color-mix(in srgb, var(--gold) 16%, transparent); color: var(--text); box-shadow: 0 0 0 3px rgba(77,107,58,.12); }
+  body.theme-paper {
+    background:
+      radial-gradient(60% 42% at 0% 0%, rgba(255,255,255,.9) 0%, rgba(0,0,0,0) 70%),
+      radial-gradient(55% 40% at 100% 100%, rgba(200,16,46,.05) 0%, rgba(0,0,0,0) 70%),
+      linear-gradient(180deg, color-mix(in srgb, var(--bg) 70%, #fff) 0%, var(--bg) 100%);
+    background-attachment: fixed;
+    scrollbar-color: #d6d6d2 var(--panel);
+  }
+  body.theme-paper *::-webkit-scrollbar-thumb { background: #d6d6d2; }
+  body.theme-paper *::-webkit-scrollbar-thumb:hover { background: #a8a8a2; }
+  body.theme-paper header { box-shadow: 0 9px 24px -14px rgba(20,20,20,0.28); }
+  body.theme-paper header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, transparent 0%, rgba(200,16,46,.55) 30%, rgba(20,20,20,.25) 70%, transparent 100%); }
+  body.theme-paper header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active {
+    box-shadow: inset 0 0 0 1px rgba(200,16,46,.28);
+  }
+  body.theme-paper .settings-tab.active { color: var(--gold); }
+  body.theme-paper .obj-panel-sort-list button.active { background: color-mix(in srgb, var(--gold) 16%, transparent); color: var(--text); box-shadow: 0 0 0 3px rgba(200,16,46,.12); }
+
+  /* v165g: six HIGH-CONTRAST themes - Neon, Solar, Ultraviolet (dark), Cobalt, Signal, Ink (light).
+     Pure black / white text, strong borders and saturated accents. */
+  body.theme-neon {
+    background:
+      radial-gradient(60% 42% at 0% 0%, rgba(0,229,255,.16) 0%, rgba(0,0,0,0) 70%),
+      radial-gradient(55% 40% at 100% 100%, rgba(255,46,136,.14) 0%, rgba(0,0,0,0) 70%),
+      var(--bg);
+    background-attachment: fixed;
+    scrollbar-color: #3a3a5c var(--panel);
+  }
+  body.theme-neon *::-webkit-scrollbar-thumb { background: #3a3a5c; }
+  body.theme-neon *::-webkit-scrollbar-thumb:hover { background: #00a0b8; }
+  body.theme-neon header { box-shadow: 0 9px 24px -14px rgba(0,0,0,0.9); }
+  body.theme-neon header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, transparent 0%, rgba(0,229,255,.9) 30%, rgba(255,46,136,.9) 70%, transparent 100%); }
+  body.theme-neon header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active {
+    box-shadow: inset 0 0 0 1px rgba(0,229,255,.5), 0 0 16px -3px rgba(0,229,255,.6);
+  }
+  body.theme-neon .settings-tab.active { color: var(--gold); }
+  body.theme-neon .obj-panel-sort-list button.active { box-shadow: 0 0 0 3px rgba(0,229,255,.28); }
+  body.theme-solar {
+    background:
+      radial-gradient(60% 42% at 0% 0%, rgba(255,212,0,.14) 0%, rgba(0,0,0,0) 70%),
+      radial-gradient(55% 40% at 100% 100%, rgba(255,140,0,.10) 0%, rgba(0,0,0,0) 70%),
+      var(--bg);
+    background-attachment: fixed;
+    scrollbar-color: #4a4520 var(--panel);
+  }
+  body.theme-solar *::-webkit-scrollbar-thumb { background: #4a4520; }
+  body.theme-solar *::-webkit-scrollbar-thumb:hover { background: #b89b00; }
+  body.theme-solar header { box-shadow: 0 9px 24px -14px rgba(0,0,0,0.9); }
+  body.theme-solar header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, transparent 0%, rgba(255,212,0,.9) 30%, rgba(255,140,0,.8) 70%, transparent 100%); }
+  body.theme-solar header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active {
+    box-shadow: inset 0 0 0 1px rgba(255,212,0,.5), 0 0 16px -3px rgba(255,212,0,.6);
+  }
+  body.theme-solar .settings-tab.active { color: var(--gold); }
+  body.theme-solar .obj-panel-sort-list button.active { box-shadow: 0 0 0 3px rgba(255,212,0,.28); }
+  body.theme-ultra {
+    background:
+      radial-gradient(60% 42% at 0% 0%, rgba(184,107,255,.18) 0%, rgba(0,0,0,0) 70%),
+      radial-gradient(55% 40% at 100% 100%, rgba(255,61,113,.10) 0%, rgba(0,0,0,0) 70%),
+      var(--bg);
+    background-attachment: fixed;
+    scrollbar-color: #463070 var(--panel);
+  }
+  body.theme-ultra *::-webkit-scrollbar-thumb { background: #463070; }
+  body.theme-ultra *::-webkit-scrollbar-thumb:hover { background: #8a52d8; }
+  body.theme-ultra header { box-shadow: 0 9px 24px -14px rgba(0,0,0,0.9); }
+  body.theme-ultra header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, transparent 0%, rgba(184,107,255,.9) 30%, rgba(0,229,255,.6) 70%, transparent 100%); }
+  body.theme-ultra header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active {
+    box-shadow: inset 0 0 0 1px rgba(184,107,255,.5), 0 0 16px -3px rgba(184,107,255,.6);
+  }
+  body.theme-ultra .settings-tab.active { color: var(--gold); }
+  body.theme-ultra .obj-panel-sort-list button.active { box-shadow: 0 0 0 3px rgba(184,107,255,.28); }
+  body.theme-cobalt {
+    background:
+      radial-gradient(60% 42% at 0% 0%, rgba(0,51,255,.10) 0%, rgba(0,0,0,0) 70%),
+      radial-gradient(55% 40% at 100% 100%, rgba(0,200,255,.08) 0%, rgba(0,0,0,0) 70%),
+      var(--bg);
+    background-attachment: fixed;
+    scrollbar-color: #b3bdea var(--panel);
+  }
+  body.theme-cobalt *::-webkit-scrollbar-thumb { background: #b3bdea; }
+  body.theme-cobalt *::-webkit-scrollbar-thumb:hover { background: #4d68ff; }
+  body.theme-cobalt header { box-shadow: 0 9px 24px -14px rgba(0,30,150,0.35); }
+  body.theme-cobalt header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, transparent 0%, rgba(0,51,255,.9) 30%, rgba(0,180,255,.8) 70%, transparent 100%); }
+  body.theme-cobalt header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active {
+    box-shadow: inset 0 0 0 1px rgba(0,51,255,.5);
+  }
+  body.theme-cobalt .settings-tab.active { color: var(--gold); }
+  body.theme-cobalt .obj-panel-sort-list button.active { background: color-mix(in srgb, var(--gold) 14%, transparent); color: var(--text); box-shadow: 0 0 0 3px rgba(0,51,255,.28); }
+  body.theme-signal {
+    background:
+      radial-gradient(60% 42% at 0% 0%, rgba(255,150,0,.14) 0%, rgba(0,0,0,0) 70%),
+      radial-gradient(55% 40% at 100% 100%, rgba(255,60,0,.08) 0%, rgba(0,0,0,0) 70%),
+      var(--bg);
+    background-attachment: fixed;
+    scrollbar-color: #e0c690 var(--panel);
+  }
+  body.theme-signal *::-webkit-scrollbar-thumb { background: #e0c690; }
+  body.theme-signal *::-webkit-scrollbar-thumb:hover { background: #d98a2b; }
+  body.theme-signal header { box-shadow: 0 9px 24px -14px rgba(100,50,0,0.35); }
+  body.theme-signal header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, transparent 0%, rgba(216,67,0,.9) 30%, rgba(255,170,0,.8) 70%, transparent 100%); }
+  body.theme-signal header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active {
+    box-shadow: inset 0 0 0 1px rgba(216,67,0,.5);
+  }
+  body.theme-signal .settings-tab.active { color: var(--gold); }
+  body.theme-signal .obj-panel-sort-list button.active { background: color-mix(in srgb, var(--gold) 14%, transparent); color: var(--text); box-shadow: 0 0 0 3px rgba(216,67,0,.28); }
+  body.theme-ink {
+    background:
+      radial-gradient(60% 42% at 0% 0%, rgba(255,255,255,.9) 0%, rgba(0,0,0,0) 70%),
+      radial-gradient(55% 40% at 100% 100%, rgba(0,0,0,.05) 0%, rgba(0,0,0,0) 70%),
+      var(--bg);
+    background-attachment: fixed;
+    scrollbar-color: #b0b0b0 var(--panel);
+  }
+  body.theme-ink *::-webkit-scrollbar-thumb { background: #b0b0b0; }
+  body.theme-ink *::-webkit-scrollbar-thumb:hover { background: #000000; }
+  body.theme-ink header { box-shadow: 0 9px 24px -14px rgba(0,0,0,0.35); }
+  body.theme-ink header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.85) 30%, rgba(0,0,0,.25) 70%, transparent 100%); }
+  body.theme-ink header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active {
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.5);
+  }
+  body.theme-ink .settings-tab.active { color: var(--gold); }
+  body.theme-ink .obj-panel-sort-list button.active { background: color-mix(in srgb, var(--gold) 14%, transparent); color: var(--text); box-shadow: 0 0 0 3px rgba(0,0,0,.28); }
+
+  /* v165h: six GRADIENT themes - Sunset, Abyss, Nebula (dark), Cotton, Meadow, Dawn (light).
+     Each has a 3-stop signature gradient used on the title bar + header wash, the hairline under the header,
+     active buttons / tabs, scrollbars and the ambient app background. All lines stay 1px. */
+  body.theme-sunset {
+    background:
+      radial-gradient(60% 45% at 0% 0%, rgba(255,94,126,0.3) 0%, rgba(255,94,126,0) 70%),
+      radial-gradient(55% 45% at 100% 0%, rgba(255,194,77,0.2) 0%, rgba(255,194,77,0) 70%),
+      radial-gradient(70% 50% at 50% 100%, rgba(255,138,92,0.16) 0%, rgba(255,138,92,0) 70%),
+      var(--bg);
+    background-attachment: fixed;
+    scrollbar-color: #ff8a5c var(--panel);
+  }
+  body.theme-sunset *::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #ff5e7e, #ffc24d); opacity: .7; }
+  body.theme-sunset *::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #ff8a5c, #ffc24d); }
+  body.theme-sunset #custom-titlebar, body.theme-sunset header { background: linear-gradient(90deg, color-mix(in srgb, #ff5e7e 18%, var(--panel)) 0%, color-mix(in srgb, #ff8a5c 18%, var(--panel)) 55%, color-mix(in srgb, #ffc24d 18%, var(--panel)) 100%); }
+  body.theme-sunset header { box-shadow: 0 9px 24px -14px rgba(10,2,8,0.85); --tb-sel: linear-gradient(135deg, rgba(255,94,126,.30), rgba(255,194,77,.30)); }
+  body.theme-sunset header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, #ff5e7e, #ff8a5c 55%, #ffc24d); }
+  body.theme-sunset header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active { box-shadow: inset 0 0 0 1px rgba(255,138,92,.45); }
+  body.theme-sunset .mdo-view-btn.active, body.theme-sunset .mdo-view-btn.active:hover,
+  body.theme-sunset .mdo-src-btn.active, body.theme-sunset .mdo-src-btn.active:hover,
+  body.theme-sunset .vh-lang button.active, body.theme-sunset .vh-lang button.active:hover { background: linear-gradient(135deg, #ff5e7e 0%, #ff8a5c 55%, #ffc24d 100%); border-color: transparent; color: #1c0600; }
+  body.theme-sunset .obj-panel-sort-list button.active { background: linear-gradient(135deg, #ff5e7e 0%, #ff8a5c 55%, #ffc24d 100%); color: #1c0600; box-shadow: 0 0 0 3px rgba(255,138,92,.16); }
+  body.theme-sunset #autofit-btn.active { background: linear-gradient(135deg, rgba(255,94,126,.28), rgba(255,194,77,.28)); }
+  body.theme-sunset .settings-tab.active { color: var(--gold); }
+  body.theme-abyss {
+    background:
+      radial-gradient(60% 45% at 0% 0%, rgba(14,165,233,0.3) 0%, rgba(14,165,233,0) 70%),
+      radial-gradient(55% 45% at 100% 0%, rgba(52,240,176,0.2) 0%, rgba(52,240,176,0) 70%),
+      radial-gradient(70% 50% at 50% 100%, rgba(34,211,238,0.16) 0%, rgba(34,211,238,0) 70%),
+      var(--bg);
+    background-attachment: fixed;
+    scrollbar-color: #22d3ee var(--panel);
+  }
+  body.theme-abyss *::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #0ea5e9, #34f0b0); opacity: .7; }
+  body.theme-abyss *::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #22d3ee, #34f0b0); }
+  body.theme-abyss #custom-titlebar, body.theme-abyss header { background: linear-gradient(90deg, color-mix(in srgb, #0ea5e9 18%, var(--panel)) 0%, color-mix(in srgb, #22d3ee 18%, var(--panel)) 55%, color-mix(in srgb, #34f0b0 18%, var(--panel)) 100%); }
+  body.theme-abyss header { box-shadow: 0 9px 24px -14px rgba(0,8,14,0.85); --tb-sel: linear-gradient(135deg, rgba(14,165,233,.30), rgba(52,240,176,.30)); }
+  body.theme-abyss header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, #0ea5e9, #22d3ee 55%, #34f0b0); }
+  body.theme-abyss header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active { box-shadow: inset 0 0 0 1px rgba(34,211,238,.45); }
+  body.theme-abyss .mdo-view-btn.active, body.theme-abyss .mdo-view-btn.active:hover,
+  body.theme-abyss .mdo-src-btn.active, body.theme-abyss .mdo-src-btn.active:hover,
+  body.theme-abyss .vh-lang button.active, body.theme-abyss .vh-lang button.active:hover { background: linear-gradient(135deg, #0ea5e9 0%, #22d3ee 55%, #34f0b0 100%); border-color: transparent; color: #00161c; }
+  body.theme-abyss .obj-panel-sort-list button.active { background: linear-gradient(135deg, #0ea5e9 0%, #22d3ee 55%, #34f0b0 100%); color: #00161c; box-shadow: 0 0 0 3px rgba(34,211,238,.16); }
+  body.theme-abyss #autofit-btn.active { background: linear-gradient(135deg, rgba(14,165,233,.28), rgba(52,240,176,.28)); }
+  body.theme-abyss .settings-tab.active { color: var(--gold); }
+  body.theme-nebula {
+    background:
+      radial-gradient(60% 45% at 0% 0%, rgba(99,102,241,0.3) 0%, rgba(99,102,241,0) 70%),
+      radial-gradient(55% 45% at 100% 0%, rgba(244,114,182,0.2) 0%, rgba(244,114,182,0) 70%),
+      radial-gradient(70% 50% at 50% 100%, rgba(192,132,252,0.16) 0%, rgba(192,132,252,0) 70%),
+      var(--bg);
+    background-attachment: fixed;
+    scrollbar-color: #c084fc var(--panel);
+  }
+  body.theme-nebula *::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #6366f1, #f472b6); opacity: .7; }
+  body.theme-nebula *::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #c084fc, #f472b6); }
+  body.theme-nebula #custom-titlebar, body.theme-nebula header { background: linear-gradient(90deg, color-mix(in srgb, #6366f1 18%, var(--panel)) 0%, color-mix(in srgb, #c084fc 18%, var(--panel)) 55%, color-mix(in srgb, #f472b6 18%, var(--panel)) 100%); }
+  body.theme-nebula header { box-shadow: 0 9px 24px -14px rgba(6,2,18,0.85); --tb-sel: linear-gradient(135deg, rgba(99,102,241,.30), rgba(244,114,182,.30)); }
+  body.theme-nebula header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, #6366f1, #c084fc 55%, #f472b6); }
+  body.theme-nebula header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active { box-shadow: inset 0 0 0 1px rgba(192,132,252,.45); }
+  body.theme-nebula .mdo-view-btn.active, body.theme-nebula .mdo-view-btn.active:hover,
+  body.theme-nebula .mdo-src-btn.active, body.theme-nebula .mdo-src-btn.active:hover,
+  body.theme-nebula .vh-lang button.active, body.theme-nebula .vh-lang button.active:hover { background: linear-gradient(135deg, #6366f1 0%, #c084fc 55%, #f472b6 100%); border-color: transparent; color: #14062a; }
+  body.theme-nebula .obj-panel-sort-list button.active { background: linear-gradient(135deg, #6366f1 0%, #c084fc 55%, #f472b6 100%); color: #14062a; box-shadow: 0 0 0 3px rgba(192,132,252,.16); }
+  body.theme-nebula #autofit-btn.active { background: linear-gradient(135deg, rgba(99,102,241,.28), rgba(244,114,182,.28)); }
+  body.theme-nebula .settings-tab.active { color: var(--gold); }
+  body.theme-cotton {
+    background:
+      radial-gradient(60% 45% at 0% 0%, rgba(255,122,200,0.38) 0%, rgba(255,122,200,0) 70%),
+      radial-gradient(55% 45% at 100% 0%, rgba(124,196,255,0.3) 0%, rgba(124,196,255,0) 70%),
+      radial-gradient(70% 50% at 50% 100%, rgba(192,140,255,0.26) 0%, rgba(192,140,255,0) 70%),
+      var(--bg);
+    background-attachment: fixed;
+    scrollbar-color: #c08cff var(--panel);
+  }
+  body.theme-cotton *::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #ff7ac8, #7cc4ff); opacity: .7; }
+  body.theme-cotton *::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #c08cff, #7cc4ff); }
+  body.theme-cotton #custom-titlebar, body.theme-cotton header { background: linear-gradient(90deg, color-mix(in srgb, #ff7ac8 22%, var(--panel)) 0%, color-mix(in srgb, #c08cff 22%, var(--panel)) 55%, color-mix(in srgb, #7cc4ff 22%, var(--panel)) 100%); }
+  body.theme-cotton header { box-shadow: 0 9px 24px -14px rgba(150,60,150,0.28); --tb-sel: linear-gradient(135deg, rgba(255,122,200,.30), rgba(124,196,255,.30)); }
+  body.theme-cotton header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, #ff7ac8, #c08cff 55%, #7cc4ff); }
+  body.theme-cotton header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active { box-shadow: inset 0 0 0 1px rgba(192,140,255,.45); }
+  body.theme-cotton .mdo-view-btn.active, body.theme-cotton .mdo-view-btn.active:hover,
+  body.theme-cotton .mdo-src-btn.active, body.theme-cotton .mdo-src-btn.active:hover,
+  body.theme-cotton .vh-lang button.active, body.theme-cotton .vh-lang button.active:hover { background: linear-gradient(135deg, #ff7ac8 0%, #c08cff 55%, #7cc4ff 100%); border-color: transparent; color: #ffffff; }
+  body.theme-cotton .obj-panel-sort-list button.active { background: linear-gradient(135deg, #ff7ac8 0%, #c08cff 55%, #7cc4ff 100%); color: #ffffff; box-shadow: 0 0 0 3px rgba(192,140,255,.16); }
+  body.theme-cotton #autofit-btn.active { background: linear-gradient(135deg, rgba(255,122,200,.28), rgba(124,196,255,.28)); }
+  body.theme-cotton .settings-tab.active { color: var(--gold); }
+  body.theme-meadow {
+    background:
+      radial-gradient(60% 45% at 0% 0%, rgba(163,230,53,0.38) 0%, rgba(163,230,53,0) 70%),
+      radial-gradient(55% 45% at 100% 0%, rgba(34,211,238,0.3) 0%, rgba(34,211,238,0) 70%),
+      radial-gradient(70% 50% at 50% 100%, rgba(52,211,153,0.26) 0%, rgba(52,211,153,0) 70%),
+      var(--bg);
+    background-attachment: fixed;
+    scrollbar-color: #34d399 var(--panel);
+  }
+  body.theme-meadow *::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #a3e635, #22d3ee); opacity: .7; }
+  body.theme-meadow *::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #34d399, #22d3ee); }
+  body.theme-meadow #custom-titlebar, body.theme-meadow header { background: linear-gradient(90deg, color-mix(in srgb, #a3e635 22%, var(--panel)) 0%, color-mix(in srgb, #34d399 22%, var(--panel)) 55%, color-mix(in srgb, #22d3ee 22%, var(--panel)) 100%); }
+  body.theme-meadow header { box-shadow: 0 9px 24px -14px rgba(20,100,40,0.28); --tb-sel: linear-gradient(135deg, rgba(163,230,53,.30), rgba(34,211,238,.30)); }
+  body.theme-meadow header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, #a3e635, #34d399 55%, #22d3ee); }
+  body.theme-meadow header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active { box-shadow: inset 0 0 0 1px rgba(52,211,153,.45); }
+  body.theme-meadow .mdo-view-btn.active, body.theme-meadow .mdo-view-btn.active:hover,
+  body.theme-meadow .mdo-src-btn.active, body.theme-meadow .mdo-src-btn.active:hover,
+  body.theme-meadow .vh-lang button.active, body.theme-meadow .vh-lang button.active:hover { background: linear-gradient(135deg, #a3e635 0%, #34d399 55%, #22d3ee 100%); border-color: transparent; color: #ffffff; }
+  body.theme-meadow .obj-panel-sort-list button.active { background: linear-gradient(135deg, #a3e635 0%, #34d399 55%, #22d3ee 100%); color: #ffffff; box-shadow: 0 0 0 3px rgba(52,211,153,.16); }
+  body.theme-meadow #autofit-btn.active { background: linear-gradient(135deg, rgba(163,230,53,.28), rgba(34,211,238,.28)); }
+  body.theme-meadow .settings-tab.active { color: var(--gold); }
+  body.theme-dawn {
+    background:
+      radial-gradient(60% 45% at 0% 0%, rgba(255,177,153,0.38) 0%, rgba(255,177,153,0) 70%),
+      radial-gradient(55% 45% at 100% 0%, rgba(182,156,255,0.3) 0%, rgba(182,156,255,0) 70%),
+      radial-gradient(70% 50% at 50% 100%, rgba(255,122,168,0.26) 0%, rgba(255,122,168,0) 70%),
+      var(--bg);
+    background-attachment: fixed;
+    scrollbar-color: #ff7aa8 var(--panel);
+  }
+  body.theme-dawn *::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #ffb199, #b69cff); opacity: .7; }
+  body.theme-dawn *::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #ff7aa8, #b69cff); }
+  body.theme-dawn #custom-titlebar, body.theme-dawn header { background: linear-gradient(90deg, color-mix(in srgb, #ffb199 22%, var(--panel)) 0%, color-mix(in srgb, #ff7aa8 22%, var(--panel)) 55%, color-mix(in srgb, #b69cff 22%, var(--panel)) 100%); }
+  body.theme-dawn header { box-shadow: 0 9px 24px -14px rgba(150,60,60,0.28); --tb-sel: linear-gradient(135deg, rgba(255,177,153,.30), rgba(182,156,255,.30)); }
+  body.theme-dawn header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, #ffb199, #ff7aa8 55%, #b69cff); }
+  body.theme-dawn header :is(.pill-btn, #replay-bar-toggle, #market-profile-toggle, #trade-panel-toggle, #news-panel-toggle,
+             #objects-panel-toggle, #journal-toggle, #settings-toggle, #log-toggle).active { box-shadow: inset 0 0 0 1px rgba(255,122,168,.45); }
+  body.theme-dawn .mdo-view-btn.active, body.theme-dawn .mdo-view-btn.active:hover,
+  body.theme-dawn .mdo-src-btn.active, body.theme-dawn .mdo-src-btn.active:hover,
+  body.theme-dawn .vh-lang button.active, body.theme-dawn .vh-lang button.active:hover { background: linear-gradient(135deg, #ffb199 0%, #ff7aa8 55%, #b69cff 100%); border-color: transparent; color: #ffffff; }
+  body.theme-dawn .obj-panel-sort-list button.active { background: linear-gradient(135deg, #ffb199 0%, #ff7aa8 55%, #b69cff 100%); color: #ffffff; box-shadow: 0 0 0 3px rgba(255,122,168,.16); }
+  body.theme-dawn #autofit-btn.active { background: linear-gradient(135deg, rgba(255,177,153,.28), rgba(182,156,255,.28)); }
+  body.theme-dawn .settings-tab.active { color: var(--gold); }
+
+  /* =========================================================================
+     v149 — timeframe picker docked to the top-left corner of every chart
+     panel (single and multi chart). Same inline expand as the v97 control.
+     ========================================================================= */
+  .chart-panel-primary { position: relative; }
+  .chart-panel-header {
+    top: 0; left: 0; right: 0;
+    pointer-events: none;          /* the empty strip never blocks the chart */
+    container-type: inline-size;
+  }
+  .tf-dropdown.tfx.tf-dock {
+    pointer-events: auto;
+    align-items: stretch;
+    padding: 0;
+    border-radius: 0 0 8px 0;
+    background: transparent;
+  }
+  .tf-dropdown.tfx.tf-dock.open { background: var(--panel); box-shadow: inset -1px -1px 0 var(--border); }
+  .tf-dropdown.tfx.tf-dock > .tf-dropdown-btn {
+    height: 27px; min-height: 27px; padding: 0 9px; gap: 6px;
+    border: solid var(--border); border-width: 0 1px 1px 0; border-radius: 0 0 3px 0;
+    background: color-mix(in srgb, var(--panel) 88%, transparent);
+    color: var(--text); font-size: 12px; font-weight: 600; line-height: 14px;
+  }
+  .tf-dropdown.tfx.tf-dock > .tf-dropdown-btn:hover:not(:disabled) { background: linear-gradient(var(--ov8), var(--ov8)), var(--panel); }
+  .tf-dropdown.tfx.tf-dock.open > .tf-dropdown-btn { width: 30px; padding: 0; border-color: transparent; background: transparent; }
+  .tf-dropdown.tfx.tf-dock.open > .tf-dropdown-btn:hover { background: var(--ov8); }
+  .tf-dropdown.tfx.tf-dock.open > .tf-dropdown-btn .tf-ic { color: var(--text); }
+  .tf-dropdown.tfx.tf-dock .tf-ic, .tf-dropdown.tfx.tf-dock .tf-ic svg { width: 14px; height: 14px; }
+  .tf-dropdown.tfx.tf-dock > .tf-dropdown-list { gap: 1px; align-self: center; }
+  .tf-dropdown.tfx.tf-dock.open > .tf-dropdown-list { max-width: calc(100cqw - 110px); margin: 0 2px; }
+  /* v149.2: larger timeframe options when the picker is expanded. */
+  .tf-dropdown.tfx.tf-dock > .tf-dropdown-list { gap: 2px; }
+  .tf-dropdown.tfx.tf-dock > .tf-dropdown-list > button { height: 24px; min-width: 34px; padding: 0 8px; font-size: 13px; line-height: 24px; border-radius: 6px; }
+  body.xyp #chart-container .tf-dock, body.xyp #chart-container .tf-dock *,
+  body.jnh #chart-container .tf-dock, body.jnh #chart-container .tf-dock * { cursor: pointer !important; }
 </style>
 </head>
 <body>
@@ -5027,6 +6060,22 @@
         <span class="titlebar-title" id="titlebar-title">MetaTrader Tick Explorer</span>
       </div>
       <div class="titlebar-controls">
+        <button type="button" class="titlebar-btn titlebar-sess" id="titlebar-sess" title="Trading sessions On / Off"><!-- v152 -->
+          <svg viewBox="0 0 22 16" class="ts-on"><rect x="1.5" y="1.5" width="19" height="13" rx="1.5"/><path d="M7.83 1.5v13M14.17 1.5v13"/><rect class="fl" x="7.83" y="1.5" width="6.34" height="13"/></svg>
+          <svg viewBox="0 0 22 16" class="ts-off"><g opacity="0.45"><rect x="1.5" y="1.5" width="19" height="13" rx="1.5"/><path d="M7.83 1.5v13M14.17 1.5v13"/><rect class="fl" x="7.83" y="1.5" width="6.34" height="13"/></g><path class="sl2" d="M4 14L18 2"/></svg>
+        </button>
+        <button type="button" class="titlebar-btn titlebar-news" id="titlebar-news" title="Economic news lines On / Off"><!-- v139 -->
+          <svg viewBox="0 0 122.88 122.88" class="tn-on"><path class="gl" fill-rule="evenodd" clip-rule="evenodd" d="M61.439,0c33.928,0,61.44,27.513,61.44,61.439c0,33.929-27.513,61.44-61.44,61.44 C27.512,122.88,0,95.368,0,61.439C0,27.513,27.512,0,61.439,0L61.439,0z M78.314,6.495c20.618,6.853,36.088,24.997,39.068,47.101 l-1.953-0.209c-0.347,1.495-0.666,1.533-0.666,3.333c0,1.588,2,2.651,2,6.003c0,0.898-2.109,2.694-2.202,3.007l-3.132-3.674v4.669 l-0.476-0.018l-0.844-8.615l-1.749,0.551l-2.081-6.409l-6.855,7.155l-0.082,5.239l-2.238,1.501l-2.377-13.438l-1.422,1.039 l-3.22-4.345l-4.813,0.143l-1.844-2.107l-1.887,0.519l-3.712-4.254l-0.717,0.488l2.3,5.878h2.669v-1.334h1.333 c0.962,2.658,2.001,1.084,2.001,2.669c0,5.547-6.851,9.625-11.339,10.669c0.24,1.003,0.147,2.003,1.333,2.003 c2.513,0,1.264-0.44,4.003-0.667c-0.127,5.667-6.5,12.435-9.221,16.654l1.218,8.69c0.321,1.887-3.919,3.884-5.361,6.009 l0.692,3.329l-1.953,0.789c-0.342,3.42-3.662,7.214-7.386,7.214h-4c0-4.683-3.336-11.366-3.336-14.675 c0-2.81,1.333-3.188,1.333-6.669c0-3.216-3.333-7.828-3.333-8.67v-5.336h-2.669c-0.396-1.487-0.154-2-2-2h-0.667 c-2.914,0-2.422,1.333-5.336,1.333h-2.669c-2.406,0-6.669-7.721-6.669-8.671v-8.003c0-3.454,3.161-7.214,5.336-8.672v-3.333 l3.002-3.052l1.667-0.284c3.579,0,3.154-2,5.336-2H49.4v4.669L56,43.532l0.622-2.848c2.991,0.701,3.769,2.032,7.454,2.032h1.333 c2.531,0,2.667-3.358,2.667-6.002l-5.343,0.528l-2.324-5.064l-2.311,0.615c0.415,1.812,0.642,1.059,0.642,2.587 c0,0.9-0.741,1-1.335,1.334l-2.311-5.865l-4.969-3.549l-0.66,0.648l4.231,4.452c-0.562,1.597-0.628,6.209-2.961,2.979l2.182-1.05 l-5.438-5.699l-3.258,1.274l-3.216,3.08c-0.336,2.481-1.012,3.729-3.608,3.729c-1.728,0-0.685-0.447-3.336-0.667v-6.669h6.002 l-1.945-4.442l-0.721,0.44V24.04l9.747-4.494c-0.184-1.399-0.408-0.649-0.408-2.175c0-0.091,0.655-1.322,0.667-1.336l2.521,1.565 l-0.603-2.871l-3.889,0.8l-0.722-3.49c3.084-1.624,9.87-7.34,12.028-7.34h2.002c2.107,0,7.751,2.079,8.669,3.333L62.057,7.49 l3.971,3.271l0.381-1.395l2.964-0.812l0.036-1.855h1.336v2L78.314,6.495L78.314,6.495z M116.963,71.835 c-0.154,0.842-0.324,1.676-0.512,2.504l-0.307-2.152L116.963,71.835L116.963,71.835z M115.042,79.398 c-0.147,0.446-0.297,0.894-0.455,1.336h-0.49v-1.336H115.042L115.042,79.398z M11.758,93.18 c-3.624-5.493-6.331-11.641-7.916-18.226l10.821,5.218l0.055,3.229c0,1.186-2.025,3.71-2.667,4.669L11.758,93.18L11.758,93.18z"/></svg>
+          <svg viewBox="0 0 122.88 122.88" class="tn-off"><defs><mask id="tn-off-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="123" height="123"><rect class="mk-bg" width="123" height="123"/><path class="mk-cut" d="M16 107L107 16"/></mask></defs><g mask="url(#tn-off-mask)" opacity="0.45"><path class="gl" fill-rule="evenodd" clip-rule="evenodd" d="M61.439,0c33.928,0,61.44,27.513,61.44,61.439c0,33.929-27.513,61.44-61.44,61.44 C27.512,122.88,0,95.368,0,61.439C0,27.513,27.512,0,61.439,0L61.439,0z M78.314,6.495c20.618,6.853,36.088,24.997,39.068,47.101 l-1.953-0.209c-0.347,1.495-0.666,1.533-0.666,3.333c0,1.588,2,2.651,2,6.003c0,0.898-2.109,2.694-2.202,3.007l-3.132-3.674v4.669 l-0.476-0.018l-0.844-8.615l-1.749,0.551l-2.081-6.409l-6.855,7.155l-0.082,5.239l-2.238,1.501l-2.377-13.438l-1.422,1.039 l-3.22-4.345l-4.813,0.143l-1.844-2.107l-1.887,0.519l-3.712-4.254l-0.717,0.488l2.3,5.878h2.669v-1.334h1.333 c0.962,2.658,2.001,1.084,2.001,2.669c0,5.547-6.851,9.625-11.339,10.669c0.24,1.003,0.147,2.003,1.333,2.003 c2.513,0,1.264-0.44,4.003-0.667c-0.127,5.667-6.5,12.435-9.221,16.654l1.218,8.69c0.321,1.887-3.919,3.884-5.361,6.009 l0.692,3.329l-1.953,0.789c-0.342,3.42-3.662,7.214-7.386,7.214h-4c0-4.683-3.336-11.366-3.336-14.675 c0-2.81,1.333-3.188,1.333-6.669c0-3.216-3.333-7.828-3.333-8.67v-5.336h-2.669c-0.396-1.487-0.154-2-2-2h-0.667 c-2.914,0-2.422,1.333-5.336,1.333h-2.669c-2.406,0-6.669-7.721-6.669-8.671v-8.003c0-3.454,3.161-7.214,5.336-8.672v-3.333 l3.002-3.052l1.667-0.284c3.579,0,3.154-2,5.336-2H49.4v4.669L56,43.532l0.622-2.848c2.991,0.701,3.769,2.032,7.454,2.032h1.333 c2.531,0,2.667-3.358,2.667-6.002l-5.343,0.528l-2.324-5.064l-2.311,0.615c0.415,1.812,0.642,1.059,0.642,2.587 c0,0.9-0.741,1-1.335,1.334l-2.311-5.865l-4.969-3.549l-0.66,0.648l4.231,4.452c-0.562,1.597-0.628,6.209-2.961,2.979l2.182-1.05 l-5.438-5.699l-3.258,1.274l-3.216,3.08c-0.336,2.481-1.012,3.729-3.608,3.729c-1.728,0-0.685-0.447-3.336-0.667v-6.669h6.002 l-1.945-4.442l-0.721,0.44V24.04l9.747-4.494c-0.184-1.399-0.408-0.649-0.408-2.175c0-0.091,0.655-1.322,0.667-1.336l2.521,1.565 l-0.603-2.871l-3.889,0.8l-0.722-3.49c3.084-1.624,9.87-7.34,12.028-7.34h2.002c2.107,0,7.751,2.079,8.669,3.333L62.057,7.49 l3.971,3.271l0.381-1.395l2.964-0.812l0.036-1.855h1.336v2L78.314,6.495L78.314,6.495z M116.963,71.835 c-0.154,0.842-0.324,1.676-0.512,2.504l-0.307-2.152L116.963,71.835L116.963,71.835z M115.042,79.398 c-0.147,0.446-0.297,0.894-0.455,1.336h-0.49v-1.336H115.042L115.042,79.398z M11.758,93.18 c-3.624-5.493-6.331-11.641-7.916-18.226l10.821,5.218l0.055,3.229c0,1.186-2.025,3.71-2.667,4.669L11.758,93.18L11.758,93.18z"/></g><path class="sl" d="M16 107L107 16"/></svg>
+        </button>
+        <button type="button" class="titlebar-btn titlebar-fs" id="titlebar-fs" title="Full screen (F11)"><!-- v151 -->
+          <svg viewBox="0 0 16 16" class="tf-enter"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>
+          <svg viewBox="0 0 16 16" class="tf-exit"><path d="M6 2v4H2M10 2v4h4M14 10h-4v4M2 10h4v4"/></svg>
+        </button>
+        <button type="button" class="titlebar-btn titlebar-theme" id="titlebar-theme" title="Light / Dark theme"><!-- v139 Update 2 -->
+          <svg viewBox="0 0 16 16" class="tt-sun"><circle cx="8" cy="8" r="3"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6L13 13M3 13l1.4-1.4M11.6 4.4L13 3"/></svg>
+          <svg viewBox="0 0 16 16" class="tt-moon"><path d="M13.5 9.8A5.8 5.8 0 0 1 6.2 2.5a5.8 5.8 0 1 0 7.3 7.3z"/></svg>
+        </button>
         <button type="button" class="titlebar-btn" id="titlebar-minimize" title="Minimize">
           <svg viewBox="0 0 10 10"><path d="M0.5 5 H9.5"/></svg>
         </button>
@@ -5047,16 +6096,6 @@
           </button>
           <div id="symbol-dropdown-list" class="tf-dropdown-list"></div>
         </div>
-        <!-- v38 layout refresh: the primary chart's own timeframe picker now
-             lives next to the symbol name instead of the far right, so the
-             header reads "what am I looking at" (left) vs. "tools" (right). -->
-        <div id="tf-dropdown" class="tf-dropdown tfx">
-          <button id="tf-dropdown-btn" class="tf-dropdown-btn" type="button" aria-expanded="false">
-            <span class="tf-ic" aria-hidden="true"></span>
-            <span id="tf-dropdown-label">—</span>
-          </button>
-          <div id="tf-dropdown-list" class="tf-dropdown-list"></div>
-        </div>
       </div>
       <div class="header-right">
         <div id="draw-toolbar" class="pill-group tb-group"></div>
@@ -5070,7 +6109,9 @@
           <button id="market-profile-toggle" type="button" title="Market Profile"></button>
           <button id="replay-bar-toggle" type="button" title="Bar Replay"></button>
           <button id="trade-panel-toggle" type="button" title="Trade"></button>
+          <button id="news-panel-toggle" type="button" title="Economic News"></button>
           <button id="objects-panel-toggle" type="button" title="Object Tree"></button>
+          <button id="journal-toggle" type="button" title="Journal Mode"></button>
         </div>
         <span class="tb-sep" aria-hidden="true"></span>
         <!-- Setting (v50) and Log (v59). -->
@@ -5091,6 +6132,16 @@
            growing element the Object Tree panel sits beside. -->
       <div id="chart-panels-row" class="chart-panels-row chart-panels-row-1">
         <div id="chart-panel-1" class="chart-panel chart-panel-primary">
+          <!-- v149: the primary chart's timeframe picker, docked on the chart itself. -->
+          <div class="chart-panel-header">
+            <div id="tf-dropdown" class="tf-dropdown tfx tf-dock">
+              <button id="tf-dropdown-btn" class="tf-dropdown-btn" type="button" aria-expanded="false" title="Timeframe">
+                <span class="tf-ic" aria-hidden="true"></span>
+                <span id="tf-dropdown-label">—</span>
+              </button>
+              <div id="tf-dropdown-list" class="tf-dropdown-list"></div>
+            </div>
+          </div>
           <!-- v33.1 Fix 1: everything that used to sit directly in
                #chart-container (and therefore got covered by the panel) now
                lives in this flex-growing wrapper instead; see the CSS comment
@@ -5107,6 +6158,32 @@
       <!-- v33: Object Tree — collapsible panel listing every drawn object,
            with per-object lock/hide/delete and click-to-jump. v33.1: also
            folders (Fix 4), multi-select (Fix 2), and inline rename (Fix 3). -->
+      <!-- v138: Journal Mode panel (structure follows Journal_Mode_Mockup_v160). Logic: js/journal.js -->
+      <div id="journal-panel" class="objects-panel jn-panel">
+        <div class="objects-panel-inner">
+          <div class="objects-panel-header">
+            <span>Journal</span>
+            <span class="jn-pha">
+              <label class="jn-thx"><input type="checkbox" id="journal-trades">Trade history</label>
+              <button type="button" id="journal-import" class="jn-ib" title="Import a journal file (or drop it on this panel)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5V10M5 7.3l3 3 3-3"/><path d="M3 9v3.3c0 .7.5 1.2 1.2 1.2h7.6c.7 0 1.2-.5 1.2-1.2V9"/></svg></button>
+              <button type="button" id="journal-new" class="jn-ib" title="New journal"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></button>
+              <button type="button" id="journal-close" class="jn-ib" title="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
+            </span>
+          </div>
+          <div class="jn-who" id="journal-who"><button type="button" class="jn-cur" id="journal-cur"></button><div class="jn-menu" id="journal-menu"></div></div>
+          <div id="journal-tree"></div>
+          <div id="journal-jp-hint">Click a candle on the chart<br>to set the journal time</div>
+          <div id="journal-ed">
+            <div class="jn-meta"><span class="jn-name" id="journal-time" title="Double-click to edit"></span><span class="jn-mr"><span id="journal-wd"></span></span></div>
+            <div class="jn-edbody">
+              <div id="journal-scroll"><div id="journal-text" contenteditable="false" dir="auto" spellcheck="false" data-ph=""></div></div>
+            </div>
+            <div class="jn-rofoot" id="journal-rofoot" style="display:none"><span class="jn-rotag">Read-only</span><span class="jn-rover" id="journal-rover"></span><button type="button" id="journal-adopt" class="jn-ad" title="Copy this journal into your own journals (editable)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg>Save as mine</button></div>
+            <div class="jn-foot" id="journal-hint"></div>
+          </div>
+        </div>
+      </div>
+      <div id="journal-pick"></div>
       <div id="objects-panel" class="objects-panel">
         <div class="objects-panel-inner">
           <div class="objects-panel-header">
@@ -5120,7 +6197,7 @@
                 </div>
               </span>
               <button type="button" id="objects-panel-new-folder" class="obj-panel-icon-btn" title="New folder"></button>
-              <span class="dcm-close" id="objects-panel-close">✕</span>
+              <span class="dcm-close obj-panel-icon-btn" id="objects-panel-close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></span>
             </span>
           </div>
           <div id="objects-panel-list" class="objects-panel-list"></div>
@@ -5133,7 +6210,6 @@
           <div class="tp-tabs">
             <div class="tp-tab active" data-tab="trade">Trade</div>
             <div class="tp-tab" data-tab="history">History</div>
-            <div class="tp-tab" data-tab="news">News</div>
           </div>
 
           <div class="tp-content" id="tp-tab-trade">
@@ -5225,13 +6301,21 @@
             <div class="tp-list" id="tp-hist-list"></div>
           </div>
 
+        </div>
+      </div>
+
+      <!-- v139 Update 2: News panel (own toggle, right of Trade) -->
+      <div id="news-panel" class="trade-panel">
+        <div class="trade-panel-inner">
+          <div class="objects-panel-header"><span>Economic News</span></div><!-- v139: title like Object Tree -->
           <!-- v111: News tab (see news.js) -->
-          <div class="tp-content" id="tp-tab-news" style="display:none">
+          <div class="tp-content" id="tp-tab-news">
             <div class="nw-head"><span>Expected impact</span><span class="nw-quick"><span data-a="imp-all">All</span><span data-a="imp-none">None</span></span></div>
             <div class="nw-imp" id="nw-imp"></div>
             <div class="nw-head"><span>Currencies</span><span class="nw-quick"><span data-a="cur-all">All</span><span data-a="cur-none">None</span></span></div>
             <div class="nw-cur" id="nw-cur"></div>
             <div class="nw-lists">
+              <div class="nw-off-hint">Economic news switch is off<br>Turn it on from the title bar</div><!-- v139 -->
               <div class="nw-jump">
                 <button type="button" class="nw-jb" id="nw-prev" title="Previous day with news">&#8249;</button>
                 <div class="tp-input-wrap nw-jin" id="nw-jin">
@@ -5558,7 +6642,7 @@
             <div class="canvas-preset-block">
               <div class="sec">Preset</div>
               <div class="canvas-preset-line">
-                <div class="canvas-preset-dropdown" id="canvas-preset-dropdown">
+                <div class="canvas-preset-dropdown" id="canvas-preset-dropdown" data-open-up>
                   <button type="button" class="canvas-preset-dropdown-btn" id="canvas-preset-dropdown-btn">
                     <span id="canvas-preset-dropdown-label">-</span>
                     <span class="caret">▼</span>
@@ -5568,7 +6652,10 @@
                 <button type="button" class="canvas-icon-btn" id="canvas-preset-save" title="Save current Canvas settings as a new preset">+</button>
               </div>
               <div class="canvas-preset-save-box" id="canvas-preset-save-box">
+                <span id="canvas-preset-save-prefix" class="canvas-preset-name-prefix" hidden></span>
                 <input type="text" id="canvas-preset-save-input" class="canvas-preset-name-input" placeholder="Preset name" autocomplete="off" />
+                <button type="button" class="canvas-icon-btn canvas-mode-btn" id="canvas-preset-mode-light" title="Use as LightMode theme"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6L13 13M3 13l1.4-1.4M11.6 4.4L13 3"/></svg></button>
+                <button type="button" class="canvas-icon-btn canvas-mode-btn" id="canvas-preset-mode-dark" title="Use as DarkMode theme"><svg viewBox="0 0 16 16"><path d="M13.5 9.8A5.8 5.8 0 0 1 6.2 2.5a5.8 5.8 0 1 0 7.3 7.3z"/></svg></button>
                 <button type="button" class="canvas-icon-btn" id="canvas-preset-save-confirm" title="Save">✓</button>
                 <button type="button" class="canvas-icon-btn canvas-icon-btn-danger" id="canvas-preset-save-cancel" title="Cancel">✕</button>
               </div>
@@ -5624,6 +6711,7 @@
             <div class="tbl">
               <div class="tr sess head"><span></span><span>Name</span><span>Start</span><span>End</span><span>Timezone</span><span>Color</span><span></span></div>
               <div class="tbl-scroll sc" id="sess-rows"></div>
+              <div class="sess-off-hint">Sessions switch is off<br>Turn it on from the title bar</div><!-- v152 -->
             </div>
             <div class="tzb-status" id="sess-tz-hint"></div>
             <div class="btns"><button type="button" class="sess-add-btn" id="sess-add">+ Add Session</button></div>
@@ -5730,7 +6818,6 @@
        full editor above when the right-clicked object is part of a
        multi-selection. -->
   <div id="draw-group-context-menu" class="draw-context-menu draw-group-context-menu">
-    <div class="dcm-group-item" id="dcmg-hide">Hide</div>
     <div class="dcm-group-item" id="dcmg-lock">Lock</div>
     <div class="dcm-group-item dcm-group-item-danger" id="dcmg-delete">Delete</div>
   </div>
@@ -5752,57 +6839,15 @@
         <button type="button" class="dcm-header-btn" id="dcm-close" title="Close"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
       </span>
     </div>
-    <!-- v70.7 Update 1/2: Timeframes panel — sits right under the header for
-         every object type. Three rows (Seconds/Minutes/Hours), each with a
-         group checkbox and three timeframe pills; collapsible via the header
-         caret, open by default. Also the editor for "Timeframe Based Hidden
-         or Show" — a pill's on/off state is the object's per-timeframe
-         visibility. The Auto pill only flips Auto on/off (JS stops the click
-         from reaching the header's collapse toggle). -->
-    <div class="dcm-tf-section" id="dcm-tf-section">
-      <div class="dcm-tf-header" id="dcm-tf-header">
-        <span class="dcm-tf-header-left">
-          <span class="dcm-tf-clock-icon" id="dcm-tf-clock-icon"></span>
-          <span class="dcm-tf-title">Timeframes</span>
-        </span>
-        <span class="dcm-tf-caret" id="dcm-tf-caret">▼</span>
-      </div>
-      <div class="dcm-tf-body" id="dcm-tf-body">
-        <div class="dcm-tf-row" data-group="seconds">
-          <label class="dcm-tf-row-check">
-            <input type="checkbox" class="dcm-tf-group-checkbox" data-group="seconds" />
-            <span>Seconds</span>
-          </label>
-          <div class="dcm-tf-pills">
-            <button type="button" class="dcm-tf-pill" data-tf="1">1s</button>
-            <button type="button" class="dcm-tf-pill" data-tf="5">5s</button>
-            <button type="button" class="dcm-tf-pill" data-tf="15">15s</button>
-          </div>
-        </div>
-        <div class="dcm-tf-row" data-group="minutes">
-          <label class="dcm-tf-row-check">
-            <input type="checkbox" class="dcm-tf-group-checkbox" data-group="minutes" />
-            <span>Minutes</span>
-          </label>
-          <div class="dcm-tf-pills">
-            <button type="button" class="dcm-tf-pill" data-tf="60">1m</button>
-            <button type="button" class="dcm-tf-pill" data-tf="300">5m</button>
-            <button type="button" class="dcm-tf-pill" data-tf="900">15m</button>
-          </div>
-        </div>
-        <div class="dcm-tf-row" data-group="hours">
-          <label class="dcm-tf-row-check">
-            <input type="checkbox" class="dcm-tf-group-checkbox" data-group="hours" />
-            <span>Hours</span>
-          </label>
-          <div class="dcm-tf-pills">
-            <button type="button" class="dcm-tf-pill" data-tf="3600">1h</button>
-            <button type="button" class="dcm-tf-pill" data-tf="14400">4h</button>
-            <button type="button" class="dcm-tf-pill" data-tf="86400">1D</button>
-          </div>
-        </div>
-      </div>
+    <!-- v143: tab bar (Style / Position / Timeframes) — shown only for objects
+         already moved to the new design (see NEW_DESIGN in drawing-context-menu.js). -->
+    <div class="dcm-tabs" id="dcm-tabs">
+      <button type="button" class="dcm-tab on" data-p="style">Style</button>
+      <button type="button" class="dcm-tab" data-p="position">Position</button>
+      <button type="button" class="dcm-tab" data-p="tf">Timeframes</button>
     </div>
+    <div class="dcm-panes" id="dcm-panes">
+    <div class="dcm-pane on" data-p="style">
     <!-- v37 Fix 2: style presets — a themed dropdown (each row has its own
          modify/trash icons) and an inline "save as" row instead of a native
          window.prompt(). -->
@@ -5897,29 +6942,6 @@
         Enable Description
       </label>
     </div>
-    <!-- Time / price fields. JS shows only the rows that apply to the
-         selected object type and hides this whole section when none do. -->
-    <div class="dcm-section" id="dcm-time-section">
-      <div class="dcm-g dcm-g3" id="dcm-vline-time-row">
-        <span class="dcm-lab">Time</span>
-        <input type="text" id="dcm-vline-time-date" class="dcm-in dcm-num" placeholder="YYYY-MM-DD" inputmode="numeric" autocomplete="off" />
-        <input type="text" id="dcm-vline-time-time" class="dcm-in dcm-num" placeholder="HH:MM:SS" inputmode="numeric" autocomplete="off" />
-      </div>
-      <div class="dcm-g dcm-g3" id="dcm-hline-price-row">
-        <span class="dcm-lab">Price</span>
-        <input type="text" id="dcm-hline-price" class="dcm-in dcm-num dcm-span2" placeholder="Price" inputmode="decimal" autocomplete="off" />
-      </div>
-      <div class="dcm-g dcm-g3" id="dcm-time-from-row">
-        <span class="dcm-lab">Start Time</span>
-        <input type="text" id="dcm-time-from-date" class="dcm-in dcm-num" placeholder="YYYY-MM-DD" inputmode="numeric" autocomplete="off" />
-        <input type="text" id="dcm-time-from-time" class="dcm-in dcm-num" placeholder="HH:MM:SS" inputmode="numeric" autocomplete="off" />
-      </div>
-      <div class="dcm-g dcm-g3" id="dcm-time-to-row">
-        <span class="dcm-lab">End Time</span>
-        <input type="text" id="dcm-time-to-date" class="dcm-in dcm-num" placeholder="YYYY-MM-DD" inputmode="numeric" autocomplete="off" />
-        <input type="text" id="dcm-time-to-time" class="dcm-in dcm-num" placeholder="HH:MM:SS" inputmode="numeric" autocomplete="off" />
-      </div>
-    </div>
     <!-- v108: Text (trend / horizontal / vertical line only; shown by JS).
          Row = font size, placement (Top/Middle/Bottom), position on the line;
          the textarea below is the same text the chart edits inline. -->
@@ -5942,6 +6964,101 @@
       </div>
       <textarea id="dcm-text-area" class="dcm-in dcm-text-area" rows="3" placeholder="Add text" autocomplete="off" spellcheck="false"></textarea>
     </div>
+    </div>
+    <div class="dcm-pane" data-p="position">
+    <!-- Time / price fields. JS shows only the rows that apply to the
+         selected object type and hides this whole section when none do. -->
+    <div class="dcm-section" id="dcm-time-section">
+      <div class="dcm-g dcm-g3" id="dcm-vline-time-row">
+        <span class="dcm-lab">Time</span>
+        <input type="text" id="dcm-vline-time-date" class="dcm-in dcm-num" placeholder="YYYY-MM-DD" inputmode="numeric" autocomplete="off" />
+        <input type="text" id="dcm-vline-time-time" class="dcm-in dcm-num" placeholder="HH:MM:SS" inputmode="numeric" autocomplete="off" />
+      </div>
+      <div class="dcm-g dcm-g3" id="dcm-hline-price-row">
+        <span class="dcm-lab">Price</span>
+        <input type="text" id="dcm-hline-price" class="dcm-in dcm-num dcm-span2" placeholder="Price" inputmode="decimal" autocomplete="off" />
+      </div>
+      <div class="dcm-g dcm-g3" id="dcm-time-from-row">
+        <span class="dcm-lab">Start Time</span>
+        <input type="text" id="dcm-time-from-date" class="dcm-in dcm-num" placeholder="YYYY-MM-DD" inputmode="numeric" autocomplete="off" />
+        <input type="text" id="dcm-time-from-time" class="dcm-in dcm-num" placeholder="HH:MM:SS" inputmode="numeric" autocomplete="off" />
+      </div>
+      <div class="dcm-g dcm-g3" id="dcm-time-to-row">
+        <span class="dcm-lab">End Time</span>
+        <input type="text" id="dcm-time-to-date" class="dcm-in dcm-num" placeholder="YYYY-MM-DD" inputmode="numeric" autocomplete="off" />
+        <input type="text" id="dcm-time-to-time" class="dcm-in dcm-num" placeholder="HH:MM:SS" inputmode="numeric" autocomplete="off" />
+      </div>
+          <div class="dcm-rect-price" id="dcm-rect-price-rows">
+        <div class="dcm-hr"></div>
+        <div class="dcm-g dcm-g3">
+          <span class="dcm-lab">Top Price</span>
+          <input type="text" id="dcm-rect-top" class="dcm-in dcm-num dcm-span2" placeholder="Top price" inputmode="decimal" autocomplete="off" />
+        </div>
+        <div class="dcm-g dcm-g3">
+          <span class="dcm-lab">Bottom Price</span>
+          <input type="text" id="dcm-rect-bottom" class="dcm-in dcm-num dcm-span2" placeholder="Bottom price" inputmode="decimal" autocomplete="off" />
+        </div>
+      </div>
+    </div>
+    </div>
+    <div class="dcm-pane" data-p="tf">
+    <!-- v70.7 Update 1/2: Timeframes panel — sits right under the header for
+         every object type. Three rows (Seconds/Minutes/Hours), each with a
+         group checkbox and three timeframe pills; collapsible via the header
+         caret, open by default. Also the editor for "Timeframe Based Hidden
+         or Show" — a pill's on/off state is the object's per-timeframe
+         visibility. The Auto pill only flips Auto on/off (JS stops the click
+         from reaching the header's collapse toggle). -->
+    <div class="dcm-tf-section" id="dcm-tf-section">
+      <div class="dcm-tf-header" id="dcm-tf-header">
+        <span class="dcm-tf-header-left">
+          <span class="dcm-tf-clock-icon" id="dcm-tf-clock-icon"></span>
+          <span class="dcm-tf-title">Timeframes</span>
+        </span>
+        <span class="dcm-tf-caret" id="dcm-tf-caret">▼</span>
+      </div>
+      <div class="dcm-tf-quick" id="dcm-tf-quick">
+        <button type="button" class="dcm-tf-qa" data-q="all">All</button>
+        <button type="button" class="dcm-tf-qa" data-q="cur">Only current</button>
+      </div>
+      <div class="dcm-tf-body" id="dcm-tf-body">
+        <div class="dcm-tf-row" data-group="seconds">
+          <label class="dcm-tf-row-check">
+            <input type="checkbox" class="dcm-tf-group-checkbox" data-group="seconds" />
+            <span>Seconds</span>
+          </label>
+          <div class="dcm-tf-pills">
+            <button type="button" class="dcm-tf-pill" data-tf="1">1s</button>
+            <button type="button" class="dcm-tf-pill" data-tf="5">5s</button>
+            <button type="button" class="dcm-tf-pill" data-tf="15">15s</button>
+          </div>
+        </div>
+        <div class="dcm-tf-row" data-group="minutes">
+          <label class="dcm-tf-row-check">
+            <input type="checkbox" class="dcm-tf-group-checkbox" data-group="minutes" />
+            <span>Minutes</span>
+          </label>
+          <div class="dcm-tf-pills">
+            <button type="button" class="dcm-tf-pill" data-tf="60">1m</button>
+            <button type="button" class="dcm-tf-pill" data-tf="300">5m</button>
+            <button type="button" class="dcm-tf-pill" data-tf="900">15m</button>
+          </div>
+        </div>
+        <div class="dcm-tf-row" data-group="hours">
+          <label class="dcm-tf-row-check">
+            <input type="checkbox" class="dcm-tf-group-checkbox" data-group="hours" />
+            <span>Hours</span>
+          </label>
+          <div class="dcm-tf-pills">
+            <button type="button" class="dcm-tf-pill" data-tf="3600">1h</button>
+            <button type="button" class="dcm-tf-pill" data-tf="14400">4h</button>
+            <button type="button" class="dcm-tf-pill" data-tf="86400">1D</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    </div>
+    </div>
     <button type="button" class="dcm-unlock" id="dcm-unlock">Unlock object</button>
   </div>
 
@@ -5961,7 +7078,9 @@
 <script src="js/drawing-persistence.js"></script>
 <script src="js/object-panel.js"></script>
 <script src="js/trade-panel.js"></script>
+<script src="js/ui-toggles.js"></script>
 <script src="js/news.js"></script>
+<script src="js/journal.js"></script>
 <script src="js/trade-lines.js"></script>
 <script src="js/trade-hover.js"></script>
 <script src="js/replay-trading.js"></script>
@@ -5972,6 +7091,7 @@
 <script src="js/ruler.js"></script>
 <script src="js/multi-panel.js"></script>
 <script src="js/keyboard-shortcuts.js"></script>
+<script src="js/quick-action.js"></script>
 <script src="js/jump-time.js"></script>
 <script src="js/replay-bar.js"></script>
 <script src="js/economic-news.js"></script>
@@ -5997,6 +7117,7 @@
   document.body.appendChild(tip);
   var cur = null, timer = null;
   function hide() { clearTimeout(timer); tip.classList.remove("show"); cur = null; }
+  [hdr].forEach(function (hdr) { if (!hdr) return;
   hdr.addEventListener("mouseover", function (e) {
     var el = e.target.closest("button[title], button[data-tip]");
     if (!el || el === cur || el.disabled) return;
@@ -6025,6 +7146,7 @@
     if (el && el === cur && !el.contains(e.relatedTarget)) hide();
   });
   hdr.addEventListener("mousedown", hide);
+  });
 })();
 </script>
 </body>

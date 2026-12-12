@@ -4,53 +4,71 @@
 <meta charset="UTF-8" />
 <title>MetaTrader Tick Explorer - Get Started</title>
 <style>
+  /* Fonts: same bundled Inter files the main window uses (web/vendor/fonts) */
+  @font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: block; src: url("vendor/fonts/inter-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-style: normal; font-weight: 500; font-display: block; src: url("vendor/fonts/inter-latin-500-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-style: normal; font-weight: 600; font-display: block; src: url("vendor/fonts/inter-latin-600-normal.woff2") format("woff2"); }
+
+  /* Theme: matches the splash artwork (indigo gradient + violet accent) */
   :root {
-    --bg: #0a0e17;
-    --panel: #0d1220;
-    --border: #1e2531;
-    --text: #e6e9ef;
-    --muted: #7d8697;
-    --gold: #f0b429;
+    --bg: #0f0b2c;
+    --bg-deep: #09071e;
+    --panel: rgba(255,255,255,.028);
+    --field: #120e35;
+    --border: #2a2560;
+    --line: #241f56;
+    --text: #ffffff;
+    --body: #b9b6e0;
+    --lede: #a9a6d6;
+    --muted: #8582b8;
+    --gold: #9490ff;              /* accent (name kept for the shared markup) */
+    --gold-soft: rgba(148,144,255,.14);
+    --gold-faint: rgba(148,144,255,.08);
+    --on-accent: #0f0b2c;
     --up: #3fb68b;
     --down: #e5484d;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body {
-    background: var(--bg); color: var(--text);
-    font: 14px/1.55 "Segoe UI", system-ui, sans-serif;
+    color: var(--text);
+    font: 14px/1.55 "Inter", "Segoe UI", system-ui, sans-serif;
     display: flex; overflow: hidden; user-select: none;
+    background:
+      radial-gradient(90% 45% at 0% 0%, rgba(84,80,190,.8) 0%, rgba(52,46,140,.42) 32%, rgba(20,16,60,0) 70%),
+      linear-gradient(170deg, #14103a 0%, var(--bg) 55%, var(--bg-deep) 100%);
   }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-thumb { background: #232b3a; border-radius: 6px; }
+  ::-webkit-scrollbar-thumb { background: #2f2a68; border-radius: 6px; }
   ::-webkit-scrollbar-track { background: transparent; }
 
   /* ---------------- sidebar ---------------- */
   #sidebar {
     width: 300px; flex: 0 0 300px; background: var(--panel);
+    border-right: 1px solid var(--line);
     padding: 28px 26px; display: flex; flex-direction: column;
   }
-  #brand { display: flex; align-items: center; gap: 10px; margin-bottom: 44px; }
-  #brand img { width: 34px; height: 34px; }
-  #brand span { font-size: 15px; font-weight: 600; letter-spacing: .2px; }
+  #brand { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; margin-bottom: 40px; }
+  #brand img { width: 84px; height: 84px; filter: drop-shadow(0 8px 16px rgba(0,0,0,.45)); }
+  #brand span { font-size: 16px; font-weight: 600; letter-spacing: -.01em; color: #fff; }
   .step { display: flex; gap: 14px; position: relative; padding-bottom: 26px; }
   .step:last-child { padding-bottom: 0; }
   .step::after {
     content: ""; position: absolute; left: 17px; top: 36px; bottom: 4px;
-    width: 1px; background: #242c3b;
+    width: 1px; background: var(--line);
   }
   .step:last-child::after { display: none; }
   .step .dot {
     width: 34px; height: 34px; flex: 0 0 34px; border-radius: 50%;
-    border: 1px solid #2c3446; background: #151b28; color: var(--muted);
+    border: 1px solid #332d70; background: #17123f; color: var(--muted);
     display: flex; align-items: center; justify-content: center;
     font-size: 13px; font-weight: 600; z-index: 1; transition: .18s;
   }
-  .step .label { font-size: 15px; color: #aeb6c4; }
+  .step .label { font-size: 15px; color: var(--lede); }
   .step .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
-  .step.active .dot { background: var(--gold); border-color: var(--gold); color: #10141d; }
+  .step.active .dot { background: var(--gold); border-color: var(--gold); color: var(--on-accent); box-shadow: 0 0 0 5px rgba(148,144,255,.16); }
   .step.active .label { color: #fff; font-weight: 600; }
-  .step.done .dot { background: rgba(240,180,41,.16); border-color: var(--gold); color: var(--gold); }
+  .step.done .dot { background: var(--gold-soft); border-color: var(--gold); color: var(--gold); }
   .step.done::after { background: var(--gold); opacity: .5; }
 
   /* ---------------- content ---------------- */
@@ -58,26 +76,27 @@
   #topbar { height: 52px; display: flex; align-items: center; justify-content: flex-end; padding: 0 18px; }
   #drag { flex: 1; height: 100%; }
   #close {
-    width: 34px; height: 34px; border: 0; background: transparent; color: #8b93a3;
+    width: 34px; height: 34px; border: 0; background: transparent; color: var(--muted);
     font-size: 20px; line-height: 1; cursor: pointer; border-radius: 6px;
   }
   #close:hover { background: rgba(229,72,77,.18); color: #fff; }
   #pane { flex: 1; overflow: auto; padding: 8px 56px 16px 56px; }
-  .eyebrow { color: var(--gold); letter-spacing: 2px; font-size: 12px; font-weight: 700; }
-  h1 { font-size: 46px; line-height: 1.12; margin: 14px 0 0; font-weight: 700; }
+  .eyebrow { color: var(--gold); letter-spacing: 2px; font-size: 12px; font-weight: 600; }
+  h1 { font-size: 46px; line-height: 1.1; margin: 14px 0 0; font-weight: 600; letter-spacing: -.035em; color: #fff; }
   h1 .accent { color: var(--gold); }
-  .lede { color: #9aa3b2; margin-top: 14px; font-size: 15px; }
-  h2 { font-size: 26px; margin: 10px 0 6px; }
-  p { margin: 10px 0; color: #b6bdc9; }
-  ul { color: #b6bdc9; margin: 10px 0; padding-left: 20px; }
+  .lede { color: var(--lede); margin-top: 14px; font-size: 15px; }
+  h2 { font-size: 26px; margin: 10px 0 6px; font-weight: 600; letter-spacing: -.025em; color: #fff; }
+  p { margin: 10px 0; color: var(--body); }
+  p b, li b, .note b { color: #fff; font-weight: 600; }
+  ul { color: var(--body); margin: 10px 0; padding-left: 20px; }
   li { margin: 6px 0; }
-  code { background: #161d2b; padding: 1px 6px; border-radius: 4px; color: var(--gold); }
+  code { background: #1b1648; padding: 1px 6px; border-radius: 4px; color: #bdbaff; }
   .note {
-    border-left: 3px solid var(--gold); background: rgba(240,180,41,.07);
-    padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 14px 0; color: #cdd4df;
+    border-left: 3px solid var(--gold); background: var(--gold-faint);
+    padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 14px 0; color: #cfcdee;
   }
-  .error { border-left-color: var(--down); background: rgba(229,72,77,.09); }
-  .ok { border-left-color: var(--up); background: rgba(63,182,139,.09); }
+  .error { border-left-color: var(--down); background: rgba(229,72,77,.10); }
+  .ok { border-left-color: var(--up); background: rgba(63,182,139,.10); }
 
   img#prepare-img {
     display: block; width: 100%; max-width: 420px; height: auto;
@@ -85,59 +104,62 @@
   }
 
   /* v72: Root Project Folder picker (Preparation step) */
-  #root-label { font-size: 15px; font-weight: 600; margin: 22px 0 2px; }
+  #root-label { font-size: 15px; font-weight: 600; margin: 22px 0 2px; color: #fff; }
   #root-sub { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
   #root-row { display: flex; gap: 10px; }
   #root-path {
     flex: 1; padding: 11px 14px; border-radius: 8px; border: 1px solid var(--border);
-    background: #0f1523; color: var(--text); font-size: 13px; overflow: hidden;
+    background: var(--field); color: var(--text); font-size: 13px; overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap;
   }
   #root-browse {
     flex: 0 0 auto; width: 44px; border-radius: 8px; border: 1px solid var(--gold);
-    background: rgba(240,180,41,.12); color: var(--gold); font-size: 16px; cursor: pointer;
+    background: var(--gold-soft); color: var(--gold); font-size: 16px; cursor: pointer;
   }
-  #root-browse:hover { background: rgba(240,180,41,.2); }
+  #root-browse:hover { background: rgba(148,144,255,.24); }
   #root-browse:disabled { opacity: .5; cursor: default; }
 
   /* symbol picker */
   #symbol-search {
     width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
-    background: #0f1523; color: var(--text); outline: none; margin: 12px 0 10px;
+    background: var(--field); color: var(--text); outline: none; margin: 12px 0 10px;
+    font: inherit;
   }
-  #symbol-search:focus { border-color: var(--gold); }
+  #symbol-search::placeholder { color: var(--muted); }
+  #symbol-search:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(148,144,255,.16); }
   #symbol-list {
     max-height: 250px; overflow: auto; border: 1px solid var(--border); border-radius: 10px;
-    background: #0f1523;
+    background: var(--field);
   }
   .sym {
-    display: flex; gap: 12px; padding: 9px 14px; cursor: pointer; border-bottom: 1px solid #141b28;
+    display: flex; gap: 12px; padding: 9px 14px; cursor: pointer; border-bottom: 1px solid #1c1745;
   }
   .sym:hover { background: rgba(255,255,255,.04); }
-  .sym.sel { background: rgba(240,180,41,.14); }
-  .sym .n { flex: 0 0 150px; font-weight: 600; }
+  .sym.sel { background: rgba(148,144,255,.18); }
+  .sym .n { flex: 0 0 150px; font-weight: 600; color: #fff; }
   .sym .d { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* ---------------- footer ---------------- */
   #footer { display: flex; align-items: center; padding: 18px 56px 30px; gap: 16px; }
   #dots { display: flex; gap: 9px; flex: 1; }
-  #dots i { width: 8px; height: 8px; border-radius: 50%; background: #2a3243; display: block; }
+  #dots i { width: 8px; height: 8px; border-radius: 50%; background: #302a68; display: block; }
   #dots i.on { background: var(--gold); }
   button.primary {
-    background: var(--gold); color: #10141d; border: 0; border-radius: 8px;
-    padding: 13px 30px; font-size: 15px; font-weight: 600; cursor: pointer;
+    background: var(--gold); color: var(--on-accent); border: 0; border-radius: 8px;
+    padding: 13px 30px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
     display: inline-flex; align-items: center; gap: 10px;
+    box-shadow: 0 6px 20px rgba(148,144,255,.22);
   }
-  button.primary:hover { filter: brightness(1.07); }
-  button.primary:disabled { opacity: .5; cursor: default; filter: none; }
+  button.primary:hover { filter: brightness(1.08); }
+  button.primary:disabled { opacity: .5; cursor: default; filter: none; box-shadow: none; }
   button.ghost {
-    background: transparent; color: #c3cad6; border: 1px solid var(--border);
-    border-radius: 8px; padding: 12px 22px; font-size: 14px; cursor: pointer;
+    background: transparent; color: var(--lede); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px 22px; font: inherit; font-size: 14px; cursor: pointer;
   }
   button.ghost:hover { background: rgba(255,255,255,.05); }
   button.danger { background: var(--down); color: #fff; }
   .spin {
-    width: 14px; height: 14px; border: 2px solid rgba(16,20,29,.35); border-top-color: #10141d;
+    width: 14px; height: 14px; border: 2px solid rgba(15,11,44,.35); border-top-color: var(--on-accent);
     border-radius: 50%; animation: sp .7s linear infinite; display: inline-block;
   }
   @keyframes sp { to { transform: rotate(360deg); } }
@@ -147,7 +169,7 @@
 <body>
   <div id="sidebar" class="drag-area">
     <div id="brand">
-      <img src="assets/icon.svg" alt="" />
+      <img src="assets/logo.svg" alt="" />
       <span id="brand-title">MetaTrader Tick Explorer</span>
     </div>
     <div id="steps"></div>

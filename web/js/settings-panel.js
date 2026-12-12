@@ -158,7 +158,7 @@
       var m = modal.getBoundingClientRect();
       var bottom = Math.min(m.bottom, window.innerHeight) - EDGE;
       list.style.maxHeight = "none";
-      var natural = Math.min(list.scrollHeight + 2, MAX_H);
+      var natural = Math.min(list.scrollHeight + 2, wrap.hasAttribute("data-open-up") ? 520 : MAX_H);
       // Always opens DOWNWARD. If the free space below is smaller than the
       // list, the list is cut to that space and scrolls inside itself.
       var below = bottom - b.bottom - GAP;
@@ -167,6 +167,17 @@
       list.style.left = b.left + "px";
       list.style.width = b.width + "px";
       list.style.right = "auto";
+      if (wrap.hasAttribute("data-open-up")) {
+        // Canvas Preset list opens UPWARD (more room): anchored above the button,
+        // fitted to the free space between the modal's top and the button.
+        var m2 = Math.max(m.top, 0) + EDGE;
+        var above = b.top - GAP - m2;
+        var roomUp = Math.max(MIN_H, Math.min(natural, above, 520));
+        list.style.top = "auto";
+        list.style.bottom = (window.innerHeight - b.top + GAP) + "px";
+        list.style.maxHeight = roomUp + "px";
+        return;
+      }
       list.style.bottom = "auto";
       list.style.top = (b.bottom + GAP) + "px";
       list.style.maxHeight = room + "px";

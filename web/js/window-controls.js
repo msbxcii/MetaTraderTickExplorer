@@ -38,7 +38,49 @@
     }
   }
 
+  // v151: full screen (F11 / button / Esc). Title bar hides; moving the mouse to the
+  // top edge slides it back in; the window keeps covering the taskbar until exit.
+  let fs = false;
+  function setFullscreen(on) {
+    on = !!on;
+    if (on === fs) return;
+    fs = on;
+    document.body.classList.toggle("fs-mode", on);
+    document.body.classList.remove("fs-reveal");
+    const b = document.getElementById("titlebar-fs");
+    if (b) b.title = on ? "Exit full screen (F11 / Esc)" : "Full screen (F11)";
+    callApi("window_set_fullscreen", on);
+  }
+  function initFullscreen() {
+    const b = document.getElementById("titlebar-fs");
+    if (b) b.addEventListener("click", () => setFullscreen(!fs));
+    document.addEventListener("mousemove", (e) => {
+      if (!fs) return;
+      const r = document.body.classList.contains("fs-reveal");
+      if (!r && e.clientY <= 2) {
+        const hd = document.querySelector("header");  // v151: cover the tool row exactly
+        if (hd) document.body.style.setProperty("--fs-tb-h", hd.getBoundingClientRect().height + "px");
+        document.body.classList.add("fs-reveal");
+      } else if (r && e.clientY > parseFloat(document.body.style.getPropertyValue("--fs-tb-h") || 40) + 4) document.body.classList.remove("fs-reveal");
+    }, { capture: true, passive: true });
+    document.documentElement.addEventListener("mouseleave", () => {
+      if (fs) document.body.classList.remove("fs-reveal");
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "F11") { e.preventDefault(); setFullscreen(!fs); }
+    }, true);
+    window.addEventListener("keydown", (e) => {   // runs after the other Esc handlers
+      if (e.key !== "Escape" || !fs || e.defaultPrevented) return;
+      const t = e.target, tag = t && t.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || (t && t.isContentEditable)) return;
+      const A = window.App;
+      if (A && ((A.currentTool && A.currentTool !== "cursor") || (A.MultiPanel && A.MultiPanel.isMaximized && A.MultiPanel.isMaximized()))) return;
+      setFullscreen(false);
+    });
+  }
+
   function toggleMaximize() {
+    if (fs) { setFullscreen(false); return; }
     callApi("window_toggle_maximize").then((isMaximized) => {
       if (typeof isMaximized === "boolean") setMaximizeIcon(isMaximized);
     });
@@ -50,6 +92,8 @@
     const close = document.getElementById("titlebar-close");
     const drag = document.getElementById("titlebar-drag");
     if (min) min.addEventListener("click", () => callApi("window_minimize"));
+    const th = document.getElementById("titlebar-theme");  // v139 Update 2
+    if (th) th.addEventListener("click", () => { if (window.App && App.CanvasSettings && App.CanvasSettings.toggleTheme) App.CanvasSettings.toggleTheme(); });
     if (max) max.addEventListener("click", toggleMaximize);
     if (close) close.addEventListener("click", () => callApi("window_close"));
   }
@@ -77,6 +121,7 @@
       // Left button only; the titlebar controls live outside this element.
       if (e.button !== 0) return;
       e.preventDefault();
+      if (fs) return;  // v151
       // v136: double-click maximizes; single press uses the native move loop
       // (Snap, FancyZones), with the manual drag below as fallback.
       if (e.detail >= 2) { toggleMaximize(); return; }
@@ -179,6 +224,7 @@
     initWindowDrag();
     initMaximizeIconSync();
     initResizeGrips();
+    initFullscreen();  // v151
   }
 
   if (document.readyState === "loading") {

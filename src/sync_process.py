@@ -598,6 +598,62 @@ def _collect_trade_history(mt5, period, symbol=None):
     return {"trades": trades, "broker_now": broker_now}
 
 
+def _collect_journal_open(mt5, symbol=None):
+    """v138: still-open positions of `symbol` (entry point only, no result yet)."""
+    try:
+        ps = (mt5.positions_get(symbol=symbol) if symbol else mt5.positions_get()) or ()
+    except Exception:
+        ps = ()
+    return [{"position_id": int(p.ticket), "type": int(p.type), "price_open": float(p.price_open),
+             "time_open": int(p.time)} for p in ps if int(p.type) in (0, 1)]
+
+
+def _collect_journal_trades(mt5, t_from, t_to, symbol=None):
+    """v138: closed trades of `symbol` whose open..close span touches
+    [t_from, t_to] (BROKER time stamps, like every other time in this app).
+    Same one-row-per-position shape as _collect_trade_history; the query is
+    padded by a day each side because MT5 deal stamps are server-time epochs."""
+    pad = 86400
+    deals = mt5.history_deals_get(
+        datetime.fromtimestamp(max(0, t_from - pad), tz=timezone.utc),
+        datetime.fromtimestamp(t_to + pad, tz=timezone.utc),
+    )
+    if deals is None:
+        return {"trades": [], "from": t_from, "to": t_to, "error": "History unavailable"}
+    open_list = _collect_journal_open(mt5, symbol)   # v138: open trades are sent apart (no result yet)
+    open_ids = {o["position_id"] for o in open_list}
+    by_pos = {}
+    for d in deals:
+        if int(d.type) not in (0, 1) or not d.position_id:
+            continue
+        if symbol and d.symbol != symbol:
+            continue
+        if int(d.position_id) in open_ids:
+            continue
+        g = by_pos.setdefault(int(d.position_id), {"in": [], "out": [], "profit": 0.0, "costs": 0.0})
+        g["profit"] += float(d.profit)
+        g["costs"] += float(d.swap) + float(d.commission) + float(getattr(d, "fee", 0.0))
+        (g["in"] if int(d.entry) == 0 else g["out"]).append(d)
+    trades = []
+    for pid, g in by_pos.items():
+        if not g["out"] or not g["in"]:
+            continue
+        first_in = min(g["in"], key=lambda x: x.time_msc)
+        last_out = max(g["out"], key=lambda x: x.time_msc)
+        t_open, t_close = int(first_in.time), int(last_out.time)
+        if t_close < t_from or t_open > t_to:
+            continue
+        vol_out = sum(float(x.volume) for x in g["out"])
+        close_px = sum(float(x.price) * float(x.volume) for x in g["out"]) / vol_out if vol_out else float(last_out.price)
+        trades.append({
+            "position_id": pid, "type": int(first_in.type),
+            "price_open": float(first_in.price), "price_close": close_px,
+            "profit": round(g["profit"], 2), "costs": round(g["costs"], 2),
+            "time_open": t_open, "time_close": t_close,
+        })
+    return {"trades": trades, "open": open_list, "from": t_from, "to": t_to}
+
+
 def run(db_path, live_queue, stop_event, backfill_cmd_queue=None, symbol=None, expected_server=None, log_lock=None, session_log_queue=None):
     """Entry point executed inside the child process. Must stay picklable-
     argument-friendly: db_path is a str, live_queue/stop_event are
@@ -1130,6 +1186,21 @@ def run(db_path, live_queue, stop_event, backfill_cmd_queue=None, symbol=None, e
                         trade_state["last_poll"] = 0.0
                         poll_trade_positions()
                         push_specs(force=True)
+                    elif cmd_type == "journal_trades_request" and cmd.get("open_only"):  # v138: cheap open-positions refresh
+                        try:
+                            data = {"open": _collect_journal_open(mt5, symbol), "open_only": True}
+                        except Exception as e:
+                            logger.debug(f"journal open failed: {e}")
+                            data = None
+                        if data is not None:
+                            push_msg({"type": "journal_trades", "data": data})
+                    elif cmd_type == "journal_trades_request":  # v138
+                        try:
+                            data = _collect_journal_trades(mt5, int(cmd.get("from") or 0), int(cmd.get("to") or 0), symbol=symbol)
+                        except Exception as e:
+                            logger.debug(f"journal trades failed: {e}")
+                            data = {"trades": [], "from": cmd.get("from"), "to": cmd.get("to"), "error": "History unavailable"}
+                        push_msg({"type": "journal_trades", "data": data})
                     elif cmd_type == "trade_history_request":
                         try:
                             data = _collect_trade_history(mt5, cmd.get("period") or "week", symbol=symbol)

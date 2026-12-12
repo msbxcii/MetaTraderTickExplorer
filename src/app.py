@@ -5,7 +5,32 @@ import os
 import queue
 import sys
 import threading
+import time
 import traceback
+
+# v161: startup splash. Must come BEFORE the heavy imports below so it is on
+# screen immediately. Child processes (sync process, Get Started wizard)
+# re-import this module under spawn, hence the MainProcess guard.
+import splash
+
+
+def _wizard_will_run():
+    # v164: same test main() uses before ensure_setup(), made early (stdlib-only
+    # imports, one listdir) so the splash is never shown when the Get Started
+    # wizard is about to open. Any failure -> False (old behaviour: splash).
+    try:
+        import runtime_paths as _rp
+        import setup_state as _ss
+        from config import OUTPUT_DIR as _OUT, SETUP_STATE_DIR as _SSD
+        return _ss.needs_setup(os.path.join(_rp.PROJECT_ROOT, _SSD),
+                               os.path.join(_rp.PROJECT_ROOT, _OUT))
+    except Exception:
+        return False
+
+
+if (mp.current_process().name == "MainProcess" and not splash._is_mp_child()
+        and not _wizard_will_run()):
+    splash.start()
 
 import webview
 
@@ -14,11 +39,13 @@ import candle_cache
 import config
 import get_started
 import runtime_paths
+import setup_state
 import sync_process
 import tick_store
 import symbol_manager
 from chart_bridge import ChartBridge
 from drawing_store import DrawingStore
+from journal_store import JournalStore, JournalShareStore  # v138 / v140
 from style_store import StyleStore
 from canvas_settings_store import CanvasSettingsStore
 from keyboard_shortcuts_store import KeyboardShortcutsStore
@@ -31,10 +58,15 @@ from config import (
     OUTPUT_DIR,
     SYMBOL_LIST_DIR,
     DRAWINGS_DIR,
+    JOURNALS_DIR,
+    JOURNAL_SHARE_DIR,
+    JOURNAL_SHARE_LEGACY_DIR,
     STYLE_SETTINGS_DIR,
     CANVAS_SETTINGS_DIR,
     KEYBOARD_SHORTCUTS_DIR,
+    PANEL_TIMEFRAMES_DIR,  # v151
     APP_CONFIG_DIR,
+    SETUP_STATE_DIR,
     SYNC_PROCESS_WATCHDOG_CHECK_INTERVAL_SECONDS,
     SYNC_PROCESS_RESPAWN_COOLDOWN_SECONDS,
 )
@@ -107,6 +139,8 @@ def _handle_live_queue_message(window, bridge, message, logger, identity_callbac
             window.evaluate_js(f"window.onTradeResult && window.onTradeResult({json.dumps(message.get('data') or {})})")
         elif kind == "trade_specs":  # V84
             window.evaluate_js(f"window.onTradeSpecs && window.onTradeSpecs({json.dumps(message.get('data') or {})})")
+        elif kind == "journal_trades":  # v138: Journal Mode "Trade history" overlay
+            window.evaluate_js(f"window.onJournalTrades && window.onJournalTrades({json.dumps(message.get('data') or {})})")
         elif kind == "trade_history":  # V83: Trade panel History tab
             window.evaluate_js(f"window.onTradeHistory && window.onTradeHistory({json.dumps(message.get('data') or {})})")
         elif kind == "identity":
@@ -341,8 +375,13 @@ def main():
     # returns the requirements are installed, MT5 is reachable, a symbol is
     # chosen and its first days of history are already on disk - the normal
     # offline-first start below then finds real data instead of nothing.
+    # v161: the wizard is its own window: remove the splash first so it never
+    # covers it, and show it again afterwards while the chart loads.
+    if setup_state.needs_setup(os.path.join(_PROJECT_ROOT, SETUP_STATE_DIR), OUTPUT_DIR):
+        splash.close(immediate=True)
     if not get_started.ensure_setup(logger, log_lock):
         return
+    splash.start()  # no-op when it is still showing
 
     # v72: the Get Started wizard (ensure_setup above) runs in its own
     # short-lived child process, and its Root Project Folder picker only
@@ -408,6 +447,10 @@ def main():
     # how the tick database is already per-run/per-symbol.
     drawings_dir = os.path.join(_PROJECT_ROOT, DRAWINGS_DIR)
     drawing_store = DrawingStore(drawings_dir, selected_symbol, logger)
+    # v138: Journal Mode entries -> <project root>/output/journals/<symbol>.json (separate from drawings).
+    journal_store = JournalStore(os.path.join(_PROJECT_ROOT, JOURNALS_DIR), selected_symbol, logger)
+    # v140: journal sharing (author id, imported journals, exported files) -> output/journals/ (same folder as the journals; v141)
+    journal_share_store = JournalShareStore(os.path.join(_PROJECT_ROOT, JOURNAL_SHARE_DIR), logger, os.path.join(_PROJECT_ROOT, JOURNAL_SHARE_LEGACY_DIR))
 
     # v37: drawing-tool style defaults/presets are persisted to
     # <project root>/output/settings/style_settings/style_settings.json — a
@@ -431,6 +474,8 @@ def main():
     keyboard_shortcuts_dir = os.path.join(_PROJECT_ROOT, KEYBOARD_SHORTCUTS_DIR)
     _migrate_settings_file(os.path.join(_PROJECT_ROOT, "output", "keyboard_shortcuts"), keyboard_shortcuts_dir, "keyboard_shortcuts.json", logger)
     keyboard_shortcuts_store = KeyboardShortcutsStore(keyboard_shortcuts_dir, logger)
+    # v151: per-layout panel timeframes (same dumb JSON store, own file).
+    panel_timeframes_store = KeyboardShortcutsStore(os.path.join(_PROJECT_ROOT, PANEL_TIMEFRAMES_DIR), logger, "panel_timeframes.json")
 
     # v52: Setting panel Configuration tab overrides (one override per
     # config.py variable) are persisted to
@@ -488,9 +533,10 @@ def main():
         return new_db_path
 
     bridge = ChartBridge(
-        db_path, logger, drawing_store=drawing_store, style_store=style_store,
+        db_path, logger, drawing_store=drawing_store, journal_store=journal_store, journal_share_store=journal_share_store, style_store=style_store,
         canvas_settings_store=canvas_settings_store,
         keyboard_shortcuts_store=keyboard_shortcuts_store,
+        panel_timeframes_store=panel_timeframes_store,  # v151
         config_store=config_store,
         backfill_cmd_queue=backfill_cmd_queue, symbol=selected_symbol, server=broker_server,
         symbol_list=symbol_list, switch_symbol_callback=switch_runtime_symbol,
@@ -505,18 +551,55 @@ def main():
     # explicitly by window_drag_* in ChartBridge so the custom frame behaves
     # consistently across pywebview backends.
     window_title = app_version.app_title(selected_symbol)
+    # v163: the chart window now always opens MAXIMIZED (work area, taskbar stays
+    # visible); its restored size is the old 1280x820, centred.
+    # With a splash on screen the window is NOT hidden (a hidden WebView2 does
+    # not paint, so the first frame after show() was a black page and the chart
+    # appeared only afterwards). It is created far off-screen instead - visible
+    # to WebView2, so the page loads and paints normally - with exactly the size
+    # of the work area, and is maximized in place when the splash's fixed time
+    # (splash.MIN_VISIBLE_SECONDS) is over: same size, so the page is not
+    # resized and nothing flashes. No readiness checks.
+    use_splash = splash.is_active()
+    _OFFSCREEN = -10000
+    _win_w, _win_h = 1280, 820
+    if use_splash:
+        _wa = splash.work_area_dip()
+        if _wa:
+            _win_w, _win_h = _wa
     window = webview.create_window(
         window_title,
         _INDEX_HTML,
         js_api=bridge,
-        width=1280,
-        height=820,
+        width=_win_w,
+        height=_win_h,
         min_size=(800, 500),
         background_color="#0a0e17",
         frameless=True,
         easy_drag=False,
+        x=_OFFSCREEN if use_splash else None,
+        y=_OFFSCREEN if use_splash else None,
     )
     bridge.set_window(window, title=window_title)
+
+    def _open_maximized():
+        try:
+            window.events.shown.wait(15)           # GUI loop is up
+            if use_splash:
+                time.sleep(splash.remaining_min())  # the splash's fixed time
+            if not splash.place_maximized(bridge._hwnd(), 1280, 820) and use_splash:
+                window.move(0, 0)                  # never leave it off-screen
+        except Exception as e:
+            logger.warning(f"Could not place the main window: {e}")
+            if use_splash:
+                try:
+                    window.move(0, 0)
+                except Exception:
+                    pass
+        finally:
+            if use_splash:
+                splash.close()
+    threading.Thread(target=_open_maximized, daemon=True, name="open-maximized").start()
 
     # --- MT5 connection + tick sync: separate OS process ------------------
     # mt5.initialize() blocks without releasing the GIL, so it must not
