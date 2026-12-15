@@ -38,6 +38,7 @@
   var ready = false;          // a replay date is applied
   var bid = NaN, now = 0;     // replay BID + playhead (broker time)
   var balance = 0, seq = 0;
+  var sid = Date.now().toString(36), sidN = 0;   // v181: one stamp per Replay session - tickets restart at 1 each session, so the Journal needs it to tell sessions apart
   var positions = [], orders = [], trades = [], closes = [];
   var traded = false;         // any trade in this session (balance edit = reset)
   var pushTimer = 0;
@@ -371,6 +372,7 @@
   // ---- session / mode -------------------------------------------------------
   function resetSession() {
     positions = []; orders = []; trades = []; closes = []; traded = false; seq = 0;
+    sid = Date.now().toString(36) + (++sidN);
     balance = Math.max(0, Number(cfg().balance) || 0);
   }
   // v120: in Replay the Risk and Take-profit-lock rows live inside the account box.
@@ -516,6 +518,8 @@
     commPerLot: commPerLot,
     handle: handle,
     history: history,
+    closed: function () { return trades.slice(); },  // v182
+    sid: function () { return sid; },
     open: function () { return positions.map(function (p) { return { position_id: p.ticket, symbol: p.symbol, type: p.type, price_open: p.price_open, time_open: p.time_open }; }); },   // v138: open trades (entry only) for the Journal
     setBase: setBase,
     refresh: function () { if (App.replayActive) { setMode(true); fillUI(); push(true); } },

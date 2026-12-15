@@ -110,6 +110,11 @@
     var v = obj.timeframes[tf];
     return v === undefined ? true : !!v;
   }
+  // v182: an object flashed by its Journal @tag is shown even on timeframes where it is hidden
+  function shownAtTf(obj, tf) {
+    // v187: a hovered Point also blinks on the other panels where it is hidden (outside Journal Mode too)
+    return isObjectVisibleAtTf(obj, tf) || !!(App.journalMode && App.Journal && obj.id === App.Journal.flashObjectId()) || (obj.type === "point" && obj === ptHover);
+  }
   function surfaceTf(surface) {
     return (surface && surface.getTf) ? surface.getTf() : App.currentTf;
   }
@@ -335,60 +340,11 @@
     ptPriceLine(surface, p, c);
   }
 
-  // Right-click style panel: name (editable) + colour/opacity + delete + close (same as the Journal Point panel)
-  var ptm = null, ptmObj = null, ptmName = null, ptmSw = null;
-  function ptMenuBuild() {
-    ptm = document.createElement("div");
-    ptm.id = "dpt-menu"; ptm.className = "draw-context-menu";
-    ptm.innerHTML = '<div class="dcm-title"><div class="dcm-name-wrap"><input type="text" class="dcm-in dcm-name-input" id="dpt-name" value="" aria-label="Name" spellcheck="false"></div>' +
-      '<span class="dcm-header-actions"><button type="button" class="dcm-color-swatch" id="dpt-color" title="Color"></button>' +
-      '<button type="button" class="dcm-header-btn dcm-header-btn-danger" id="dpt-del" title="Delete"></button>' +
-      '<button type="button" class="dcm-header-btn" id="dpt-close" title="Close"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></span></div>';
-    document.body.appendChild(ptm);
-    ptmName = ptm.querySelector("#dpt-name"); ptmSw = ptm.querySelector("#dpt-color");
-    ptm.querySelector("#dpt-del").innerHTML = App.Icons.trash();
-    if (App.ColorField) App.ColorField.attach(ptmSw, { opacity: true, value: PT_BLUE });
-    ptmName.addEventListener("keydown", function (e) {
-      e.stopPropagation();
-      if (e.key === "Enter") { e.preventDefault(); ptmName.blur(); }
-      else if (e.key === "Escape") { e.preventDefault(); if (ptmObj) ptmName.value = ptmObj.name || ""; ptMenuClose(); }
-    });
-    ptmName.addEventListener("change", ptNameCommit);
-    ptmSw.addEventListener("input", function () {
-      if (!ptmObj) return;
-      ptmObj.style.borderColor = ptmSw.value; ptmObj.style.borderOpacity = ptmSw.opacity;
-      ptLast = { c: ptmSw.value, a: ptmSw.opacity }; requestRender();
-    });
-    ptmSw.addEventListener("change", function () { try { localStorage.setItem("jpt-last", JSON.stringify(ptLast)); } catch (e) { /* ignore */ } persistChange(); });
-    ptm.querySelector("#dpt-close").addEventListener("click", ptMenuClose);
-    ptm.querySelector("#dpt-del").addEventListener("click", function () { var o = ptmObj; ptMenuClose(); if (o) removeObject(o); });
-    document.addEventListener("mousedown", function (e) {
-      if (ptm.classList.contains("open") && !ptm.contains(e.target) && !(App.ColorField && App.ColorField.isPickerTarget(e.target))) ptMenuClose();
-    }, true);
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && ptm.classList.contains("open")) ptMenuClose(); });
+  // v182: the Point uses the common object panel (name, colour, delete + Timeframes tab)
+  function setPointColor(obj, c, a) {
+    obj.style.borderColor = c; obj.style.borderOpacity = a; ptLast = { c: c, a: a }; requestRender();
   }
-  function ptNameCommit() {
-    if (!ptmObj) return;
-    var v = ptmName.value.trim();
-    if (!v) { ptmName.value = ptmObj.name || ""; return; }
-    if (v !== ptmObj.name) { ptmObj.name = v; persistChange(); }
-  }
-  function ptMenuOpen(obj, x, y) {
-    if (!ptm) ptMenuBuild();
-    if (App.DrawingContextMenu) { App.DrawingContextMenu.close(); if (App.DrawingContextMenu.closeGroup) App.DrawingContextMenu.closeGroup(); }
-    ptmObj = obj;
-    ptmName.value = obj.name || "Point";
-    ptmSw.value = (obj.style && obj.style.borderColor) || PT_BLUE;
-    ptmSw.opacity = obj.style && obj.style.borderOpacity != null ? obj.style.borderOpacity : 100;
-    ptm.classList.add("open");
-    ptm.style.left = Math.max(4, Math.min(x + 10, innerWidth - ptm.offsetWidth - 4)) + "px";
-    ptm.style.top = Math.max(4, Math.min(y, innerHeight - ptm.offsetHeight - 4)) + "px";
-  }
-  function ptMenuClose() {
-    if (!ptm || !ptm.classList.contains("open")) return;
-    if (document.activeElement === ptmName) ptNameCommit();
-    ptm.classList.remove("open"); ptmObj = null;
-  }
+  function savePointColor() { try { localStorage.setItem("jpt-last", JSON.stringify(ptLast)); } catch (e) { /* ignore */ } persistChange(); }
   // Delete removes the hovered Point even without selecting it (as in Journal Mode)
   window.addEventListener("keydown", function (e) {
     if (e.key !== "Delete" || App.journalMode || !ptHover || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
@@ -679,7 +635,7 @@
 
   function fillableRect(obj, tf) {
     return obj && obj.type === "rect" && !obj.hidden && obj.style && obj.style.fillOpacity > 0 &&
-      isObjectVisibleAtTf(obj, tf);
+      shownAtTf(obj, tf);
   }
 
   function paintRectFills(surface, ctx) {
@@ -1750,9 +1706,28 @@
   var hoverPillObj = null;
 
   function supportsLineText(obj) {
-    return !!obj && (obj.type === "trend" || obj.type === "hline" || obj.type === "vline");
+    return !!obj && (obj.type === "trend" || obj.type === "hline" || obj.type === "vline" || obj.type === "rect");  // v184: + rect
+  }
+  // v184: rect text remembers the last placement/position the user picked.
+  var ltMem = null;
+  function memRect() {
+    if (!ltMem) {
+      ltMem = { place: "center", align: "center" };
+      try {
+        var r = JSON.parse(localStorage.getItem("ltRectPos") || "null");
+        if (r && ["above", "center", "below"].indexOf(r.place) >= 0 && ["start", "center", "end"].indexOf(r.align) >= 0) ltMem = r;
+      } catch (e) { /* ignore */ }
+    }
+    return ltMem;
+  }
+  function rememberLineTextPos(obj) {
+    if (!obj || obj.type !== "rect" || !obj.lineText) return;
+    ltMem = { place: obj.lineText.place, align: obj.lineText.align };
+    delete ltDefaults.rect;
+    try { localStorage.setItem("ltRectPos", JSON.stringify(ltMem)); } catch (e) { /* ignore */ }
   }
   function makeLineText(type) {
+    if (type === "rect") { var m = memRect(); return { text: "", size: LT_DEFAULT, place: m.place, align: m.align }; }
     return { text: "", size: LT_DEFAULT, place: "center", align: type === "hline" ? "end" : type === "vline" ? "start" : "center" };
   }
   function ensureLineText(obj) {
@@ -1787,6 +1762,7 @@
     var mode = isEd ? "edit" : has ? "text" : isSel ? "pill" : null;
     if (!mode) return null;
     if (!t) t = ltDefaults[obj.type] || (ltDefaults[obj.type] = makeLineText(obj.type));
+    if (obj.type === "rect") return rectTextGeom(obj, px, t, mode, isEd);   // v184
     var plot = plotOf(surface);
     var A, B;
     if (obj.type === "hline") { A = [0, px.y]; B = [plot.w, px.y]; }
@@ -1812,6 +1788,26 @@
       mode: mode, t: t, A: A, B: B, mx: mx, my: my, gap: gap, ux: ux, uy: uy, vert: vert,
       cx: mx - Math.sin(ang) * off * side, cy: my + Math.cos(ang) * off * side,
       ang: vert ? 0 : ang, w: w, h: h, sz: sz, lines: str.split("\n"),
+    };
+  }
+
+  // v184: rectangle text - place above / center / below, align left / center / right.
+  function rectTextGeom(obj, px, t, mode, isEd) {
+    var rx = Math.min(px.x1, px.x2), ry = Math.min(px.y1, px.y2);
+    var rw = Math.abs(px.x2 - px.x1), rh = Math.abs(px.y2 - px.y1);
+    var pill = mode === "pill";
+    var place = t.place, align = t.align;
+    var str = mode === "edit" ? textEdit.live : mode === "text" ? t.text : "+ Add text";
+    var sz = pill ? LT_DEFAULT : t.size;
+    ltMetrics(t, str, sz);
+    var has = !!t.text;
+    var w = t._mw + (has ? 16 : 12), h = sz * 1.35 * t._ml.length + sz * 0.15, m = 6;
+    var cx = align === "start" ? rx + m + w / 2 : align === "end" ? rx + rw - m - w / 2 : rx + rw / 2;
+    if (w + 2 * m <= rw) cx = Math.max(rx + w / 2, Math.min(rx + rw - w / 2, cx));
+    var cy = place === "above" ? ry - h / 2 - 4 : place === "below" ? ry + rh + h / 2 + 4 : ry + rh / 2;
+    return {
+      mode: mode, t: t, A: [rx, cy], B: [rx + rw, cy], mx: cx, my: cy, gap: 0, ux: 1, uy: 0, vert: false,
+      cx: cx, cy: cy, ang: 0, w: w, h: h, sz: sz, lines: str.split("\n"),
     };
   }
 
@@ -2133,6 +2129,7 @@
         ctx.lineTo(rx + rw, midY + 0.5);
         ctx.stroke();
       }
+      if (tg && !skipText) drawLineText(ctx, obj, tg);   // v184
     } else if (obj.type === "fib") {
       // v47: Update 2/3 — a horizontal line per level, spanning the box's
       // full width (min/max of the two anchor points' x), at the price
@@ -2423,7 +2420,7 @@
     var jFlash = flashObjId();  // v138 (v145: also Object Tree row hover)
     surface._jBlink = jFlash !== null ? ptBlink() : null;  // v138 Update 1: one value shared by stroke + Rectangle fill -> in sync
     App.drawObjects.forEach(function (obj) {
-      if (!obj.hidden && isObjectVisibleAtTf(obj, panelTf)) {
+      if (!obj.hidden && shownAtTf(obj, panelTf)) {
         if (jFlash !== null && obj.id === jFlash && !(obj.type === "point" && obj.id === App.hoverFlashId)) {  // v138 (v145: a Point blinks only its ring): hovered @tag -> the object fades fully on/off (same pace as the Point ring)
           ctx.save();
           ctx.globalAlpha = surface._jBlink;
@@ -2807,7 +2804,6 @@
     if (psIdx !== -1) App.panelSelectedObjects.splice(psIdx, 1);
     if (App.panelLastClickedObject === obj) App.panelLastClickedObject = null;
     if (App.activeMenuObject === obj) App.DrawingContextMenu.close();
-    if (ptmObj === obj) ptMenuClose();  // v139
     if (ptHover === obj) { ptHover = null; ptCross(); }
     persistChange();
     return true;
@@ -3116,16 +3112,14 @@
         var isGroupSelected = App.panelSelectedObjects &&
           App.panelSelectedObjects.length > 1 &&
           App.panelSelectedObjects.indexOf(hit) !== -1;
-        ptMenuClose();  // v139
         if (isGroupSelected) {
           App.DrawingContextMenu.openGroup(App.panelSelectedObjects.slice(), evt.clientX, evt.clientY);
         } else if (hit.type === "point") {
-          ptMenuOpen(hit, evt.clientX, evt.clientY);  // v139: Point style panel (as in Journal Mode)
+          App.DrawingContextMenu.open(hit, evt.clientX, evt.clientY, surface);
         } else {
-          App.DrawingContextMenu.open(hit, evt.clientX, evt.clientY);
+          App.DrawingContextMenu.open(hit, evt.clientX, evt.clientY, surface);
         }
       } else {
-        ptMenuClose();  // v139
         App.DrawingContextMenu.close();
         if (App.DrawingContextMenu.closeGroup) App.DrawingContextMenu.closeGroup();
       }
@@ -3346,6 +3340,7 @@
     // context-menu.js's new Timeframes editor to read/mutate an object's
     // per-timeframe visibility map and get it re-rendered everywhere.
     TF_SECONDS: TF_SECONDS,
+    setPointColor: setPointColor, savePointColor: savePointColor,  // v182
     ensureTimeframesMap: ensureTimeframesMap,
     isObjectVisibleAtTf: isObjectVisibleAtTf,
     // v108: Text on trend/h/v lines — used by drawing-context-menu.js.
@@ -3353,10 +3348,12 @@
     LINE_TEXT_MAX: LT_MAX,
     supportsLineText: supportsLineText,
     ensureLineText: ensureLineText,
+    rememberLineTextPos: rememberLineTextPos,
+    defaultLineText: makeLineText,
     lineTextTouched: lineTextTouched,
     isLineTextVertical: function (obj) {
       if (!obj || obj.type === "vline") return true;
-      if (obj.type === "hline") return false;
+      if (obj.type === "hline" || obj.type === "rect") return false;
       var s = primarySurface, p = s ? objectPixels(s, obj) : null;
       return !!p && Math.abs(p.x2 - p.x1) < Math.abs(p.y2 - p.y1) * 0.035;
     },

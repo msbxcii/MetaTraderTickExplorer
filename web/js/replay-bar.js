@@ -97,6 +97,7 @@
     hasSelection = false;
     setToggleActive(true);
     dom.replayBar.classList.add("rb-waiting");
+    document.dispatchEvent(new CustomEvent("App:replayMode"));  // v182
     if (App.DrawingEngine && App.DrawingEngine.setReplayFolderHidden) App.DrawingEngine.setReplayFolderHidden(false); // v120
     // v40 Update 4: the reference timeframe dropdown stays fully usable
     // while Replay is active/playing — see App.ReplayBar.changeTimeframe()

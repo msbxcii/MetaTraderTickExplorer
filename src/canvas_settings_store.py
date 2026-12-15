@@ -29,6 +29,7 @@ import ui_scale
 _FILENAME = "canvas_settings.json"
 _UI_SCALE_FILENAME = "ui_scale.json"  # v104: interface scale prefs (not part of presets)
 _UI_TOGGLES_FILENAME = "ui_toggles.json"  # v166: titlebar On/Off switches (News line, Sessions)
+_JOURNAL_TEXT_FILENAME = "journal_text_size.json"  # v175: personal Journal text size (Ctrl + wheel), never exported
 
 
 class CanvasSettingsStore:
@@ -176,6 +177,42 @@ class CanvasSettingsStore:
             except Exception as e:
                 if self._logger:
                     self._logger.warning(f"CanvasSettingsStore.save_ui_toggle: {e}")
+                return False
+            finally:
+                if tmp_path is not None:
+                    try:
+                        os.remove(tmp_path)
+                    except OSError:
+                        pass
+
+    # ---- v175: personal Journal text size (own file, never part of a preset / export) ----
+    def load_journal_text_size(self):
+        """Base font size (px) of the Journal text panel, or None when never set."""
+        with self._lock:
+            try:
+                with open(os.path.join(self._dir, _JOURNAL_TEXT_FILENAME), "r", encoding="utf-8") as f:
+                    v = float(json.load(f).get("size"))
+            except Exception:
+                return None
+        return round(min(40.0, max(9.0, v)), 2) if v == v else None
+
+    def save_journal_text_size(self, size):
+        try:
+            v = round(min(40.0, max(9.0, float(size))), 2)
+        except (TypeError, ValueError):
+            return False
+        with self._lock:
+            tmp_path = None
+            try:
+                fd, tmp_path = tempfile.mkstemp(prefix=".jn-text-", suffix=".tmp", dir=self._dir)
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump({"size": v}, f, separators=(",", ":"))
+                os.replace(tmp_path, os.path.join(self._dir, _JOURNAL_TEXT_FILENAME))
+                tmp_path = None
+                return True
+            except Exception as e:
+                if self._logger:
+                    self._logger.warning(f"CanvasSettingsStore.save_journal_text_size: {e}")
                 return False
             finally:
                 if tmp_path is not None:

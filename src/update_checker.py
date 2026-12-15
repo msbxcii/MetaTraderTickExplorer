@@ -8,7 +8,7 @@ wants to actually download+install it.
 Only ever talks to GitHub's public REST API (no auth, no credentials, no
 third-party server) - consistent with the "no external server except
 MetaTrader" claim in web/About.md. This one exception (checking releases)
-is explicitly a user-triggered action, not a background/automatic call.
+is user-triggered, plus (v184) one automatic check per 24 h - see update_notice.py.
 """
 import json
 import re

@@ -144,7 +144,7 @@
 
   // v108: text settings of a trend/h/v line, clamped to the editor's ranges.
   function sanitizeLineText(type, raw) {
-    if (!raw || typeof raw !== "object" || (type !== "trend" && type !== "hline" && type !== "vline")) return undefined;
+    if (!raw || typeof raw !== "object" || (type !== "trend" && type !== "hline" && type !== "vline" && type !== "rect")) return undefined;  // v184: + rect
     var size = Math.round(Number(raw.size));
     if (!Number.isFinite(size)) size = 14;
     size = Math.max(8, Math.min(64, size));

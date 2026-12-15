@@ -1703,6 +1703,13 @@
   #draw-context-menu.dcm-v2[data-nopos] .dcm-tab[data-p="position"] { display: none; }
   #draw-context-menu.dcm-v2[data-nopos] .dcm-tabs { grid-template-columns: 1fr 1fr; }
 
+  /* v182: Point - header colour swatch + the Timeframes tab only */
+  #draw-context-menu #dcm-pt-color { display: none; }
+  #draw-context-menu[data-t="point"]:not(.locked-mode) #dcm-pt-color { display: block; flex: none; width: 24px; height: 24px; }
+  #draw-context-menu[data-t="point"] #dcm-header-lock,
+  #draw-context-menu[data-t="point"] .dcm-tab:not([data-p="tf"]) { display: none; }
+  #draw-context-menu.dcm-v2[data-t="point"] .dcm-tabs { grid-template-columns: 1fr; }
+
   /* v143: Fib Retracement — equal-height panes + level table */
   #draw-context-menu .dcm-panes { display: contents; }
   #draw-context-menu.dcm-v2 .dcm-panes { display: grid; }
@@ -1735,25 +1742,6 @@
   #draw-context-menu.dcm-v2 .dcm-fib-level-input:not(:disabled):focus { background: var(--tf-label-bg); }
   #draw-context-menu.dcm-v2 .dcm-fib-row-trash { align-self: center; justify-self: center; color: var(--tf-accent); }
   #draw-context-menu.dcm-v2 .dcm-fib-row-trash:hover { color: var(--down); background: var(--danger-hover-bg); }
-
-  /* v138: Journal Point style panel (right-click a Point): name (read-only) + color + delete + close */
-  #jpt-menu, #dpt-menu { width: 200px; padding: 8px; gap: 8px; border-radius: 8px; box-shadow: var(--dcm-shadow-geo) var(--dcm-shadow-color); font: 12px/1.25 "Inter", "Segoe UI", system-ui, sans-serif; }
-  #jpt-menu button, #jpt-menu input, #dpt-menu button, #dpt-menu input { font: inherit; }
-  #jpt-menu .dcm-title, #dpt-menu .dcm-title { display: flex; align-items: center; gap: 6px; }
-  #jpt-menu .dcm-name-wrap, #dpt-menu .dcm-name-wrap { flex: 1 1 auto; min-width: 0; }
-  #jpt-menu .dcm-header-actions, #dpt-menu .dcm-header-actions { display: flex; flex: none; align-items: center; gap: 4px; }
-  #jpt-menu .dcm-in, #dpt-menu .dcm-in { display: block; width: 100%; min-width: 0; height: 28px; padding: 0 7px; background: var(--dcm-ctl); color: var(--muted); border: 1px solid transparent; border-radius: 5px; outline: none; opacity: .7; cursor: default; }
-  #jpt-menu .dcm-header-btn, #dpt-menu .dcm-header-btn { appearance: none; border: 0; background: transparent; color: var(--muted); width: 22px; height: 22px; padding: 0; border-radius: 4px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: color .12s ease, background-color .12s ease; }
-  #jpt-menu .dcm-header-btn svg, #dpt-menu .dcm-header-btn svg { width: 13px; height: 13px; display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-  #jpt-menu .dcm-header-btn:hover, #dpt-menu .dcm-header-btn:hover { color: var(--text); background: var(--ov8); }
-  #jpt-menu .dcm-header-btn-danger:hover, #dpt-menu .dcm-header-btn-danger:hover { color: var(--down); background: var(--danger-hover-bg); }
-  #jpt-menu .dcm-color-swatch, #dpt-menu .dcm-color-swatch { appearance: none; -webkit-appearance: none; position: relative; display: block; flex: none; width: 24px; height: 24px; margin: 0; padding: 2px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel); overflow: hidden; background-clip: padding-box; cursor: pointer; }
-  #jpt-menu .dcm-color-swatch:hover, #dpt-menu .dcm-color-swatch:hover { border-color: var(--muted); }
-  #jpt-menu .dcm-color-swatch-fill, #dpt-menu .dcm-color-swatch-fill { position: absolute; inset: 2px; border-radius: 3px; overflow: hidden; background-image: linear-gradient(var(--sw-color, var(--swatch-fallback)), var(--sw-color, var(--swatch-fallback))), repeating-conic-gradient(var(--dcm-chk-a) 0% 25%, var(--dcm-chk-b) 0% 50%); background-size: auto, 8px 8px; background-clip: padding-box; }
-
-  /* v139: main-toolbar Point panel - the name is editable */
-  #dpt-menu .dcm-in { opacity: 1; cursor: text; color: var(--text); }
-  #dpt-menu .dcm-in:focus { border-color: var(--border); }
 
   /* Shared popover the swatches above open — see color-picker.js. Its
      background uses --bg (a shade darker than the panel's own --panel)
@@ -3043,6 +3031,10 @@
   }
   .about-update-btn:hover:not(:disabled) { border-color: var(--gold); color: var(--text); }
   .about-update-btn:disabled { cursor: not-allowed; opacity: 0.6; }
+  /* v185: red update dot (corner badge; never resizes its host) */
+  .upd-dot { position: relative; }
+  .upd-dot::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: #e5252a; box-shadow: 0 0 0 1.5px var(--bg); pointer-events: none; }
+  #settings-toggle.upd-dot::after { top: 2px; right: 2px; }
   .about-update-status {
     margin-top: 10px;
     min-height: 32px;      /* reserves space for 1-2 wrapped lines so the
@@ -3533,11 +3525,33 @@
   html.jn-pre header #journal-toggle { background: var(--tb-sel); color: var(--tb-accent); transition: none !important; }   /* v141: button already lit on the first frame */
   html.jn-pre header #objects-panel-toggle { opacity: .3; pointer-events: none; background: transparent; color: var(--muted); transition: none !important; }
   .jn-panel .objects-panel-inner { width: 354px; }
+  /* v173: single panel, list <-> text slide */
+  .jn-panel .objects-panel-inner { overflow: hidden; }
+  .jn-views { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+  .jn-v { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--panel); transition: transform .24s cubic-bezier(.3,.7,.2,1), opacity .24s ease, visibility 0s; }
+  .jn-v-read { transform: translateX(100%); visibility: hidden; transition: transform .24s cubic-bezier(.3,.7,.2,1), opacity .24s ease, visibility 0s .24s; }
+  .jn-panel.reading .jn-v-read { transform: none; visibility: visible; transition-delay: 0s; }
+  .jn-panel.reading .jn-v-list { transform: translateX(-28%); opacity: 0; visibility: hidden; transition: transform .24s cubic-bezier(.3,.7,.2,1), opacity .24s ease, visibility 0s .24s; }
+  .jn-panel .jn-rh { gap: 8px; height: 54px; padding: 0 12px 0 8px; }
+  .jn-rl { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto; }
+  .jn-rt { display: flex; flex-direction: column; justify-content: center; gap: 5px; min-width: 0; line-height: 1.25; }
+  .jn-mine { display: block; font: 500 11px Inter, "Segoe UI", sans-serif; color: var(--muted); letter-spacing: .02em; cursor: default; }
+  .jn-tt { font: 600 12.5px Inter, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: .02em; direction: ltr; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+  .jn-tt #journal-time { cursor: text; }
+  .jn-twd { font-weight: 400; color: var(--muted); }
+  .jn-rh .jn-edt { width: 128px; padding: 0 5px; font-size: 12px; }
+  @keyframes jnBack { 0%, 100% { background: transparent; } 20%, 60% { background: color-mix(in srgb, var(--gold) 26%, transparent); } }
+  .jn-row.jn-back { animation: jnBack 1.5s ease-in-out .15s 1; }
   .jn-pha { display: flex; align-items: center; gap: 10px; }
   .jn-ib { width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; color: var(--muted); border-radius: 4px; border: 0; background: transparent; cursor: pointer; padding: 0; }
   .jn-ib:hover { color: var(--text); background: var(--ov8); }
   .jn-ib svg { width: 14px; height: 14px; }
   .jn-thx { display: flex; align-items: center; gap: 5px; height: 20px; line-height: 20px; font-size: 11.5px; font-weight: 400; text-transform: none; letter-spacing: 0; cursor: pointer; margin: 0 4px 0 0; padding: 0; }   /* v138: same 20px row as the + / X buttons */
+  /* v193: toggle row under the journal title; v194: no top border (it doubled the header line) */
+  .jn-trrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: 0 0 auto; padding: 4px 12px; border-bottom: 1px solid var(--border); font: 400 11px Inter, "Segoe UI", sans-serif; color: var(--muted); }   /* v195: compact row, same size as Author */
+  .jn-trrow .jn-thx { margin: 0; font-size: 11px; height: 16px; line-height: 16px; color: var(--text); }
+  .jn-trrow .jn-thx input { width: 12px; height: 12px; }
+  .jn-trtx { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .jn-thx:hover { color: var(--text); }
   .jn-thx input { margin: 0; width: 13px; height: 13px; flex: 0 0 auto; accent-color: var(--gold); cursor: pointer; }
   #journal-tree { flex: 1 1 0; min-height: 0; overflow: auto; padding: 2px 0 8px; margin-right: 4px; }  /* v138: small gap between scrollbar and panel edge */
@@ -3609,17 +3623,20 @@
   .jn-hb:hover { border-color: var(--gold); color: var(--gold); }
   .jn-ro .jtx { display: none !important; }
   .jn-panel.jn-drop #journal-tree { outline: 1px dashed var(--gold); outline-offset: -3px; }
-  #journal-ed { flex: 0 0 62%; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--border); }  /* Journal A: text panel = exactly 50% of the app height, the upper 50% is the journal list */
+  #journal-ed { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }  /* v173: text view fills the panel */  /* Journal A: text panel = exactly 50% of the app height, the upper 50% is the journal list */
   .jn-meta { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px 8px; color: var(--muted); font-size: 11.5px; flex: 0 0 auto; min-height: 26px; }
   .jn-edbody { flex: 1; display: flex; min-height: 0; direction: ltr; }
   #journal-text { box-sizing: border-box; min-height: 100%; overflow: visible; outline: 0; padding: 10px 12px; font: 14px/1.9 var(--vh-fa); user-select: text; white-space: pre-wrap; word-break: break-word; color: var(--text); cursor: text; text-align: justify; }  /* v138: I-beam caret + justified text */
   /* v138: slim minimal scrollbar; its gutter is always reserved so it never pushes the text */
-  #journal-scroll { flex: 1; min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: auto; direction: ltr; }  /* v138: own scroller (bar on the right for RTL text); no reserved gutter -> equal left/right text gap, the bar only pushes the text when it appears */
-  #journal-scroll::-webkit-scrollbar { width: 10px; height: 0; }   /* 6px bar + 4px gap to the panel edge */
-  #journal-scroll::-webkit-scrollbar-track { background: transparent; }
-  #journal-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; border-right: 4px solid transparent; background-clip: padding-box; }
-  #journal-scroll::-webkit-scrollbar-thumb:hover { background: var(--muted); background-clip: padding-box; }
-  #journal-scroll::-webkit-scrollbar-corner { background: transparent; }
+  #journal-scroll { flex: 1; min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: auto; direction: ltr; position: relative; }  /* v138: own scroller (bar on the right for RTL text); no reserved gutter -> equal left/right text gap, the bar only pushes the text when it appears */
+  /* v181: overlay scroll thumb (drawn by journal-editor.js) - the native bar took 10px of the text width when the text got long */
+  .jn-edbody { position: relative; }
+  #journal-scroll { scrollbar-width: none; }
+  #journal-scroll::-webkit-scrollbar { display: none; }
+  #jn-sb { position: absolute; top: 0; bottom: 0; right: 0; width: 11px; z-index: 3; display: none; }
+  #jn-sb i { position: absolute; right: 6px; top: 0; width: 3px; border-radius: 2px; background: var(--muted); opacity: 0; will-change: transform; transition: opacity .25s; }
+  #jn-sb.on i, #jn-sb:hover i, #jn-sb.drag i { opacity: .4; }   /* v181: auto-hide - shown while scrolling or hovering */
+  #jn-sb i:hover, #jn-sb.drag i { opacity: .8; }
   #journal-text[contenteditable="false"] { cursor: default; }
   /* v138: "+" placement mode - panel dims, symbol list blurs behind a guide text, only "+" stays clickable */
   .jn-panel .objects-panel-inner { position: relative; }
@@ -3638,7 +3655,78 @@
   body.xyp #chart-container #journal-text { cursor: text !important; }
   #journal-text:empty::before { content: attr(data-ph); color: var(--muted); opacity: .8; pointer-events: none; }
   .jtg { display: inline-block; direction: ltr; unicode-bidi: isolate; position: relative; margin: 0 2px; padding: 0 7px; text-align: center; line-height: 1.6; border-radius: 4px; background: var(--ctl); color: var(--ctl-text); cursor: pointer; white-space: nowrap; }  /* v138 Update 2 */
-  .jtn { font-size: 13px; }
+  .jtn { font-size: .93em; }   /* v175: em based - follows the personal text size */
+  /* v175: line editor (journal-editor.js): text size (Ctrl + wheel), one <div> per line, own selection tint */
+  #journal-text { font-size: calc(var(--fs, 14) * 1px); position: relative; z-index: 1; }
+  #journal-text > div { min-height: 1.9em; }
+  .jtg, .jtg * { -webkit-user-select: none; user-select: none; }
+  .jtg::selection, .jtg *::selection { background: transparent; color: inherit; }
+  #journal-text ::selection, #journal-text::selection { background: transparent; color: inherit; }
+  #selhl { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 0; }
+  #selhl .s { position: absolute; background: var(--selection-bg); border-radius: 2px; }
+  /* v175 Stage 2: inline styles (palette follows the theme) + style bar */
+  :root { --sc-gray:#8a94a6; --sc-red:#f0757a; --sc-orange:#f0993a; --sc-yellow:#e3c53a; --sc-green:#3fb68b; --sc-blue:#6aa6f8; --sc-purple:#a98bf5;
+          --hl-gray:rgba(128,134,145,.32); --hl-red:rgba(229,72,77,.30); --hl-orange:rgba(240,153,58,.30); --hl-yellow:rgba(227,197,58,.30); --hl-green:rgba(63,182,139,.30); --hl-blue:rgba(59,130,246,.32); --hl-purple:rgba(139,108,245,.32); }
+  body.light-theme { --sc-gray:#6b7280; --sc-red:#d03a40; --sc-orange:#c9660a; --sc-yellow:#a98600; --sc-green:#1f8f68; --sc-blue:#1d5fd6; --sc-purple:#6b45d1;
+          --hl-gray:rgba(107,114,128,.26); --hl-red:rgba(229,72,77,.24); --hl-orange:rgba(240,153,58,.32); --hl-yellow:rgba(250,204,21,.42); --hl-green:rgba(63,182,139,.28); --hl-blue:rgba(59,130,246,.24); --hl-purple:rgba(139,108,245,.24); }
+  .c-gray{color:var(--sc-gray)} .c-red{color:var(--sc-red)} .c-orange{color:var(--sc-orange)} .c-yellow{color:var(--sc-yellow)} .c-green{color:var(--sc-green)} .c-blue{color:var(--sc-blue)} .c-purple{color:var(--sc-purple)}
+  .h-gray{background:var(--hl-gray)} .h-red{background:var(--hl-red)} .h-orange{background:var(--hl-orange)} .h-yellow{background:var(--hl-yellow)} .h-green{background:var(--hl-green)} .h-blue{background:var(--hl-blue)} .h-purple{background:var(--hl-purple)}
+  #journal-text .sc[class*="h-"] { background: none; }
+  /* v176: headings */
+  @font-face { font-family: "JnHeadFa"; font-weight: 600; font-display: block; src: url("vendor/fonts/Vazirmatn-SemiBold.woff2") format("woff2"); }
+  @font-face { font-family: "JnHeadLat"; font-weight: 600; font-display: block; size-adjust: 90%; unicode-range: U+0000-024F; src: url("vendor/fonts/inter-latin-600-normal.woff2") format("woff2"); }
+  #journal-text > div { padding-inline: calc(var(--fs, 14) * 1.6px); }
+  #journal-text > div[data-h] { font-family: "JnHeadLat", "JnHeadFa", var(--vh-fa); font-weight: 600; line-height: 1.55; margin: .7em 0 .15em; }
+  #journal-text > div[data-h="1"] { font-size: 1.22em; padding-inline-start: 0; }
+  #journal-text > div[data-h="2"] { font-size: 1.16em; }
+  #journal-text > div[data-ind="l"] { margin-left: .8em; }
+  #journal-text > div[data-q][data-ind="l"] { margin-left: calc(var(--fs, 14) * 2.4px); }
+  #journal-text > div[data-ind="r"] { margin-right: .8em; }
+  #journal-text > div[data-q][data-ind="r"] { margin-right: calc(var(--fs, 14) * 2.4px); }
+  #journal-text > div[data-hide] { display: none; }
+  #journal-text > div.ph::after { inset-inline-start: calc(var(--fs, 14) * 1.6px); }
+  #jn-fold { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2; }
+  #jn-fold button { position: absolute; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; }
+  #jn-fold button svg { width: 75%; height: 75%; transform: rotate(90deg); }
+  #jn-fold button.cl svg { transform: none; }
+  #jn-fold button.cl.rtl svg { transform: scaleX(-1); }
+  #jn-fold i { position: absolute; width: 1px; background: var(--muted); opacity: .5; pointer-events: none; }
+  #journal-text > div[data-l] { position: relative; padding-inline-start: calc(var(--fs, 14) * 1.6px + 1.7em); }
+  #journal-text > div[data-l="b"]::before, #journal-text > div[data-l="n"]::before { content: "\2022"; position: absolute; top: 0; inset-inline-start: calc(var(--fs, 14) * 1.6px + .25em); color: var(--muted); }
+  #journal-text > div[data-l="n"]::before { content: attr(data-num); }
+  #journal-text > div[data-q] { margin-inline: calc(var(--fs, 14) * 1.6px); padding-inline: 10px 26px; border-inline-start: 3px solid var(--accent, #c9a227); background: rgba(128,128,128,.11); }
+  #journal-text > div[data-q][data-l] { padding-inline-start: calc(10px + 1.7em); }
+  #journal-text > div[data-q][data-l]::before { inset-inline-start: 10px; }
+  #journal-text > div[data-cut] { overflow: hidden; }
+  #journal-text > div[data-cut="1"] { max-height: 3.8em; -webkit-mask-image: linear-gradient(#000 50%, transparent); }
+  #journal-text > div[data-cut="2"] { max-height: 1.9em; -webkit-mask-image: linear-gradient(#000, transparent); }
+  #journal-text > div[data-was] { font-weight: 700; }
+  #journal-text > div[data-hr] { position: relative; }
+  #journal-text > div[data-hr]::after { content: ""; position: absolute; left: calc(var(--fs, 14) * 1.6px); right: calc(var(--fs, 14) * 1.6px); top: 50%; border-top: 1px solid var(--border); }
+  #journal-text > div[data-l].ph::after { inset-inline-start: calc(var(--fs, 14) * 1.6px + 1.7em); }
+  #jn-fold button.q { width: 18px; height: 18px; border: 1px solid var(--border); border-radius: 50%; background: var(--panel); }
+  #jn-fold button.q svg { transform: rotate(-90deg); }
+  #jn-fold button.q.cl svg { transform: rotate(90deg); }
+  #jn-slash { display: none; position: fixed; z-index: 9000; min-width: 150px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; direction: ltr; }
+  #jn-slash button { display: block; width: 100%; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: 13px Inter, sans-serif; text-align: left; cursor: pointer; }
+  #jn-slash button.on, #jn-slash button:hover { background: rgba(128,128,128,.2); }
+  #journal-text .sc.b { font-weight: 700; }
+  #journal-text .sc.s { opacity: .7; }
+  #dechl { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 0; }
+  #dechl .d { position: absolute; }
+  #dechl .hl { border-radius: 3px; }
+  #jn-bar { display: none; position: fixed; z-index: 9000; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 4px; user-select: none; -webkit-user-select: none; font: 13px "Inter", "Segoe UI", system-ui, sans-serif; direction: ltr; }
+  #jn-bar button { border: 0; background: transparent; color: var(--text); cursor: pointer; border-radius: 6px; font: inherit; }
+  #jn-bar button:hover, #jn-bar button.on { background: var(--ov8); }
+  #jn-bar .jb-row { display: flex; gap: 2px; align-items: center; justify-content: center; direction: ltr; }
+  #jn-bar .jb-row button { display: inline-flex; flex: 0 0 30px; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; font: 600 12px Inter, sans-serif; }
+  #jn-bar .jb-row button svg { width: 16px; height: 16px; flex: 0 0 auto; display: block; }
+  #jn-bar .jb-sw { display: block; width: 16px; height: 16px; margin: auto; border-radius: 4px; border: 1px solid var(--border); box-sizing: border-box; font: 600 11px/14px Inter, sans-serif; }
+  #jn-bar .jb-a { font-size: 14px; }
+  #jn-bar .jb-row i { width: 1px; height: 18px; background: var(--border); margin: 0 3px; }
+  #jn-bar .jb-sp { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
+  #journal-text .ph { position: relative; }
+  #journal-text .ph::after { content: attr(data-ph); position: absolute; inset-inline-start: 0; top: 0; color: var(--muted); opacity: .8; pointer-events: none; font-weight: 400; }
   .jtx { position: absolute; top: -6px; right: -6px; width: 14px; height: 14px; line-height: 12px; border-radius: 50%; background: var(--panel); border: 1px solid var(--border); pointer-events: none; font-style: normal; font-size: 12px; color: var(--muted); opacity: 0; transition: opacity .12s; }
   .jtg:hover .jtx { opacity: 1; pointer-events: auto; }
   .jtx:hover { color: var(--down); }
@@ -4507,7 +4595,7 @@
   .th-canvas { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 4; }
   .tp-muted { color: var(--muted); font-weight: 500; font-size: 11px; }
   .tl-armed, .tl-armed * { cursor: crosshair !important; }
-  .tl-hover, .tl-hover * { cursor: ns-resize !important; }
+  .tl-hover, .tl-hover * { cursor: pointer !important; }
   .tp-item-actions button:disabled, .tp-bulk-btn:disabled { opacity: .45; pointer-events: none; }
   .tp-fee-box { display: flex; justify-content: space-between; align-items: center; background: var(--tp-panel2); border: 1px solid var(--border); border-radius: 5px; padding: 8px 12px; margin-bottom: 12px; font-size: 11.5px; color: var(--muted); flex: 0 0 auto; }
   .tp-fee-tag { font-size: 10px; font-weight: 600; color: var(--muted); background: color-mix(in srgb, var(--muted) 16%, transparent); padding: 2px 6px; border-radius: 3px; margin-right: 6px; }
@@ -5319,7 +5407,7 @@
      slides the dots / numbers / arrows to the other side (FLIP, transform only).
      Persian: Vazirmatn for Persian glyphs, Inter scaled to 90% for Latin words/digits inside it. */
   @font-face { font-family: "VhLat90"; font-weight: 400; font-display: block; src: url("vendor/fonts/inter-latin-400-normal.woff2") format("woff2"); unicode-range: U+0021-007E, U+00A0-024F, U+2190-21FF; size-adjust: 90%; }
-  @font-face { font-family: "Vazirmatn"; font-weight: 400; font-display: swap; src: local("Vazirmatn"), url("vendor/fonts/Vazirmatn-Regular.woff2") format("woff2"), url("vendor/fonts/Vazirmatn-Regular.ttf") format("truetype"); unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+  @font-face { font-family: "Vazirmatn"; font-weight: 400; font-display: swap; src: local("Vazirmatn"), url("vendor/fonts/Vazirmatn-Regular.ttf") format("truetype"); unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
   :root { --vh-fa: "VhLat90", "Vazirmatn", Tahoma, "Segoe UI", sans-serif; }
   .vh-lang { display: none; margin: 0 16px 0 auto; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; flex: 0 0 auto; }
   .vh-lang button { appearance: none; border: 0; background: transparent; color: var(--muted); font: 12px "Inter", "Segoe UI", system-ui, sans-serif; height: 26px; padding: 0 14px; cursor: pointer; transition: background 0.15s ease, color 0.15s ease; }
@@ -5360,7 +5448,7 @@
   .vh-up-head { font-size: 13px; padding: 6px 8px; border-radius: 6px; color: var(--muted); }
   .vh-up-head:hover, .vh-up.open > .vh-up-head { color: var(--text); }
   .vh-items { padding-block: 2px 10px; padding-inline: 30px 10px; }
-  .vh-items li { position: relative; font-size: 12.5px; line-height: 1.7; color: var(--muted); margin-bottom: 4px; }
+  .vh-items li { position: relative; font-size: 12.5px; line-height: 1.7; color: var(--muted); margin-bottom: 4px; text-align: justify; text-justify: inter-word; }  /* v192: justified (fa + en) */
   .vh-items li:empty { display: none; }
   .vh-items li::before { content: ""; position: absolute; inset-inline-start: -14px; top: 0.7em; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); opacity: 0.6; }
 
@@ -6161,26 +6249,45 @@
       <!-- v138: Journal Mode panel (structure follows Journal_Mode_Mockup_v160). Logic: js/journal.js -->
       <div id="journal-panel" class="objects-panel jn-panel">
         <div class="objects-panel-inner">
-          <div class="objects-panel-header">
-            <span>Journal</span>
-            <span class="jn-pha">
-              <label class="jn-thx"><input type="checkbox" id="journal-trades">Trade history</label>
-              <button type="button" id="journal-import" class="jn-ib" title="Import a journal file (or drop it on this panel)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5V10M5 7.3l3 3 3-3"/><path d="M3 9v3.3c0 .7.5 1.2 1.2 1.2h7.6c.7 0 1.2-.5 1.2-1.2V9"/></svg></button>
-              <button type="button" id="journal-new" class="jn-ib" title="New journal"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></button>
-              <button type="button" id="journal-close" class="jn-ib" title="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
-            </span>
-          </div>
-          <div class="jn-who" id="journal-who"><button type="button" class="jn-cur" id="journal-cur"></button><div class="jn-menu" id="journal-menu"></div></div>
-          <div id="journal-tree"></div>
-          <div id="journal-jp-hint">Click a candle on the chart<br>to set the journal time</div>
-          <div id="journal-ed">
-            <div class="jn-meta"><span class="jn-name" id="journal-time" title="Double-click to edit"></span><span class="jn-mr"><span id="journal-wd"></span></span></div>
-            <div class="jn-edbody">
-              <div id="journal-scroll"><div id="journal-text" contenteditable="false" dir="auto" spellcheck="false" data-ph=""></div></div>
+          <!-- v173: one panel, two views (list <-> text), SMS-style -->
+          <div class="jn-views">
+            <div class="jn-v jn-v-list">
+            <div class="objects-panel-header">
+              <span>Journal</span>
+              <span class="jn-pha">
+                <button type="button" id="journal-import" class="jn-ib" title="Import a journal file (or drop it on this panel)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5V10M5 7.3l3 3 3-3"/><path d="M3 9v3.3c0 .7.5 1.2 1.2 1.2h7.6c.7 0 1.2-.5 1.2-1.2V9"/></svg></button>
+                <button type="button" id="journal-new" class="jn-ib" title="New journal"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></button>
+                <button type="button" id="journal-close" class="jn-ib" title="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
+              </span>
             </div>
-            <div class="jn-rofoot" id="journal-rofoot" style="display:none"><span class="jn-rotag">Read-only</span><span class="jn-rover" id="journal-rover"></span><button type="button" id="journal-adopt" class="jn-ad" title="Copy this journal into your own journals (editable)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg>Save as mine</button></div>
-            <div class="jn-foot" id="journal-hint"></div>
+              <div class="jn-who" id="journal-who"><button type="button" class="jn-cur" id="journal-cur"></button><div class="jn-menu" id="journal-menu"></div></div>
+              <div id="journal-tree"></div>
+              <div id="journal-jp-hint">Click a candle on the chart<br>to set the journal time</div>
+            </div>
+            <div class="jn-v jn-v-read">
+              <div class="objects-panel-header jn-rh">
+                <span class="jn-rl">
+                  <button type="button" id="journal-back" class="jn-ib" title="Back to journals (Esc)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 3l-5 5 5 5"/></svg></button>
+                  <span class="jn-rt">
+                    <span class="jn-mine" id="journal-mine"></span>
+                    <span class="jn-tt"><span class="jn-tsym" id="journal-sym"></span> - <span id="journal-time" title="Double-click to edit"></span> <span class="jn-twd" id="journal-wd"></span></span>
+                  </span>
+                </span>
+                <button type="button" id="journal-close2" class="jn-ib" title="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
+              </div>
+              <div class="jn-trrow">  <!-- v193: Trade History toggle lives in the journal text view -->
+                <span class="jn-trtx">Show trades on chart</span>
+                <label class="jn-thx"><input type="checkbox" id="journal-trades"><span id="journal-trades-lb">Trade History</span></label>
+              </div>
+              <div id="journal-ed">
+                <div class="jn-edbody">
+                  <div id="journal-scroll"><div id="journal-text" contenteditable="false" dir="auto" spellcheck="false" data-ph=""></div></div>
+                </div>
+                <div class="jn-rofoot" id="journal-rofoot" style="display:none"><span class="jn-rotag">Read-only</span><span class="jn-rover" id="journal-rover"></span><button type="button" id="journal-adopt" class="jn-ad" title="Copy this journal into your own journals (editable)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg>Save as mine</button></div>
+              </div>
+            </div>
           </div>
+          <div class="jn-foot" id="journal-hint"></div>
         </div>
       </div>
       <div id="journal-pick"></div>
@@ -6833,6 +6940,7 @@
       <span id="dcm-title-text">Object</span>
       <span class="dcm-header-actions">
         <button type="button" class="dcm-header-btn dcm-header-af" id="dcm-header-af" title="AutoFit - top = Highest High, bottom = Lowest Low of the range" style="display:none">AF</button>
+        <button type="button" class="dcm-color-swatch" id="dcm-pt-color" title="Color"></button>
         <button type="button" class="dcm-header-btn" id="dcm-header-lock" title="Lock"></button>
         <button type="button" class="dcm-header-btn" id="dcm-header-hide" title="Hide"></button>
         <button type="button" class="dcm-header-btn dcm-header-btn-danger" id="dcm-header-delete" title="Delete"></button>
@@ -6942,7 +7050,7 @@
         Enable Description
       </label>
     </div>
-    <!-- v108: Text (trend / horizontal / vertical line only; shown by JS).
+    <!-- v108: Text (trend / horizontal / vertical line / v184 rectangle; shown by JS).
          Row = font size, placement (Top/Middle/Bottom), position on the line;
          the textarea below is the same text the chart edits inline. -->
     <div class="dcm-section" id="dcm-text-section">
@@ -7080,6 +7188,7 @@
 <script src="js/trade-panel.js"></script>
 <script src="js/ui-toggles.js"></script>
 <script src="js/news.js"></script>
+<script src="js/journal-editor.js"></script>
 <script src="js/journal.js"></script>
 <script src="js/trade-lines.js"></script>
 <script src="js/trade-hover.js"></script>

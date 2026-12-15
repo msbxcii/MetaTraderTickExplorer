@@ -36,6 +36,10 @@ class ConfigStore:
         self._lock = threading.Lock()
         os.makedirs(self._dir, exist_ok=True)
 
+    @property
+    def directory(self):
+        return self._dir
+
     def load(self):
         """Return the previously-saved Software & Data tab state: a dict
         with ``overrides`` (configKey -> user-set value). Returns empty

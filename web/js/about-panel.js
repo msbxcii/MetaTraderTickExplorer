@@ -168,7 +168,7 @@
   // Talks to ChartBridge.check_for_updates() / start_update_download() /
   // open_update_folder() / get_pending_update_info() (see chart_bridge.py +
   // update_checker.py + update_installer.py). Nothing here ever hits the
-  // network unless the user clicks "Check for Updates" - checking for a
+  // network unless the user clicks "Check for Updates" (v185: or the once-a-day idle notice below) - checking for a
   // previously-downloaded update on tab-open (below) is a local disk read.
   //
   // v71: the app no longer swaps its own EXE (see update_installer.py's
@@ -300,6 +300,7 @@
         setUpdateStatus("Couldn't check for updates right now.", "error");
       }
       renderUpdateButton();
+      refreshBadge();
     }).catch(function (err) {
       updateState = "idle";
       renderUpdateButton();
@@ -383,6 +384,33 @@
   }
 
   if (updateBtnEl) updateBtnEl.addEventListener("click", onUpdateButtonClick);
+
+  // v185: red dot on Setting / About / Check for Updates while a newer release is known.
+  // One automatic check per 24 h (Python side), started once when the app is idle.
+  function paintBadge(b) {
+    var on = !!(b && b.show);
+    [document.getElementById("settings-toggle"), document.getElementById("settings-tab-icon-about"), updateBtnEl].forEach(function (el) {
+      if (el) el.classList.toggle("upd-dot", on);
+    });
+  }
+  function badgeApi(name) { return window.pywebview && window.pywebview.api && window.pywebview.api[name] ? window.pywebview.api[name] : null; }
+  function refreshBadge() {
+    var f = badgeApi("get_update_badge");
+    if (f) f().then(paintBadge).catch(function () {});
+  }
+  function startDailyCheck() {
+    var f0 = badgeApi("get_update_badge");
+    if (f0) f0().then(paintBadge).catch(function () {});
+    setTimeout(function () {
+      var run = function () {
+        var f = badgeApi("run_daily_update_check");
+        if (f) f().then(paintBadge).catch(function () {});
+      };
+      if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 30000 }); else run();
+    }, 20000);
+  }
+  if (badgeApi("get_update_badge")) startDailyCheck();
+  else window.addEventListener("pywebviewready", startDailyCheck, { once: true });
 
   App.AboutPanel = {
     activate: function () {

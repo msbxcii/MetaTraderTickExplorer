@@ -58,6 +58,7 @@
   function panelCount(n) { return n === 4 ? 2 : n >= 5 ? 3 : n; }  // v150: 5 = right half panel 1, left half panels 2/3 stacked; 6 = top half panel 1, bottom half panels 2/3 side by side
   var panels = [];                // panels[0] = primary (always present)
   var panelsRow = null;
+  var maximizedView = null;       // v186: Minimized view captured when maximizing
   var maximizedPanel = null;      // v39: the one panel shown while the rest
                                    // of the multi-chart is temporarily hidden
                                    // — see the Maximize/Restore section below.
@@ -764,8 +765,8 @@
           if (!applyPanelDragAnchorShift(panel, implicitFirstRightShift)) {
             panel.chart.timeScale().setVisibleLogicalRange({ from: visible.from, to: visible.to });
           }
-        } else if (!firstLiveToTwoSlotPatch && applyPanelDragAnchorShift(panel, explicitShift)) {
-          // Anchor shift already preserves the live drag position.
+        } else if (!firstLiveToTwoSlotPatch && preservePanelLogicalRange(panel, desiredRange)) {
+          // v189: fix double shift on drag edge-load (correct only remaining error).
         } else {
           panel.chart.timeScale().setVisibleLogicalRange(desiredRange);
         }
@@ -1152,14 +1153,14 @@
   // its own timeframe and clamps it to its own timeframe's data bounds,
   // since a companion can be on a different timeframe (and therefore a
   // different available range) than the primary panel or its siblings.
-  function jumpPanelToTimestamp(panel, ts, bars) {  // v133: bars = forced zoom (bars on screen)
+  function jumpPanelToTimestamp(panel, ts, bars, place) {  // v133: bars = forced zoom (bars on screen); v186: place(info) -> {from,to}, ts null = newest bar
     if (!panel || panel.tf === null) return;
     var tf = panel.tf;
     var requestGeneration = ++panel.requestGeneration;
     window.pywebview.api.get_history_bounds(tf).then(function (bounds) {
       if (requestGeneration !== panel.requestGeneration) return; // superseded
       if (!bounds || bounds.first_time === null || bounds.last_time === null) return;
-      var clamped = Math.max(Number(bounds.first_time), Math.min(Number(bounds.last_time), ts));
+      var clamped = ts === null ? Number(bounds.last_time) : Math.max(Number(bounds.first_time), Math.min(Number(bounds.last_time), ts));
       if (App.replayActive && App.ReplayBar) { var rcp = Number(App.ReplayBar.getReplayPointTime()); if (isFinite(rcp)) clamped = Math.min(clamped, rcp); }  // v133
       var target = Math.floor(clamped / tf) * tf;
       return window.pywebview.api.get_history_window(tf, target, App.LAZY_LOAD_CHUNK).then(function (payload) {
@@ -1190,7 +1191,7 @@
         // stale/manual vertical range. Goes through panel.setAutoFit()
         // (not applyOptions() directly) so this panel's own "A" button
         // stays in sync with the price scale's real state.
-        if (panel.setAutoFit) panel.setAutoFit(true);
+        if (!place && panel.setAutoFit) panel.setAutoFit(true);  // v186
 
         var jumpToken = panel.jumpTransactionActive = {}; // V77 (token)
         panel.series.setData(panel.candles);
@@ -1198,6 +1199,10 @@
         // Center the target in the view, matching jump-time.js's own
         // centered framing (see executeJump()'s v33.5 note there).
         var targetIndex = before.length - 1;
+        var placed = place ? place({ beforeLen: before.length, afterLen: after.length }) : null;  // v186
+        if (placed) {
+          panel.chart.timeScale().setVisibleLogicalRange(placed);
+        } else {
         var visible = panel.chart.timeScale().getVisibleLogicalRange();
         var barsOnScreen = visible ? (visible.to - visible.from) : Math.min(before.length - 1, 100);
         if (!(barsOnScreen > 0)) barsOnScreen = Math.min(before.length - 1, 100);
@@ -1207,6 +1212,7 @@
         var to = targetIndex + half;
         if (from < 0) { to -= from; from = 0; }
         panel.chart.timeScale().setVisibleLogicalRange({ from: from, to: to });
+        }
         // V77: release after the view settles (2 frames), like the primary.
         requestAnimationFrame(function () {
           requestAnimationFrame(function () {
@@ -1355,18 +1361,19 @@
     if (App.replayActive) return;
     getActivePanels().forEach(function (p) {
       if (p.isPrimary || p.tf === null) return;
-      var visibleLogical = p.chart.timeScale().getVisibleLogicalRange();
       var requestGeneration = ++p.requestGeneration;
       window.pywebview.api.get_history_set(p.tf).then(function (data) {
         if (requestGeneration !== p.requestGeneration) return;
         var candles = (data && data[String(p.tf)]) || [];
         if (!candles.length || !p.window || !p.window.rightIsLive) return;
+        candles = App.SlidingWindow.dropOverlap(p.window.older, candles);  // v183
+        if (!candles.length) return;
+        // v187: read the view NOW (not before the async call) and restore it via the anchor, so a refresh mid-drag no longer snaps the chart back
+        var visibleLogical = p.chart.timeScale().getVisibleLogicalRange();
         p.window.newer = candles;
         p.candles = App.SlidingWindow.combineRender(p.window);
         p.series.setData(p.candles);
-        if (visibleLogical) {
-          try { p.chart.timeScale().setVisibleLogicalRange(visibleLogical); } catch (e) {}
-        }
+        if (visibleLogical) preservePanelLogicalRange(p, visibleLogical);
         guardCompanionViewport(p); // V79
       }).catch(function (err) {
         console.error("Companion panel cache refresh failed:", p.tf, err);
@@ -1493,7 +1500,7 @@
     // stale, maximize-only inline styles behind (e.g. the primary panel
     // still display:none) — exit maximize first so the new layout starts
     // from a clean, fully-visible state.
-    if (maximizedPanel) restoreFromMaximize();
+    if (maximizedPanel) restoreFromMaximize(true);  // v186: layout change keeps its own view
     // v56.3: turning Multi Chart off entirely (any n>1 -> 1) fully tears
     // down panels 2/3 instead of just hiding them - see
     // destroyCompanionPanel() above. Going from 1 -> 1 (redundant click) or
@@ -1602,9 +1609,98 @@
     if (App.DrawingEngine && App.DrawingEngine.requestRender) App.DrawingEngine.requestRender();
   }
 
+  // ---- v186: keep the Minimized view independent of the Maximized one -------
+  // Before a panel is maximized its time range (anchored to a bar TIME, so
+  // loading older/newer data while maximized can't shift it) and price scale
+  // state are captured; restoring re-applies them. Cheap path: the anchor bar
+  // is still loaded -> one setVisibleLogicalRange. Otherwise the window around
+  // it is reloaded (same machinery as Jump Time) and framed the same way.
+  function viewTf(panel) { return panel.isPrimary ? App.currentTf : panel.tf; }
+  function viewWindow(panel) {
+    var tf = viewTf(panel);
+    return panel.isPrimary ? (App.windowByTf && App.windowByTf[tf]) : panel.window;
+  }
+
+  function captureView(panel) {
+    if (!panel || !panel.chart || !panel.series) return null;
+    var tf = viewTf(panel);
+    if (tf === null || tf === undefined) return null;
+    var ts = panel.chart.timeScale();
+    var r = ts.getVisibleLogicalRange();
+    if (!r) return null;
+    var view = { tf: tf, width: r.to - r.from, atLive: false, anchorTime: null, off: 0, rightOff: 0, auto: true, pr: null };
+    var ps = panel.chart.priceScale("right");
+    view.auto = !!ps.options().autoScale;
+    if (!view.auto) view.pr = ps.getVisibleRange();
+    var last = panel.series.dataByIndex(1e9, -1);
+    var lastIdx = last ? ts.timeToIndex(last.time, false) : null;
+    var w = viewWindow(panel);
+    if (lastIdx !== null && w && (w.rightIsLive || w.rightIsReplay) && r.to >= lastIdx) {
+      view.atLive = true;
+      view.rightOff = r.to - lastIdx;
+      return view;
+    }
+    var a = panel.series.dataByIndex(Math.max(0, Math.ceil(r.from)), 1);
+    var aIdx = a ? ts.timeToIndex(a.time, false) : null;
+    if (aIdx === null) return null;
+    view.anchorTime = a.time;
+    view.off = r.from - aIdx;
+    return view;
+  }
+
+  function applyViewPrice(panel, view) {
+    if (view.auto || !view.pr) {
+      if (panel.isPrimary) { if (App.ChartCore && App.ChartCore.setAutoFit) App.ChartCore.setAutoFit(true); }
+      else if (panel.setAutoFit) panel.setAutoFit(true);
+      return;
+    }
+    if (panel.isPrimary) { if (App.ChartCore && App.ChartCore.setAutoFit) App.ChartCore.setAutoFit(false); }
+    else if (panel.setAutoFit) panel.setAutoFit(false);
+    try { panel.chart.priceScale("right").setVisibleRange(view.pr); } catch (e) { /* keep current */ }
+  }
+
+  // Range for the current data, or null when the needed bar isn't loaded.
+  function viewRange(panel, view, info) {
+    var ts = panel.chart.timeScale();
+    if (info) {  // freshly reloaded window: bar indexes are known
+      if (view.atLive) { var li = info.beforeLen + info.afterLen - 1; return { from: li + view.rightOff - view.width, to: li + view.rightOff }; }
+      var ai = info.beforeLen - 1; return { from: ai + view.off, to: ai + view.off + view.width };
+    }
+    if (view.atLive) {
+      var w = viewWindow(panel);
+      var last = panel.series.dataByIndex(1e9, -1);
+      var li2 = last ? ts.timeToIndex(last.time, false) : null;
+      if (li2 === null || !w || !w.rightIsLive) return null;
+      return { from: li2 + view.rightOff - view.width, to: li2 + view.rightOff };
+    }
+    var idx = ts.timeToIndex(view.anchorTime, false);
+    if (idx === null) return null;
+    return { from: idx + view.off, to: idx + view.off + view.width };
+  }
+
+  function restoreView(panel, view) {
+    if (!view || !panel || !panel.chart || panels.indexOf(panel) < 0) return;
+    if (viewTf(panel) !== view.tf) return;  // timeframe changed while maximized
+    var range = viewRange(panel, view, null);
+    if (range) {
+      applyViewPrice(panel, view);
+      panel.chart.timeScale().setVisibleLogicalRange(range);
+      return;
+    }
+    if (App.replayActive) return;
+    var place = function (info) { applyViewPrice(panel, view); return viewRange(panel, view, info); };
+    var ts = view.atLive ? null : view.anchorTime;
+    if (panel.isPrimary) {
+      if (App.JumpTime && App.JumpTime.jumpToView) App.JumpTime.jumpToView(ts, place);
+    } else {
+      jumpPanelToTimestamp(panel, ts, 0, place);
+    }
+  }
+
   function maximizePanel(panel) {
     if (layout === 1 || !panel) return; // nothing to maximize — already alone
     maximizedPanel = panel;
+    maximizedView = captureView(panel);  // v186
     panelsRow.classList.add("is-max");  // v150: grid layout 5 -> flex so the panel fills the row
     panels.forEach(function (p) {
       p.container.style.display = (p === panel) ? "flex" : "none";
@@ -1612,12 +1708,15 @@
     resyncVisiblePanels();
   }
 
-  function restoreFromMaximize() {
+  function restoreFromMaximize(skipView) {
     if (!maximizedPanel) return;
+    var viewPanel = maximizedPanel, view = maximizedView;  // v186
     maximizedPanel = null;
+    maximizedView = null;
     panelsRow.classList.remove("is-max");
     panels[0].container.style.display = "flex";
     applyLayoutVisibility();
+    if (skipView !== true) restoreView(viewPanel, view);  // v186
   }
 
   function toggleMaximize(panel) {

@@ -325,12 +325,12 @@
   // preset without it leaves an object's own text untouched when applied.
   function sanitizeLineText(type, raw) {
     if (!raw || typeof raw !== "object" || typeof raw.text !== "string" || !raw.text) return undefined;
-    if (type !== "trend" && type !== "hline" && type !== "vline") return undefined;
+    if (type !== "trend" && type !== "hline" && type !== "vline" && type !== "rect") return undefined;  // v184: + rect
     var size = Math.round(Number(raw.size));
     if (!Number.isFinite(size)) size = 14;
     size = Math.max(8, Math.min(64, size));
     var place = (raw.place === "above" || raw.place === "below") ? raw.place : "center";
-    var okAlign = type === "trend" ? ["start", "center", "end"] : ["start", "end"];
+    var okAlign = (type === "trend" || type === "rect") ? ["start", "center", "end"] : ["start", "end"];
     var align = okAlign.indexOf(raw.align) !== -1 ? raw.align : (type === "hline" ? "end" : type === "vline" ? "start" : "center");
     return { text: raw.text, size: size, place: place, align: align };
   }

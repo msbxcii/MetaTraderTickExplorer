@@ -235,7 +235,7 @@
   // vertical price range is left exactly as the user had it. v33.5: the
   // horizontal framing below (now centered, not right-edge) is shared and
   // identical for both callers regardless of this flag.
-  function executeJump(tf, target, bounds, autoFit, bars) {  // v133: bars = forced zoom (bars on screen)
+  function executeJump(tf, target, bounds, autoFit, bars, place) {  // v133: bars = forced zoom (bars on screen); v186: place(info) -> {from,to} = custom framing
     var requestGeneration = ++App.historyGeneration;
     var jumpGeneration = ++App.jumpTimeRequestGeneration;
     // v57 Update 17: the in-flight history lock is token-owned now (see
@@ -291,7 +291,7 @@
       // mutation. setData() and setVisibleLogicalRange() can synchronously
       // emit viewport callbacks; those callbacks must belong to this jump
       // transaction and must not start a competing history-page request.
-      if (autoFit) App.jumpTransactionActive = true;
+      if (autoFit || place) App.jumpTransactionActive = true;  // v186
 
       // v35.1 Fix 1: object-tree jumps can arrive here while the price axis is
       // still in manual scale mode. Enable Auto Fit BEFORE setData() so
@@ -318,6 +318,10 @@
       // nothing but autoFit — a centered target is inside the frame at
       // any zoom level with no offset math needed at all).
       var targetIndex = before.length - 1;
+      var placed = place ? place({ beforeLen: before.length, afterLen: after.length }) : null;  // v186
+      if (placed) {
+        App.chart.timeScale().setVisibleLogicalRange(placed);
+      } else {
       var visible = App.chart.timeScale().getVisibleLogicalRange();
       var barsOnScreen = visible ? (visible.to - visible.from) : Math.min(before.length - 1, 100);
       if (!(barsOnScreen > 0)) barsOnScreen = Math.min(before.length - 1, 100);
@@ -330,13 +334,18 @@
       // of the loaded data).
       if (from < 0) { to -= from; from = 0; }
       App.chart.timeScale().setVisibleLogicalRange({ from: from, to: to });
+      }
 
       if (suppressOverlay && App.DrawingEngine.revealAfterJumpSettles) {
         App.DrawingEngine.revealAfterJumpSettles(function () {
           App.jumpTransactionActive = false;
         });
-      } else if (autoFit) {
-        App.jumpTransactionActive = false;
+      } else if (autoFit || place) {  // v186
+        if (place) {
+          requestAnimationFrame(function () { requestAnimationFrame(function () { App.jumpTransactionActive = false; }); });
+        } else {
+          App.jumpTransactionActive = false;
+        }
       }
 
       return true;
@@ -491,5 +500,20 @@
   App.jumpTimeBounds = null;
   App.jumpTimeBoundsGeneration = 0;
   App.jumpTimeRequestGeneration = 0;
-  App.JumpTime = { open: open, close: close, perform: performJump, jumpToTimestamp: jumpToTimestamp };
+  // v186: reload the window around `ts` (or the newest bar when ts is null) and
+  // frame it with place(info) instead of centering — used to restore a panel's
+  // pre-Maximize view. Returns Promise<boolean>.
+  function jumpToView(ts, place) {
+    if (App.currentTf === null || !App.chart || !window.pywebview || !window.pywebview.api) return Promise.resolve(false);
+    var tf = App.currentTf;
+    return window.pywebview.api.get_history_bounds(tf).then(function (bounds) {
+      if (!bounds || bounds.first_time === null || bounds.last_time === null) return false;
+      var t = ts === null ? Number(bounds.last_time) : Math.max(Number(bounds.first_time), Math.min(Number(bounds.last_time), ts));
+      if (App.replayActive && App.ReplayBar) { var rcp = Number(App.ReplayBar.getReplayPointTime()); if (isFinite(rcp) && t > rcp) t = rcp; }
+      App.jumpTimeBounds = bounds;
+      return executeJump(tf, floorToTimeframe(t, tf), bounds, false, 0, place);
+    }).catch(function (err) { console.error("jumpToView failed:", err); return false; });
+  }
+
+  App.JumpTime = { open: open, close: close, perform: performJump, jumpToTimestamp: jumpToTimestamp, jumpToView: jumpToView };
 })();

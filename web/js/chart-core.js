@@ -1419,6 +1419,9 @@
       // A historical newer slot after Jump must remain historical.
       if (w.rightIsLive && w.newer) {
         var visible = App.chart.timeScale().getVisibleLogicalRange();
+        // v183: never let the fresh live slot repeat candles already in the older slot.
+        candles = App.SlidingWindow.dropOverlap(w.older, candles);
+        if (!candles.length) return;
         w.newer = candles;
         setActiveChartData(tf, visible, 0);
         if (viewportLostData(App.chart, (App.candlesByTf[tf] || []).length)) App.chart.timeScale().scrollToRealTime(); // V79

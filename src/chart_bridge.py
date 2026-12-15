@@ -1307,6 +1307,26 @@ class ChartBridge:
             self._logger.warning(f"save_ui_toggle: failed: {e}")
             return False
 
+    # ---- v175: personal Journal text size (Ctrl + wheel in the Journal text) ----
+    def get_journal_text_size(self):
+        """Saved base text size (px) of the Journal text, or None."""
+        if self._canvas_settings_store is None:
+            return None
+        try:
+            return self._canvas_settings_store.load_journal_text_size()
+        except Exception as e:
+            self._logger.warning(f"get_journal_text_size: failed: {e}")
+            return None
+
+    def save_journal_text_size(self, size):
+        if self._canvas_settings_store is None:
+            return False
+        try:
+            return self._canvas_settings_store.save_journal_text_size(size)
+        except Exception as e:
+            self._logger.warning(f"save_journal_text_size: failed: {e}")
+            return False
+
     # ---- v104: interface scale (native WebView2 zoom) ----------------------
     def _webview_zoom(self, factor=None):
         """Read (and, if ``factor`` differs, set) the WebView2 zoom on the UI
@@ -1509,7 +1529,35 @@ class ChartBridge:
         blocks the UI even though it's written synchronously here."""
         import version as app_version
         import update_checker
-        return update_checker.check_for_update(app_version.VERSION)
+        result = update_checker.check_for_update(app_version.VERSION)
+        d = self._notice_dir()
+        if d:
+            import update_notice
+            update_notice.record(d, result)   # v184: manual check refreshes the red dot
+        return result
+
+    # ---- v184: daily background update notice (red dot) ----------------
+    def _notice_dir(self):
+        return getattr(self._config_store, "directory", None) if self._config_store is not None else None
+
+    def get_update_badge(self):
+        """Local read only: {"show", "version"} for the red dot."""
+        d = self._notice_dir()
+        if not d:
+            return {"show": False, "version": ""}
+        import update_notice
+        return update_notice.badge(d)
+
+    def run_daily_update_check(self):
+        """Frontend calls this once per launch when idle; hits GitHub at most once per 24 h."""
+        d = self._notice_dir()
+        if not d:
+            return {"show": False, "version": ""}
+        try:
+            import update_notice
+            return update_notice.daily_check(d)
+        except Exception:
+            return {"show": False, "version": ""}
 
     def get_pending_update_info(self):
         """Local filesystem check only (no network) for an update already

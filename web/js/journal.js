@@ -13,7 +13,10 @@
       hintEl = $("journal-hint"), pickEl = $("journal-pick"),
       tradesCb = $("journal-trades"), newBtn = $("journal-new"), jpHint = $("journal-jp-hint"),
       impBtn = $("journal-import"), adoptBtn = $("journal-adopt"), roFoot = $("journal-rofoot"), roVer = $("journal-rover");   // v140
+  var closeBtn2 = $("journal-close2"), backBtn = $("journal-back"), symEl = $("journal-sym"), mineEl = $("journal-mine"), scrollEl = $("journal-scroll"), savedScroll = 0, backId = null, backT = null, hintIdle = true;   // v173
   if (!panel || !toggle) return;
+  var JE = App.JournalEditor;   // v175: line editor (journal-editor.js)
+  if (!JE) return;
 
   var journals = [], curId = null, nextId = 1, loaded = false, loadedSymbol = "";
   var scratch = [];            // objects drawn while no journal is selected -> become a new journal
@@ -56,7 +59,7 @@
   function render() { if (App.DrawingEngine) App.DrawingEngine.requestRender(); }
   function selColor() { return (getComputedStyle(document.body).getPropertyValue("--gold") || "#e3b341").trim(); }
   function css(v, fb) { return (getComputedStyle(document.body).getPropertyValue(v) || fb).trim() || fb; }
-  function setHint(t) { hintEl.textContent = t || ""; }
+  function setHint(t) { hintEl.textContent = t || ""; hintIdle = (t || "") === idleHint(); }   // v173: idle text = journal count
 
   // ---------------------------------------------------------------- persistence
   function symbolNow() { var e = $("symbol-name"); return e ? e.textContent.trim() : ""; }
@@ -106,7 +109,7 @@
       var q = k.split(":"), sq = q[4] || "0";
       if (!seen[sq]) { seen[sq] = 1; return k; }
       q[4] = String(App.nextObjectId++); var nk = q.join(":");
-      if (j.pc[sq]) j.pc[q[4]] = { c: j.pc[sq].c, a: j.pc[sq].a };
+      if (j.pc[sq]) j.pc[q[4]] = Object.assign({}, j.pc[sq]);
       j.html = (j.html || "").split('data-n="' + k + '"').join('data-n="' + nk + '"');
       return nk;
     });
@@ -121,6 +124,7 @@
   function toCursor() { if (App.DrawingEngine) App.DrawingEngine.setTool("cursor"); }
   function enter() {
     if (App.journalMode) return;
+    panel.classList.remove("reading");   // v173
     if (App.Ruler && App.Ruler.disarm) { try { App.Ruler.disarm(); } catch (e) { /* ignore */ } }
     if (App.ObjectsPanel && App.ObjectsPanel.close) { try { App.ObjectsPanel.close(); } catch (e) { /* ignore */ } }
     toCursor(); resetSelection();
@@ -145,8 +149,8 @@
   }
   function exit() {
     if (!App.journalMode) return;
-    xyCancel(); jpEnd(); closePick(); flush(); ed.removeAttribute("data-j"); clearInterval(pollTimer); pollTimer = null;
-    toCursor(); resetSelection(); pmClose(); ptLinesClear();
+    xyCancel(); jpEnd(); closePick(); flush(); ed.removeAttribute("data-j"); clearInterval(pollTimer); pollTimer = null; tradeOn = false; tradesCb.checked = false; entMemo = null;   // v193
+    toCursor(); resetSelection(); ptLinesClear();
     App.drawObjects = App.journalStash; App.journalStash = null; App.journalMode = false;
     scratch = [];
     document.body.classList.remove("jm", "jn-rom");
@@ -194,7 +198,7 @@
     var okTz = tzOk(), cs = symbolNow(), ck = cs.toLowerCase(), key = "m|" + ck, op = openKey === null || openKey === key,
         h = '<div class="jn-row jn-fold jn-sym' + (op ? " openf" : "") + '" data-m="' + esc(ck) + '">' + SYM_CR + '<span class="jn-name">' + esc(cs || "Symbol") + "</span></div>";
     if (op) sorted().forEach(function (j) {
-      h += '<div class="jn-row jn-in jn-tm' + (j.id === armedId ? " armed" : "") + (j.id === curId ? " jn-act" : "") + '" data-j="' + j.id + '"><span class="jn-name">' + fmt(j.ts) +
+      h += '<div class="jn-row jn-in jn-tm' + (j.id === armedId ? " armed" : "") + (j.id === curId ? " jn-act" : "") + (j.id === backId ? " jn-back" : "") + '" data-j="' + j.id + '"><span class="jn-name">' + fmt(j.ts) +
         '</span><button class="jn-rb jn-sh' + (okTz ? "" : " dis") + '" title="' + (okTz ? "Share this journal (saves it as a file and shows it in File Explorer)" : "Turn on Enable Local Timezone to share journals") + '">' + SHARE_SVG + "</button>" + delBtns() + "</div>";
     });
     // v141: the user's journals of other symbols - dim, not clickable
@@ -231,7 +235,8 @@
     ids.forEach(function (aid) {
       var a = SH.authors[aid] || { name: "", hide: false, map: {} };
       h += '<div class="jn-opt' + (who === aid ? " on" : "") + '" data-w="' + aid + '">' + avatar(aid);
-      if (editA === aid) h += '<input class="jn-wren" value="' + esc(a.name) + '" placeholder="' + aid + '" maxlength="40">';
+      if (editA === aid) h += '<input class="jn-wren" value="' + esc(a.name) + '" placeholder="' + aid + '" maxlength="40">' +
+        '<span class="jn-cfw"><button class="jn-rb jn-ok" data-wa="rok" title="Confirm rename">' + CK + '</button><button class="jn-rb jn-no" data-wa="rno" title="Cancel">' + XX + "</button></span>";   // v196: rename confirm / cancel like delete
       else {
         h += '<span class="jn-onm">' + esc(a.name || aid) + (a.name ? '<span class="jn-aid">' + aid + "</span>" : "") + "</span>";
         if (armedA === aid) h += '<span class="jn-cfw"><button class="jn-rb jn-ok" data-wa="yes" title="Confirm delete">' + CK + '</button><button class="jn-rb jn-no" data-wa="no" title="Cancel">' + XX + "</button></span>";
@@ -245,7 +250,9 @@
   function renderTree() {
     var okTz = tzOk();
     if (who !== "mine" && !SH.authors[who]) { who = "mine"; sect = "own"; }
-    treeEl.innerHTML = sect === "imp" ? impTreeHtml() : mineHtml();
+    var st = treeEl.scrollTop;
+    treeEl.innerHTML = sect === "imp" ? impTreeHtml() : mineHtml(); treeEl.scrollTop = st;   // v173: keep the list scroll
+    if (hintIdle) hintEl.textContent = idleHint();
     curEl.innerHTML = avatar(who) + '<span class="jn-onm">' + esc(authorLabel(who)) + '</span><span class="jn-car">' + CH + "</span>";
     whoEl.classList.toggle("open", menuOpen);
     if (menuOpen) { var inp = menuEl.querySelector(".jn-wren"); if (!inp) menuEl.innerHTML = whoHtml(); }
@@ -270,7 +277,6 @@
     renderMenu();
   }
   menuEl.addEventListener("keydown", function (e) { if (e.target.classList.contains("jn-wren")) { e.stopPropagation(); if (e.key === "Enter") finRen(true); else if (e.key === "Escape") finRen(false); } });
-  menuEl.addEventListener("focusout", function (e) { if (e.target.classList.contains("jn-wren")) setTimeout(function () { if (editA) finRen(true); }, 100); });
   menuEl.addEventListener("dblclick", function (e) { var o = e.target.closest(".jn-opt[data-w]"); if (o && o.dataset.w !== "mine" && !e.target.closest(".jn-rb") && !editA) { editA = o.dataset.w; renderMenu(); } });
   menuEl.addEventListener("click", function (e) {
     if (e.target.closest(".jn-wren")) return;
@@ -278,6 +284,8 @@
     var aid = o.dataset.w, act = e.target.closest("[data-wa]"), a = SH.authors[aid];
     if (act) {
       var k = act.dataset.wa;
+      if (k === "rok") { finRen(true); return; }
+      if (k === "rno") { finRen(false); return; }
       if (k === "ren") { editA = aid; armedA = null; renderMenu(); }
       else if (k === "del") { armedA = aid; renderMenu(); }
       else if (k === "no") { armedA = null; renderMenu(); }
@@ -294,7 +302,9 @@
   }
   function select(id, jump) {
     xyCancel(); jpEnd(); closePick(); syncHtml();
-    var j = findJ(id);   // v140: own (number) or imported (string key)
+    var j = findJ(id), was = cur(), wasRead = panel.classList.contains("reading");   // v140: own (number) or imported (string key)
+    if (j && !was) savedScroll = treeEl.scrollTop;   // v173: list scroll when a journal opens
+    backId = !j && was && wasRead ? was.id : null;
     curId = j ? j.id : null;
     if (j && j.ro) markRead(j.id);   // v141
     if (j) { sect = j.ro ? "imp" : "own"; who = j.ro ? String(j.id).split(":")[1] : "mine"; }
@@ -302,6 +312,14 @@
     App.drawObjects = j ? j.objs : (scratch = []);
     known = {}; if (j) { j.objs.forEach(function (o) { known[o.id] = 1; }); bumpObjectIds(j); renumber(j); }
     syncEditor(); renderTree(); render();
+    panel.classList.toggle("reading", !!j);   // v173
+    applyTrades();   // v193
+    if (j) scrollEl.scrollTop = 0;
+    else if (backId !== null) {   // v173: back -> same list scroll, the journal we left pulses
+      treeEl.scrollTop = savedScroll;
+      var br = treeEl.querySelector(".jn-back"); if (br) br.scrollIntoView({ block: "nearest" });
+      clearTimeout(backT); backT = setTimeout(function () { backId = null; var r = treeEl.querySelector(".jn-back"); if (r) r.classList.remove("jn-back"); }, 1900);
+    }
     if (j && jump) jumpTo(j);
   }
   function jumpTo(j) {
@@ -394,7 +412,7 @@
     i.onclick = function (e) { e.stopPropagation(); };
   }
   // v138 Update 1: "+" arms placement - the crosshair snaps to candles like the Vertical Line tool; a click creates the journal there.
-  function idleHint() { var j = cur(); return j ? (j.ro ? "Read-only copy. Use \u201cSave as mine\u201d to get an editable journal." : "Press @ to tag objects and choose one from the list.") : ""; }
+  function idleHint() { var j = cur(); if (!j) return (sect === "imp" ? (SH && SH.list ? SH.list.filter(function (e) { return e.author === who; }).length : 0) : journals.length) + " journals \u00b7 Select one to read it"; return j ? (j.ro ? "Read-only copy. Use \u201cSave as mine\u201d to get an editable journal." : "Press @ to tag objects and choose one from the list.") : ""; }
   function setMag(s, m) {
     var el = s.container; if (!el || (!m && !el._jmag)) return;
     el._jmag = !!m; el._magnet = m; if (el._fcRefresh) el._fcRefresh();
@@ -418,7 +436,10 @@
   }
   newBtn.addEventListener("click", function () { if (jp) jpEnd(); else jpStart(); });
   document.addEventListener("App:rulerChanged", function () { if (jp && App.Ruler && App.Ruler.isArmed && App.Ruler.isArmed()) jpEnd(); });
-  closeBtn.addEventListener("click", function () { exit(); });  // v138 Update 3: close is a .jn-ib icon button (same size as "+")
+  closeBtn.addEventListener("click", function () { exit(); });
+  closeBtn2.addEventListener("click", function () { exit(); });   // v173
+  backBtn.addEventListener("click", function () { select(null, false); });   // v173
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && App.journalMode && panel.classList.contains("reading") && !pk && !cp && !jp && !menuOpen) select(null, false); });   // v173  // v138 Update 3: close is a .jn-ib icon button (same size as "+")
 
   // ---------------------------------------------------------------- objects <-> journal
   function renumber(j) {
@@ -474,7 +495,10 @@
     return { id: String(id), time_open: +t.time_open, time_close: op ? 0 : +t.time_close, price_open: +t.price_open, price_close: op ? 0 : +t.price_close,
              net: op ? 0 : (t.net !== undefined ? +t.net : (+t.profit || 0) + (+t.costs || 0)), type: t.type, open: op };
   }
-  function replayOpen() { try { return App.ReplayTrade && App.ReplayTrade.open ? App.ReplayTrade.open() : []; } catch (e) { return []; } }
+  // v181: Replay tickets restart at 1 in every Replay session, so a new trade could get the id of an old tagged one and be hidden by it
+  // (no blue / result dot). Journal ids of Replay trades carry the session stamp: "r<session>_<ticket>".
+  function rid(t) { return Object.assign({}, t, { position_id: "r" + App.ReplayTrade.sid() + "_" + t.position_id }); }
+  function replayOpen() { try { return App.ReplayTrade && App.ReplayTrade.open ? App.ReplayTrade.open().map(rid) : []; } catch (e) { return []; } }
   function liveTrades() {
     var l = replayTrades();
     return l !== null ? l.concat(replayOpen()) : Object.keys(trades).map(function (k) { return trades[k]; }).concat(openLive);
@@ -512,13 +536,10 @@
     });
   }
   function caretTo(n, o) { ed.focus(); var s = getSelection(), r = document.createRange(); r.setStart(n, o); r.collapse(true); s.removeAllRanges(); s.addRange(r); }
-  function afterTag(t) {   // caret goes right after the tag, on a zero-width anchor
-    var z = t.nextSibling;
-    if (!z || z.nodeType !== 3) { z = document.createTextNode(ZW); t.after(z); }
-    caretTo(z, z.data.indexOf(ZW) === 0 ? 1 : 0);
-  }
+  function afterTag(t) { JE.caretAfter(t); }   // v175: caret goes right after the tag
   function delTag(g) {
-    var p = g.previousSibling, x = g.nextSibling;
+    JE.checkpoint();
+    var par = g.parentNode, at = Array.prototype.indexOf.call(par.childNodes, g), p = g.previousSibling, x = g.nextSibling;
     while (x && x.nodeType === 3 && !x.data.replace(/\u200b/g, "")) { var y = x.nextSibling; x.remove(); x = y; }
     if (x && x.nodeType === 3) x.data = x.data.replace(/^\u200b+/, "");
     var after = x ? x.textContent : "";
@@ -526,8 +547,8 @@
     if (p && p.nodeType === 3) {
       if (!after || /^\s/.test(after)) p.data = p.data.replace(/[ \u00a0]\u200b*$/, "");
       caretTo(p, p.length);
-    } else { var z = document.createTextNode(""); x ? ed.insertBefore(z, x) : ed.appendChild(z); caretTo(z, 0); }
-    flashKey && setFlash(null); saveText(); closePick(); render();
+    } else { ed.focus(); var s = getSelection(), r = document.createRange(); r.setStart(par, Math.min(at, par.childNodes.length)); r.collapse(true); s.removeAllRanges(); s.addRange(r); }
+    JE.touch(); flashKey && setFlash(null); saveText(); closePick(); render();   // v175: lines
   }
   // points are numbered 0..n-1 in creation order
   function renumPts() {
@@ -550,14 +571,13 @@
   function cleanHtml() {
     var c = ed.cloneNode(true);
     Array.prototype.forEach.call(c.querySelectorAll('.jtg[data-n="XY?"]'), function (n) { n.remove(); });
-    return c.innerHTML;
+    return JE.tidy(c) ? "" : c.innerHTML;   // v175: lines (journal-editor.js); a blank text is saved as ""
   }
   function syncHtml() { var j = cur(); if (j && !j.ro) j.html = cleanHtml(); }
   function saveText() {
     var j = cur(); if (!j || j.ro) return;
     renumPts(); pruneTr();
     if (scanTx()) render();
-    if (!ed.querySelector(".jtg") && !ed.textContent.replace(/\u200b/g, "").trim()) ed.innerHTML = "";
     syncHtml(); renderChips(); scheduleSave();
   }
   function syncEditor() {
@@ -568,8 +588,9 @@
     if (j && !j.ro) timeEl.setAttribute("title", "Double-click to edit"); else timeEl.removeAttribute("title");
     if (!timeEl.querySelector("input")) timeEl.textContent = j ? fmt(j.ts) : "Date - Time";
     wdEl.textContent = j ? weekday(j.ts) : "Day of the week";
+    symEl.textContent = symbolNow(); mineEl.textContent = j ? authorLabel(j.ro ? String(j.id).split(":")[1] : "mine") : "";   // v173
     if (ed.getAttribute("data-j") !== String(curId)) {
-      ed.innerHTML = j ? j.html : ""; ed.setAttribute("data-j", String(curId));
+      JE.load(j ? j.html : null); ed.setAttribute("data-j", String(curId));   // v175
       Array.prototype.forEach.call(ed.querySelectorAll('.jtg[data-n="XY?"]'), function (n) { n.remove(); });
       refreshTags();
     }
@@ -624,17 +645,21 @@
   function addTag(key) {
     if (!cur() || ro() || (isTR(key) && !regTr(key))) return;
     xyCancel(); closePick();
+    JE.checkpoint();
     var r = lastR && lastR.j === curId && ed.contains(lastR.r.startContainer) ? lastR.r : null;
-    if (!r) { r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); }
+    if (!r) { var ll = JE.lines(); r = document.createRange(); r.selectNodeContents(ll[ll.length - 1] || ed); r.collapse(false); }
     var inTag = (r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentNode).closest(".jtg");
     if (inTag) { r.setStartAfter(inTag); r.collapse(true); }
-    r.deleteContents();
-    var pre = document.createRange(); pre.selectNodeContents(ed); pre.setEnd(r.startContainer, r.startOffset);
+    ed.focus({ preventScroll: true });
+    var gs = getSelection(); gs.removeAllRanges(); gs.addRange(r);
+    if (!r.collapsed) { JE.deleteSel(); r = gs.getRangeAt(0); }   // v175: a selection over several lines is removed by the line editor
+    var ln = JE.lineOf(r.startContainer), pre = document.createRange();
+    if (ln) { pre.selectNodeContents(ln); pre.setEnd(r.startContainer, r.startOffset); } else pre.collapse(true);
     var t = newTag(key, labelOf(key) || "");
     r.insertNode(t);
     var before = pre.toString(); if (before && !/[\s\u200b]$/.test(before)) t.before(" ");
-    var z = document.createTextNode(ZW); t.after(z);
-    saveText(); caretTo(z, 1);
+    JE.caretAfter(t); JE.touch();
+    saveText();
   }
 
   // ---- hover flash
@@ -666,6 +691,7 @@
     if (!App.journalMode || !s || !s.C || ro()) return;
     var x0 = Math.min(b.startX, b.curX), x1 = Math.max(b.startX, b.curX), y0 = Math.min(b.startY, b.curY), y1 = Math.max(b.startY, b.curY), n = 0;
     pointKeys().forEach(function (k) {
+      if (!ptShown(k, s.getTf())) return;   // v182
       var q = xyOf(k), x = snapX(s, q.ts), y = s.C.priceToY(q.price);
       if (x === null || y === null || y === undefined || !isFinite(y)) return;
       if (x >= x0 && x <= x1 && y >= y0 && y <= y1) { selPts[k] = 1; n++; }
@@ -686,6 +712,12 @@
     App.selectedObject = null; App.panelSelectedObjects = []; App.panelLastClickedObject = null; App.interaction = null; clearPtSel();
     render();
   }
+  var fsT = 0;   // v175: line editor hooks (text size hint, undo / paste keep the tags valid)
+  JE.bind({
+    hint: function (t) { setHint(t); clearTimeout(fsT); fsT = setTimeout(function () { if (hintEl.textContent === t) setHint(idleHint()); }, 1300); },
+    restored: function () { refreshTags(); },
+    pasted: function () { refreshTags(); }
+  });
   ed.addEventListener("mousedown", unselectChart);
   ed.addEventListener("input", unselectChart);
   ed.addEventListener("mouseover", function (e) { if (pk) return; var g = e.target.closest(".jtg"); setFlash(g ? g.getAttribute("data-n") : null); });
@@ -698,9 +730,10 @@
   // Trade items come as pairs: "0 Entry", "0 TP" / "0 SL", "1 Entry" ...
   function leafOk(label, q) { return !q || label.toLowerCase().replace(/ /g, "").indexOf(q) >= 0; }
   function numOf(label) { var m = /(\d+)$/.exec(label); return m ? m[1] : label; }
-  function trCells(t, i) {
-    var pre = i >= 0 ? String(i) : (t.type === 0 ? "Buy " : "Sell ") + fmt(t.time_open).slice(5), c = [{ n: "TR:" + t.id, label: i >= 0 ? "Entry Point " + i : "Entry Point", b: pre + " Entry" }];
-    if (!t.open) c.push({ n: "TX:" + t.id, label: closeLabel(t, i), b: pre + (t.net >= 0 ? " TP" : " SL") });
+  function trCells(t, i, k) {   // k: number of an untagged trade among those of the same side
+    var pre = i >= 0 ? String(i) : t.type === 0 ? "Buy" : "Sell", end = k > 1 ? " " + k : "";   // v182: short name (no date / time)
+    var c = [{ n: "TR:" + t.id, label: i >= 0 ? "Entry Point " + i : "Entry Point", b: pre + " Entry" + end }];
+    if (!t.open) c.push({ n: "TX:" + t.id, label: closeLabel(t, i), b: pre + (t.net >= 0 ? " TP" : " SL") + end });
     return c;
   }
   function pkCats(j) {
@@ -711,12 +744,12 @@
     types.forEach(function (ty) {
       cats.push({ key: ty, name: LBL[ty] || ty, t: ty, cells: j.objs.filter(function (o) { return o.type === ty; }).map(function (o) { return { n: "O:" + o.id, label: o.name, b: numOf(o.name) }; }) });
     });
-    var tc = [], seen = {};
+    var tc = [], seen = {}, side = {};
     j.tr.forEach(function (t, i) { seen[t.id] = 1; tc = tc.concat(trCells(t, i)); });
     if (tradeOn) {
       var s0 = App.DrawingEngine.getSurfaces()[0], rg = s0 ? viewRange(s0) : null;
       liveTrades().map(norm).filter(function (t) { return !seen[t.id] && (!rg || (t.time_open >= rg[0] && t.time_open <= rg[1])); })
-        .sort(function (a, b) { return a.time_open - b.time_open; }).slice(0, 40).forEach(function (t) { tc = tc.concat(trCells(t, -1)); });
+        .sort(function (a, b) { return a.time_open - b.time_open; }).slice(0, 40).forEach(function (t) { side[t.type] = (side[t.type] || 0) + 1; tc = tc.concat(trCells(t, -1, side[t.type])); });
     }
     cats.push({ key: "trade", name: "Trade", t: "xy", cells: tc });
     return cats;
@@ -806,15 +839,15 @@
       if (n.indexOf("new:") === 0) { closePick(); drawStart(t, n.slice(4), old); return; }
       setTag(t, n, labelOf(n)); closePick(); saveText(); afterTag(t); return;
     }
+    JE.checkpoint();
     var node = pk.node, r = document.createRange();
     r.setStart(node, pk.at); r.setEnd(node, Math.min(node.length, pk.at + 1 + pk.q.length)); r.deleteContents();
     var tag = newTag(n, labelOf(n) || n);
     r.insertNode(tag);
-    var z = document.createTextNode(ZW); tag.after(z);
     closePick();
-    if (n === "Point") { caretTo(z, 1); xyStart(tag, null); return; }
-    if (n.indexOf("new:") === 0) { caretTo(z, 1); drawStart(tag, n.slice(4), null); return; }
-    saveText(); caretTo(z, 1);
+    if (n === "Point") { JE.caretAfter(tag); JE.touch(); xyStart(tag, null); return; }
+    if (n.indexOf("new:") === 0) { JE.caretAfter(tag); JE.touch(); drawStart(tag, n.slice(4), null); return; }
+    JE.caretAfter(tag); JE.touch(); saveText();
   }
   ed.addEventListener("input", function (e) {
     saveText();
@@ -857,7 +890,7 @@
       if (s.rangeCount && s.isCollapsed) {
         var n = s.anchorNode, o = s.anchorOffset, prev = null;
         if (n.nodeType === 3 && !n.data.slice(0, o).replace(/\u200b/g, "")) prev = n.previousSibling;
-        else if (n === ed) prev = ed.childNodes[o - 1];
+        else if (n.nodeType === 1 && n.parentNode === ed) prev = n.childNodes[o - 1];   // v175: the caret sits on a line
         if (prev && prev.classList && prev.classList.contains("jtg")) { e.preventDefault(); delTag(prev); }
       }
     }
@@ -868,9 +901,7 @@
     if (cp) { e.preventDefault(); xyCancel(); return; }
     if (x) { delTag(g); return; }
     if (g) {   // clicking a tag reopens the picker to change it
-      var z = g.nextSibling;
-      if (!z || z.nodeType !== 3) { z = document.createTextNode(ZW); g.after(z); }
-      caretTo(z, z.data.indexOf(ZW) === 0 ? 1 : 0);
+      JE.caretAfter(g);
       pkOpen({ mode: "replace", tag: g }, g.getBoundingClientRect()); return;
     }
     closePick();
@@ -1001,6 +1032,7 @@
   function ptHit(h) {   // v138: nearest Point ring (within 10px) of the current journal
     var best = null, bd = 10;
     for (var i = 0; i < ptKeys.length; i++) {
+      if (!ptShown(ptKeys[i], h.s.getTf())) continue;   // v182
       var q = xyOf(ptKeys[i]), x = snapX(h.s, q.ts), y = h.s.C.priceToY(q.price);
       if (x === null || y === null || y === undefined || !isFinite(y)) continue;
       var d = Math.sqrt((x - h.x) * (x - h.x) + (y - h.y) * (y - h.y));
@@ -1173,7 +1205,7 @@
   document.addEventListener("contextmenu", function (e) {   // v138: right-click a Point -> its style panel
   if (!App.journalMode || jp || cp || ro() || (App.currentTool || "cursor") !== "cursor" || App.pendingObject) return;
   var h = surfaceAt(e), k = h && ptHit(h); if (!k) return;
-  stop(e); pmOpen(k, e.clientX, e.clientY);
+  stop(e); pmOpen(k, e.clientX, e.clientY, h.s);
 }, true);
   document.addEventListener("contextmenu", function (e) { if (App.journalMode && (jp || (cp && !cp.tool)) && surfaceAt(e)) { stop(e); jpEnd(); xyCancel(); } }, true);
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && App.journalMode && (cp || jp)) { e.preventDefault(); jpEnd(); xyCancel(); } }, true);
@@ -1189,7 +1221,19 @@
   }, true);
 
   // ---------------------------------------------------------------- trade history
-  tradesCb.addEventListener("change", function () { tradeOn = tradesCb.checked; entMemo = null; if (tradeOn) { tradeRanges = [], trades = {}, openLive = []; startPoll(); } if (!tradeOn && hoverP && isTR(hoverP) && trIdx(hoverP.slice(3)) < 0) { hoverP = null; setFlash(null); } render(); });
+  // v193: Trade History is a per-journal-view option: always off in the journal list; inside a journal it keeps the user's choice
+  // (remembered per mode, default: on in Replay, off otherwise)
+  var trPref = { real: null, replay: null };
+  function trWant() { return !!App.journalMode && panel.classList.contains("reading") && (trPref[App.replayActive ? "replay" : "real"] !== null ? trPref[App.replayActive ? "replay" : "real"] : !!App.replayActive); }
+  function applyTrades() {
+    var on = trWant(); tradesCb.checked = on; tradeLabel();
+    if (on === tradeOn) return;
+    tradeOn = on; entMemo = null;
+    if (tradeOn) { tradeRanges = [], trades = {}, openLive = []; startPoll(); }
+    if (!tradeOn && hoverP && isTR(hoverP) && trIdx(hoverP.slice(3)) < 0) { hoverP = null; setFlash(null); }
+    render();
+  }
+  tradesCb.addEventListener("change", function () { trPref[App.replayActive ? "replay" : "real"] = tradesCb.checked; applyTrades(); });
   function viewRange(s) {
     var C = s.C, p = plotOf(s); if (!p) return null;
     var a = C.xToLogical(0), b = C.xToLogical(p.w);
@@ -1231,11 +1275,18 @@
   function replayTrades() {
     try {
       if (App.replayActive && App.ReplayTrade && App.ReplayTrade.history) {
-        var h = App.ReplayTrade.history("month"); return (h && h.trades) || [];
+        return App.ReplayTrade.closed().map(rid);   // v182: every trade of this Replay session, never real history
       }
     } catch (e) { /* ignore */ }
     return null;
   }
+
+  // v182: the checkbox is named after the trades it shows (Replay session / real MT5 history)
+  function tradeLabel() { $("journal-trades-lb").textContent = App.replayActive ? "Replay Trade History" : "Trade History"; }
+  function onReplayMode() { entMemo = null; applyTrades(); if (App.journalMode) render(); }   // v193
+  document.addEventListener("App:replayMode", onReplayMode);
+  document.addEventListener("App:replayExited", onReplayMode);
+  tradeLabel();
 
   // ---------------------------------------------------------------- v140: share (Export / Import)
   // A journal travels as ONE plain JSON file (format "MTJournal"): numbers and text only, times in UTC. The importer never
@@ -1305,7 +1356,7 @@
     var out = { type: o.type, points: pts, style: S, name: nm };
     if (o.lineText !== undefined) {
       var lt = o.lineText;
-      if (!isO(lt) || !keysOk(lt, ["text", "size", "place", "align"]) || (o.type !== "trend" && o.type !== "hline" && o.type !== "vline")) return null;
+      if (!isO(lt) || !keysOk(lt, ["text", "size", "place", "align"]) || (o.type !== "trend" && o.type !== "hline" && o.type !== "vline" && o.type !== "rect")) return null;  // v184: + rect
       var tx = vS(lt.text, 300), sz = vI(lt.size, 8, 64);
       if (tx === null || sz === null || ["above", "below", "center"].indexOf(lt.place) < 0 || ["start", "end", "center"].indexOf(lt.align) < 0) return null;
       out.lineText = { text: tx, size: sz, place: lt.place, align: lt.align };
@@ -1315,7 +1366,7 @@
   }
   // r = one journal (a file's content or a saved entry) -> normalized copy with a fixed key order, or null
   function vBody(r) {
-    if (!isO(r) || !keysOk(r, ["format", "fmt", "sum", "author", "uid", "ver", "exp", "sym", "ts", "text", "pts", "tr", "objs"])) return null;
+    if (!isO(r) || !keysOk(r, ["format", "fmt", "sum", "author", "uid", "ver", "exp", "sym", "ts", "text", "pts", "tr", "objs", "ln"])) return null;
     if (typeof r.author !== "string" || !RE_ID8.test(r.author) || typeof r.uid !== "string" || !RE_UID.test(r.uid) || typeof r.sym !== "string" || !RE_SYM.test(r.sym)) return null;
     var ver = vI(r.ver, 1, 1e6), exp = vN(r.exp, TMIN, TMAX), ts = vN(r.ts, TMIN, TMAX), i;
     if (ver === null || exp === null || ts === null || !Array.isArray(r.text) || !Array.isArray(r.pts) || !Array.isArray(r.tr) || !Array.isArray(r.objs)) return null;
@@ -1324,6 +1375,10 @@
     for (i = 0; i < r.text.length; i++) {
       var x = r.text[i];
       if (typeof x === "string") { chars += x.length; if (chars > 200000) return null; text.push(x.replace(/\u200b/g, "")); }
+      else if (Array.isArray(x) && x.length === 3 && x[0] === "f" && typeof x[1] === "string" && typeof x[2] === "string" && x[2].length) {   // v175: styled run
+        var cs = x[1].split(" "); if (cs.length > 5 || !cs.every(function (k) { return RE_STY.test(k); })) return null;
+        chars += x[2].length; if (chars > 200000) return null; text.push(["f", cs.join(" "), x[2].replace(/\u200b/g, "")]);
+      }
       else if (Array.isArray(x) && x.length === 2 && ["p", "o", "e", "x"].indexOf(x[0]) >= 0 && vI(x[1], 0, 999) !== null) text.push([x[0], x[1]]);
       else return null;
     }
@@ -1344,9 +1399,14 @@
     }
     var objs = [];
     for (i = 0; i < r.objs.length; i++) { var ob = vObj(r.objs[i]); if (!ob) return null; objs.push(ob); }
-    return { author: r.author, uid: r.uid, ver: ver, exp: exp, sym: r.sym, ts: ts, text: text, pts: pts, tr: tr, objs: objs };
+    var out = { author: r.author, uid: r.uid, ver: ver, exp: exp, sym: r.sym, ts: ts, text: text, pts: pts, tr: tr, objs: objs };
+    if (r.ln !== undefined) {   // v176: [line, heading level, section end]
+      if (!Array.isArray(r.ln) || r.ln.length > 4000 || !r.ln.every(function (a) { return Array.isArray(a) && (a.length === 3 || (a.length === 4 && typeof a[3] === "string" && /^[bnx]?q?f?d?(w[12])?$/.test(a[3]))) && vI(a[0], 0, 200000) !== null && vI(a[1], 0, 2) !== null && vI(a[2], 0, 2) !== null; })) return null;
+      out.ln = r.ln;
+    }
+    return out;
   }
-  function contentSig(b) { return hash(JSON.stringify([b.sym, b.ts, b.text, b.pts, b.tr, b.objs])); }
+  function contentSig(b) { return hash(JSON.stringify([b.sym, b.ts, b.text, b.pts, b.tr, b.objs].concat(b.ln ? [b.ln] : []))); }
 
   // ---- load / save of the share data -----------------------------------------------------------------------------------
   function shareLoad(cb) {
@@ -1413,11 +1473,17 @@
       trk[i] = "i" + i;
       j.tr.push({ id: "i" + i, time_open: T(t.o), time_close: t.x ? T(t.x) : 0, price_open: t.po, price_close: t.px, net: t.r, type: t.y, open: !t.x });
     });
+    var ls = [""];   // v175: one line per "\n" of the file text
     e.text.forEach(function (sg) {
-      if (typeof sg === "string") { j.html += esc(sg); return; }
+      if (Array.isArray(sg) && sg[0] === "f") { sg[2].split("\n").forEach(function (s, i) { if (i) ls.push(""); if (s) ls[ls.length - 1] += '<span class="sc ' + esc(sg[1]) + '">' + esc(s) + "</span>"; }); return; }
+      if (typeof sg === "string") { sg.split("\n").forEach(function (s, i) { if (i) ls.push(""); ls[ls.length - 1] += esc(s); }); return; }
       var k = sg[0] === "p" ? ptk[sg[1]] : sg[0] === "o" ? (oid[sg[1]] ? "O:" + oid[sg[1]] : null) : trk[sg[1]] ? (sg[0] === "e" ? "TR:" : "TX:") + trk[sg[1]] : null;
-      if (k) j.html += tagH(k) + ZW;
+      if (k) ls[ls.length - 1] += tagH(k);
     });
+    var at = [];   // v176: line attributes
+    (e.ln || []).forEach(function (a) { while (ls.length <= a[0] && ls.length < 4000) ls.push(""); at[a[0]] = (a[1] ? ' data-h="' + a[1] + '"' : "") + (a[2] ? ' data-end="' + a[2] + '"' : "");
+      var m = /^([bnx]?)(q?)(f?)(d?)(?:w([12]))?$/.exec(a[3] || ""); at[a[0]] += (m[1] ? ' data-l="' + m[1] + '"' : "") + (m[2] ? ' data-q="1"' : "") + (m[3] ? ' data-fa="1"' : "") + (m[4] ? ' data-hr="1"' : "") + (m[5] ? ' data-was="' + m[5] + '"' : ""); });
+    j.html = ls.length === 1 && !ls[0] && !at.length ? "" : ls.map(function (l, i) { return "<div" + (at[i] || "") + ">" + (l || "<br>") + "</div>"; }).join("");
     return j;
   }
   function impJ(key) {
@@ -1466,7 +1532,7 @@
         '<span class="jn-name">' + esc(symOf(list[0]) === k ? list[0].sym : (a.map[k] || list[0].sym)) + "</span></div>";
       if (so) list.forEach(function (e) {
         var key = impKey(e);
-        h += '<div class="jn-row jn-in jn-tm' + (key === armedId ? " armed" : "") + (key === curId ? " jn-act" : "") + (isUnread(e) ? " jn-unread" : "") + (ok && okTz ? "" : " dim") + '" data-i="' + esc(key) + '"><span class="jn-name">' + (okTz ? fmtU(e.ts) : "\u2014") + "</span>" + delBtns() + "</div>";
+        h += '<div class="jn-row jn-in jn-tm' + (key === armedId ? " armed" : "") + (key === curId ? " jn-act" : "") + (key === backId ? " jn-back" : "") + (isUnread(e) ? " jn-unread" : "") + (ok && okTz ? "" : " dim") + '" data-i="' + esc(key) + '"><span class="jn-name">' + (okTz ? fmtU(e.ts) : "\u2014") + "</span>" + delBtns() + "</div>";
       });
     });
     return h;
@@ -1529,6 +1595,7 @@
   }
 
   // ---- Export ----------------------------------------------------------------------------------------------------------
+  var STY = ["b", "u", "s"], RE_STY = /^(b|u|s|[ch]-(gray|red|orange|yellow|green|blue|purple))$/;   // v175: styles a text run can carry
   function toSegs(j, ptIx, objIx, trIx) {   // the text of a journal -> plain strings + [kind, index] tag references
     var d = new DOMParser().parseFromString("<body>" + (j.html || "") + "</body>", "text/html").body, out = [], last = "";
     function add(t) { if (t) { last = t.slice(-1); if (typeof out[out.length - 1] === "string") out[out.length - 1] += t; else out.push(t); } }
@@ -1542,6 +1609,10 @@
             else if (k.indexOf("O:") === 0) { ix = objIx[k.slice(2)]; if (ix !== undefined) out.push(["o", ix]); }
             else if (k.indexOf("TR:") === 0 || k.indexOf("TX:") === 0) { ix = trIx[k.slice(3)]; if (ix !== undefined) out.push([k.charAt(1) === "R" ? "e" : "x", ix]); }
             last = "";
+          } else if (c.classList.contains("sc")) {   // v175: styled text -> ["f", "b u c-red", text]
+            var cl = STY.filter(function (k) { return c.classList.contains(k); }).concat(Array.prototype.filter.call(c.classList, function (k) { return /^[ch]-/.test(k) && RE_STY.test(k); }).sort()).join(" ");
+            var tx = c.textContent.replace(/[\u200b\r]/g, "").replace(/\u00a0/g, " ");
+            if (tx) { if (cl) { out.push(["f", cl, tx]); last = tx.slice(-1); } else add(tx); }
           } else if (c.nodeName === "BR") add("\n");
           else if (/^(DIV|P)$/.test(c.nodeName)) { if (out.length && last !== "\n") add("\n"); walk(c); if (last !== "\n") add("\n"); }
           else walk(c);
@@ -1572,7 +1643,7 @@
       objIx[j.objs[i].id] = i;
       var r = { type: o.type, points: o.points.map(function (p) { return o.type === "hline" ? { price: p.price } : { time: T(p.time), price: p.price }; }), style: normStyle(o.style), name: String(o.name || "").slice(0, 40) };
       var lt = o.lineText;
-      if (lt && typeof lt === "object" && String(lt.text || "") && (o.type === "trend" || o.type === "hline" || o.type === "vline")) {
+      if (lt && typeof lt === "object" && String(lt.text || "") && (o.type === "trend" || o.type === "hline" || o.type === "vline" || o.type === "rect")) {
         r.lineText = { text: String(lt.text).slice(0, 300), size: Math.max(8, Math.min(64, Math.round(+lt.size) || 14)),
                        place: ["above", "below", "center"].indexOf(lt.place) >= 0 ? lt.place : "center", align: ["start", "end", "center"].indexOf(lt.align) >= 0 ? lt.align : "center" };
       }
@@ -1589,7 +1660,11 @@
       trIx[t.id] = i;
       return { y: t.type === 0 ? 0 : 1, o: T(t.time_open), x: t.open ? 0 : T(t.time_close), po: t.price_open, px: t.open ? 0 : t.price_close, r: t.open ? 0 : (t.net > 0 ? 1 : t.net < 0 ? -1 : 0) };
     });
-    return { author: SH.author, uid: j.uid, ver: 1, exp: Math.floor(Date.now() / 1000), sym: symbolNow(), ts: T(j.ts), text: toSegs(j, ptIx, objIx, trIx), pts: pts, tr: tr, objs: objs };
+    var ln = [];   // v176: headings
+    new DOMParser().parseFromString(j.html || "", "text/html").body.querySelectorAll(":scope > div").forEach(function (d, i) { var h = +d.getAttribute("data-h") || 0, en = +d.getAttribute("data-end") || 0; var g = function (k) { return d.getAttribute("data-" + k); }, x = (g("l") || "") + (g("q") ? "q" : "") + (g("fa") ? "f" : "") + (g("hr") ? "d" : "") + (g("was") ? "w" + g("was") : ""); if (x) ln.push([i, h, en, x]); else if (h || en) ln.push([i, h, en]); });
+    var body = { author: SH.author, uid: j.uid, ver: 1, exp: Math.floor(Date.now() / 1000), sym: symbolNow(), ts: T(j.ts), text: toSegs(j, ptIx, objIx, trIx), pts: pts, tr: tr, objs: objs };
+    if (ln.length) body.ln = ln;
+    return body;
   }
   function shareJournal(id) {
     if (!tzOk()) { setHint(MSG_TZ); return; }
@@ -1605,7 +1680,7 @@
       var sig = contentSig(b);
       if (!j.ver) j.ver = 1; else if (sig !== j.sig) j.ver++;   // content (or its time) changed since the last export -> next version
       j.sig = sig; b.ver = j.ver; scheduleSave();
-      var file = JSON.stringify(Object.assign({ format: "MTJournal", fmt: 1, sum: hash(JSON.stringify(b)) }, b));
+      var file = JSON.stringify(Object.assign({ format: "MTJournal", fmt: b.ln ? 3 : b.text.some(function (x) { return Array.isArray(x) && x[0] === "f"; }) ? 2 : 1, sum: hash(JSON.stringify(b)) }, b));
       var nm = "journal_" + SH.author + "_" + b.sym + "_" + fmt(j.ts).replace(/[-: ]/g, function (c) { return c === " " ? "-" : ""; }) + "_v" + j.ver + ".json";
       api.export_journal_file(file, nm).then(function (r) { setHint(r && r.ok ? "Exported (v" + j.ver + ") - the file is selected in File Explorer, ready to send." : "Export failed."); })
         .catch(function () { setHint("Export failed."); });
@@ -1618,7 +1693,7 @@
     t = t.replace(/^\uFEFF/, "");
     if (/"__proto__"|"constructor"|"prototype"/.test(t)) return { err: "Not a valid journal file." };
     var raw; try { raw = JSON.parse(t); } catch (e) { return { err: "Not a valid journal file." }; }
-    if (!isO(raw) || raw.format !== "MTJournal" || raw.fmt !== 1) return { err: "Not a journal file (or a newer format)." };
+    if (!isO(raw) || raw.format !== "MTJournal" || [1, 2, 3].indexOf(raw.fmt) < 0) return { err: "Not a journal file (or a newer format)." };
     var b = vBody(raw);
     if (!b) return { err: "The journal file breaks the expected structure - not imported." };
     if (typeof raw.sum !== "string" || hash(JSON.stringify(b)) !== raw.sum) return { err: "The journal file is damaged - not imported." };
@@ -1795,7 +1870,7 @@
     }
     if (pv) drawPoint(s, ctx, pv.ts, pv.price, w, h, false, "PV");   // v138: preview shown on every panel;   // v138 Update 2: full lines like a dragged Point
     for (var i = 0; i < ptKeys.length; i++) {   // v138 Update 2: Points stay as their ring only
-      if (ptKeys[i] === flashKey) continue;
+      if (ptKeys[i] === flashKey || !ptShown(ptKeys[i], s.getTf())) continue;   // v182
       var q = xyOf(ptKeys[i]); drawPoint(s, ctx, q.ts, q.price, w, h, true, ptKeys[i], !!selPts[ptKeys[i]]);   // v138: selected = ring only, blinking
     }
     if (!flashKey || !isXY(flashKey)) return;
@@ -1842,35 +1917,22 @@
     var n = parseInt(e.c.slice(1), 16);
     return "rgba(" + (n >> 16 & 255) + "," + (n >> 8 & 255) + "," + (n & 255) + "," + e.a / 100 + ")";
   }
-  var pm = document.createElement("div");
-  pm.id = "jpt-menu"; pm.className = "draw-context-menu";
-  pm.innerHTML = '<div class="dcm-title"><div class="dcm-name-wrap"><input type="text" class="dcm-in dcm-name-input" id="jpt-name" value="" disabled readonly aria-label="Name"></div>' +
-    '<span class="dcm-header-actions"><button type="button" class="dcm-color-swatch" id="jpt-color" title="Color"></button>' +
-    '<button type="button" class="dcm-header-btn dcm-header-btn-danger" id="jpt-del" title="Delete"></button>' +
-    '<button type="button" class="dcm-header-btn" id="jpt-close" title="Close"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></span></div>';
-  document.body.appendChild(pm);
-  var pmName = pm.querySelector("#jpt-name"), pmSw = pm.querySelector("#jpt-color"), pmKey = null;
-  pm.querySelector("#jpt-del").innerHTML = icon("trash");
-  if (App.ColorField) App.ColorField.attach(pmSw, { opacity: true, value: PT_BLUE });
-  function pmClose() { pm.classList.remove("open"); pmKey = null; }
-  function pmOpen(k, x, y) {
-    var e = cur() && cur().pc && cur().pc[seqOf(k)];
-    pmKey = k; pmName.value = xyText(k); pmSw.value = e ? e.c : PT_BLUE; pmSw.opacity = e ? e.a : 100;
-    pm.classList.add("open");
-    pm.style.left = Math.max(4, Math.min(x + 10, innerWidth - pm.offsetWidth - 4)) + "px";
-    pm.style.top = Math.max(4, Math.min(y, innerHeight - pm.offsetHeight - 4)) + "px";
+  // v182: a Point opens the common object panel (name, colour, delete + Timeframes tab); settings live in j.pc[seq]
+  function ptShown(k, tf) { var j = cur(), e = j && j.pc && j.pc[seqOf(k)]; return !e || !e.tf || e.tf[tf] !== false; }
+  function pmOpen(k, x, y, s) {
+    var j = cur(), sq = seqOf(k), e = j.pc && j.pc[sq];
+    function ent() { var pc = j.pc || (j.pc = {}); return pc[sq] || (pc[sq] = { c: PT_BLUE, a: 100 }); }
+    App.DrawingContextMenu.open({ type: "point", name: xyText(k), points: [], timeframes: e && e.tf ? Object.assign({}, e.tf) : undefined,
+      style: { borderColor: e ? e.c : PT_BLUE, borderOpacity: e ? e.a : 100 },
+      ext: {
+        color: function (c, a) { var p = ent(); p.c = c; p.a = a; lastPc = { c: c, a: a }; render(); },
+        colorDone: function () { try { localStorage.setItem("jpt-last", JSON.stringify(lastPc)); } catch (err) { /* ignore */ } scheduleSave(); },
+        save: function (o) { ent().tf = Object.assign({}, o.timeframes); render(); scheduleSave(); },
+        remove: function () {   // the key can change (renumber / drag) while the panel is open; the seq stays
+          for (var i = 0; i < j.pts.length; i++) if (seqOf(j.pts[i]) === sq) { delPoint(j.pts[i]); return; }
+        }
+      } }, x, y, s);
   }
-  function pmKeyNow() {   // the Point's key can change while dragged / renumbered; its seq stays
-    var j = cur(); if (!j || !pmKey) return null;
-    var sq = seqOf(pmKey); for (var i = 0; i < j.pts.length; i++) if (seqOf(j.pts[i]) === sq) return j.pts[i];
-    return null;
-  }
-  pmSw.addEventListener("input", function () { var j = cur(); if (!j || !pmKey) return; (j.pc || (j.pc = {}))[seqOf(pmKey)] = lastPc = { c: pmSw.value, a: pmSw.opacity }; render(); });
-  pmSw.addEventListener("change", function () { try { localStorage.setItem("jpt-last", JSON.stringify(lastPc)); } catch (e) { /* ignore */ } scheduleSave(); });
-  pm.querySelector("#jpt-close").addEventListener("click", pmClose);
-  pm.querySelector("#jpt-del").addEventListener("click", function () { var k = pmKeyNow(); pmClose(); if (k) delPoint(k); });
-  document.addEventListener("mousedown", function (e) { if (pm.classList.contains("open") && !pm.contains(e.target) && !(App.ColorField && App.ColorField.isPickerTarget(e.target))) pmClose(); }, true);
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && pm.classList.contains("open")) pmClose(); });
 
   App.Journal = {
     changed: changed, syncTools: syncTools, toolClick: toolClick, flush: flush, undoLast: undoLast,

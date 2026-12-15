@@ -58,10 +58,28 @@
       a.low === b.low && a.close === b.close;
   }
 
+  // v183: a repeated candle at the older/newer seam is merged by the chart, which
+  // shifts every overlay; drop it (older side) here and in dropOverlap().
+  function dropOverlap(older, list) {
+    if (!older || !older.length || !list || !list.length) return list;
+    var lastT = older[older.length - 1].time;
+    if (list[0].time > lastT) return list;
+    var a = 0, b = list.length;
+    while (a < b) { var m = (a + b) >> 1; if (list[m].time > lastT) b = m; else a = m + 1; }
+    return list.slice(a);
+  }
+
   function combine(w) {
     if (!w) return [];
-    var out = w.older && w.older.length ? w.older.slice() : [];
-    if (w.newer && w.newer.length) Array.prototype.push.apply(out, w.newer);
+    var o = w.older && w.older.length ? w.older : null;
+    var n = w.newer && w.newer.length ? w.newer : null;
+    if (o && n && o[o.length - 1].time >= n[0].time) {  // v183
+      var a = 0, b = o.length, t = n[0].time;
+      while (a < b) { var m = (a + b) >> 1; if (o[m].time >= t) b = m; else a = m + 1; }
+      o = o.slice(0, a);
+    }
+    var out = o ? o.slice() : [];
+    if (n) Array.prototype.push.apply(out, n);
     return out;
   }
 
@@ -348,6 +366,7 @@
     create: createWindow,
     clone: cloneWindow,
     combine: combine,
+    dropOverlap: dropOverlap,  // v183
     combineRender: combineRender,
     initialLive: initialLive,
     initialOldest: initialOldest,

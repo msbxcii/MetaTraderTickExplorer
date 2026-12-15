@@ -72,7 +72,7 @@
 
   // v143: object types already moved to the redesigned tabbed panel
   // (Style / Position / Timeframes, no Hide button). Others keep the old layout.
-  var NEW_DESIGN = { rect: true, vline: true, hline: true, fib: true, trend: true, fibext: true };
+  var NEW_DESIGN = { rect: true, vline: true, hline: true, fib: true, trend: true, fibext: true, point: true };  // v182: point
 
   function showTab(name) {
     var menu = dom.contextMenuEl;
@@ -92,7 +92,20 @@
     b.classList.remove("dcm-dt-invalid");
   }
 
-  function openContextMenu(obj, clientX, clientY) {
+  // v182: Point colour swatch in the header
+  var ptSw = document.getElementById("dcm-pt-color");
+  if (ptSw && App.ColorField) App.ColorField.attach(ptSw, { opacity: true, value: "#2f81f7" });
+  if (ptSw) {
+    ptSw.addEventListener("input", function () { var o = App.activeMenuObject; if (o) { if (o.ext) o.ext.color(ptSw.value, ptSw.opacity); else App.DrawingEngine.setPointColor(o, ptSw.value, ptSw.opacity); } });
+    ptSw.addEventListener("change", function () { var o = App.activeMenuObject; if (o) { if (o.ext) o.ext.colorDone(); else App.DrawingEngine.savePointColor(); } });
+  }
+
+  // v182: the locked "current" timeframe is the one of the panel the menu was opened on (Multi-Chart)
+  var menuSurface = null;
+  function menuTf() { return Number(menuSurface && menuSurface.getTf ? menuSurface.getTf() : App.currentTf); }
+
+  function openContextMenu(obj, clientX, clientY, surface) {
+    menuSurface = surface || null;
     App.activeMenuObject = obj;
     var locked = !!obj.locked;
     dom.dcmTitle.textContent = (TOOL_LABELS[obj.type] || "Object") + (locked ? " — Locked" : "");
@@ -107,7 +120,11 @@
     dom.contextMenuEl.setAttribute("data-t", obj.type);  // v143
     // v143: types with no Position fields (trend) show only Style + Timeframes tabs.
     dom.contextMenuEl.toggleAttribute("data-nopos", obj.type === "trend" || obj.type === "fibext");
-    showTab("style");  // v143
+    showTab(obj.type === "point" ? "tf" : "style");  // v143 / v182
+    if (ptSw && obj.type === "point") {  // v182
+      ptSw.value = obj.style.borderColor || "#2f81f7";
+      ptSw.opacity = obj.style.borderOpacity == null ? 100 : obj.style.borderOpacity;
+    }
     // v37 Fix 1: header lock/hide/delete icons — reflect the object's
     // current state every time the menu (re)opens for it.
     updateHeaderButtons(obj);
@@ -276,7 +293,7 @@
       var on = App.DrawingEngine ? App.DrawingEngine.isObjectVisibleAtTf(obj, tf) : true;
       pill.classList.toggle("active", on);
       // v143: the chart's current timeframe can't be switched off.
-      var isCur = tf === Number(App.currentTf);
+      var isCur = tf === menuTf();
       pill.classList.toggle("dcm-tf-current", isCur);
       pill.title = isCur ? "Current timeframe - can't be turned off" : "";
     });
@@ -307,7 +324,7 @@
         if (!App.activeMenuObject) return;
         var tf = Number(pill.getAttribute("data-tf"));
         var next = !pill.classList.contains("active");
-        if (!next && tf === Number(App.currentTf)) return;  // v143
+        if (!next && tf === menuTf()) return;  // v143
         setTfVisible(App.activeMenuObject, tf, next);
         renderTimeframesPanel(App.activeMenuObject);
         persistChange();
@@ -323,7 +340,7 @@
         // to every timeframe in the row, per spec's two-way binding.
         var next2 = groupCb.checked;
         tfs.forEach(function (tf) {
-          if (!next2 && tf === Number(App.currentTf)) return;  // v143: current timeframe stays on
+          if (!next2 && tf === menuTf()) return;  // v143: current timeframe stays on
           setTfVisible(App.activeMenuObject, tf, next2);
         });
         renderTimeframesPanel(App.activeMenuObject);
@@ -351,8 +368,7 @@
   // `force` also refreshes a field that currently has focus (used on open).
   function syncTextFields(obj, force) {
     if (!dom.dcmTextSection || !obj || !App.DrawingEngine) return;
-    var t = obj.lineText || { text: "", size: 14, place: "center",
-      align: obj.type === "hline" ? "end" : obj.type === "vline" ? "start" : "center" };
+    var t = obj.lineText || App.DrawingEngine.defaultLineText(obj.type);
     var vert = App.DrawingEngine.isLineTextVertical(obj);
     var opts = obj.type === "hline" ? [["start", "Left"], ["end", "Right"]]
       : obj.type === "vline" ? [["start", "Top"], ["end", "Bottom"]]
@@ -419,11 +435,11 @@
   }
   if (dom.dcmTextPlace) dom.dcmTextPlace.addEventListener("change", function () {
     var t = lineTextOf(App.activeMenuObject);
-    if (t) { t.place = dom.dcmTextPlace.value; persistChange(); }
+    if (t) { t.place = dom.dcmTextPlace.value; App.DrawingEngine.rememberLineTextPos(App.activeMenuObject); persistChange(); }
   });
   if (dom.dcmTextAlign) dom.dcmTextAlign.addEventListener("change", function () {
     var t = lineTextOf(App.activeMenuObject);
-    if (t) { t.align = dom.dcmTextAlign.value; persistChange(); }
+    if (t) { t.align = dom.dcmTextAlign.value; App.DrawingEngine.rememberLineTextPos(App.activeMenuObject); persistChange(); }
   });
 
   // v40: minimal Hide/Lock/Delete menu for a right-click that landed on an
@@ -467,6 +483,7 @@
   // panel, in case it's showing this object). App.DrawingEngine.persistChange
   // is a no-op-safe call (see its own comment in drawing-engine.js).
   function persistChange() {
+    var x = App.activeMenuObject && App.activeMenuObject.ext; if (x) { x.save(App.activeMenuObject); return; }  // v182: Journal Point
     if (App.DrawingEngine) App.DrawingEngine.persistChange();
   }
 
@@ -971,7 +988,7 @@
     if (!q || !o || !App.DrawingEngine) return;
     var all = q.getAttribute("data-q") === "all";
     Object.keys(TF_GROUPS).forEach(function (g) {
-      TF_GROUPS[g].forEach(function (tf) { setTfVisible(o, tf, all || tf === Number(App.currentTf)); });
+      TF_GROUPS[g].forEach(function (tf) { setTfVisible(o, tf, all || tf === menuTf()); });
     });
     renderTimeframesPanel(o);
     persistChange();
@@ -1008,7 +1025,8 @@
   if (dom.dcmHeaderDelete) dom.dcmHeaderDelete.addEventListener("click", function (evt) {
     evt.stopPropagation();
     if (App.activeMenuObject && App.DrawingEngine) {
-      App.DrawingEngine.removeObject(App.activeMenuObject);
+      var x = App.activeMenuObject.ext;  // v182
+      if (x) x.remove(); else App.DrawingEngine.removeObject(App.activeMenuObject);
     }
     closeContextMenu();
   });

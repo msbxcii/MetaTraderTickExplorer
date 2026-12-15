@@ -52,7 +52,7 @@
                 ".fc-nocursor tr", ".fc-nocursor td"];
     var css = "";
     for (var i = 0; i < sels.length; i++) {
-      var base = "html:not(.ruler-active) " + sels[i];
+      var base = "html:not(.ruler-active) body:not(.tl-hover) " + sels[i];   // v184: SL/TP hover keeps its cursor
       css += base + ":not(.drawing):not([style*=\"cursor\"])," +
              base + "[style*=\"cursor: default\"]," +
              base + "[style*=\"cursor: auto\"]" +
@@ -420,7 +420,13 @@
     }
 
     function setNoCursor(on) { container.classList.toggle("fc-nocursor", !!on); }
+    var offJ = false;   // v181: the mouse is over the Journal panel (it sits inside the chart container, so "pointerleave" never fires) -> no crosshair
     container.addEventListener("pointermove", function (e) {
+      if (e.target.closest && e.target.closest(".jn-panel")) {
+        if (!offJ) { offJ = true; pending = null; setNoCursor(false); hide(); if (mp) mp.hide(); clearHorz(); container._fcWasMagnet = false; broadcast(null); }
+        return;
+      }
+      offJ = false;
       var r = container.getBoundingClientRect();
       pending = { x: e.clientX - r.left, y: e.clientY - r.top };
       var ts = chart.timeScale();
@@ -429,7 +435,7 @@
       if (!raf) raf = requestAnimationFrame(paint);
     });
     container.addEventListener("pointerdown", function (e) { axisPress(chart, container, e); }, true);  // v148
-    container.addEventListener("pointerleave", function () { pending = null; setNoCursor(false); hide(); if (mp) mp.hide(); broadcast(null); });
+    container.addEventListener("pointerleave", function () { offJ = false; pending = null; setNoCursor(false); hide(); if (mp) mp.hide(); clearHorz(); container._fcWasMagnet = false; broadcast(null); });   // v181: also drops the chart's own horizontal line
     // the view can move under a still mouse (zoom/live scroll): repaint label
     chart.timeScale().subscribeVisibleLogicalRangeChange(function () {
       if (pending && !raf) raf = requestAnimationFrame(paint);

@@ -3,6 +3,88 @@
 // The Persian bullet list may be shorter than the English one (some lines are merged).
 window.VERSION_HISTORY = [
   {
+    v: "6.0.1",
+    updates: [
+      { t: "Add a rich text editor (Rich Text) to the Journal", b: [
+        "Changing text size: Ctrl + mouse wheel changes the size of the whole text; this size is personal, saved on your system and not included in a shared journal",
+        "Creating a main heading (H1): type the \"#\" character, put a space after it and then type your text; or select the text, right-click it and choose H1 in the style menu.",
+        "Creating a topic category (H2): type the \"##\" characters, put a space after them and then type your text; or select the text, right-click it and choose H2 in the style menu.",
+        "Topic categories can be collapsed and expanded, so you can hide or show the content inside each section",
+        "Creating a bullet list (Bullet List): type the \".\" character, put a space after it and then type your text; or select the text, right-click it and choose Bullet list in the style menu.",
+        "Creating a numbered list (Number List): type the \"1\" character, put a space after it and then type your text; or select the text, right-click it and choose Numbered list in the style menu.",
+        "Creating a quote (Quote): type the \"<\" character, put a space after it and then type your text; or select the text, right-click it and choose Quote in the style menu.",
+        "Creating a divider line (Divider): type the \"---\" characters",
+        "Structure menu \"/\": type the \"/\" character and put a space after it to open the structure menu, which lets you create a Heading, Bullet List, Number List, Divider or Quote.",
+        "Text formatting: select the text and right-click it; in the style menu you can apply Bold, Underline, StrikeThrough, Highlight and Text Color",
+        "Clearing text formatting: select the text, right-click it and click Clear Formatting in the style menu",
+        "Clearing text structure: select the text, right-click it and click Normal Text in the style menu",
+      ], fa: { t: "افزودن ویرایشگر متن غنی (Rich Text) به ژورنال", b: [
+        "تغیر اندازه متن : کلید Ctrl + چرخ ماوس اندازه کل متن را تغیر میدهد ؛ این اندازه شخصی است ، روی سیستم ذخیره می‌شود و در ژورنال اشتراکی قرار نمی‌گیرد",
+        "ایجاد عنوان اصلی (H1) :  بعد از کاراکتر \"#\" یک فاصله بگذارید و سپس تایپ کنید و یا با سلکت کردن متن و کلیک راست روی آن ، در منوی استایل گزینه H1 را انتخاب کنید.",
+        "ایجاد دسته بندی موضوعی (H2) : بعد از کاراکتر \"##\" یک فاصله بگذارید و سپس تایپ کنید و یا با سلکت کردن متن و کلیک راست روی آن ، در منوی استایل گزینه H2 را انتخاب کنید.",
+        "دسته بندی موضوعی قابلیت باز و بسته شدن دارند و می‌توانید محتوای داخل هر بخش را مخفی یا نمایش دهید",
+        "ایجاد فهرست نقطه ای (Bullet List) : بعد از کاراکتر \".\" یک فاصله بگذارید و سپس تایپ کنید و یا با سلکت کردن متن و کلیک راست روی آن ، در منوی استایل گزینه Bullet list را انتخاب کنید.",
+        "ایجاد فهرست شماره گذاری شده (Number List ) : بعد از کاراکتر \"1\" یک فاصله بگذارید و سپس تایپ کنید و یا با سلکت کردن متن و کلیک راست روی آن ، در منوی استایل گزینه Bullet list را انتخاب کنید.",
+        "ایجاد نقل قول (Quote) : بعد از کاراکتر \"<\" یک فاصله بگذارید و سپس تایپ کنید و یا با سلکت کردن متن و کلیک راست روی آن ، در منوی استایل گزینه Quote را انتخاب کنید.",
+        "ایجاد خط جداکننده (Divider) : تایپ کنید \"---\"",
+        "منوی ساختار بندی \"/\" : بعد از کاراکتر \"/\" یک فاصله بگذارید تا منوی ساختار بندی باز شود و توسط این منو میتواند Heading , Bullet List , Number List , Divider , Quote ایجاد کنید.",
+        "قالب بندی متن : با سلکت کردن متن و کلیک راست روی آن ، در منوی استایل میتوانید قالب بندی Bold , Underline , StrikeThrough , Highlight , Text Color ایجاد کنید",
+        "پاکسازی قالب بندی متن : با سلکت کردن متن و کلیک راست روی آن ، در منوی استایل با کلیک روی گزینه Clear Formatting انجام میشود",
+        "پاکسازی ساختاربندی متن : با سلکت کردن متن و کلیک راست روی آن ، در منوی استایل با کلیک کردن روی گزینه Normal Text انجام میشود",
+      ] } },
+      { t: "Redesign the Journal panel as list view and text view", b: [
+        "The Journal panel is now a single section that switches between two modes, the journal list view and the journal text view, which increases the writing space of the journal",
+        "The text view header includes the symbol, date, time and day of the week",
+        "In Replay mode, the Replay Trade History option shows only the trades opened or closed in that replay and does not include the symbol's real trades. This trade history is temporary and, unless tagged in the journal text, will be lost when Replay mode is closed.",
+        "In normal mode (without Replay), the Trade History option shows the real opened or closed trades on that symbol.",
+        "Fixed the issue of the trade history staying hidden in Replay mode",
+      ], fa: { t: "بازطراحی پنل ژورنال به صورت نمای فهرست و نمای متن", b: [
+        "پنل ژورنال اکنون یک بخش واحد است که در دو حالت نمای فهرست ژورنال‌ها یا  نمای متن ژورنال قرار میگیرد بدین ترتیب فضای نوشتاری ژورنال افزایش یافته است",
+        "هدر نمای متن شامل نماد ، تاریخ ، ساعت و روز هفته است",
+        "در حالت Replay گزینه Replay Trade History فقط معاملات باز یا بسته شده در آن بازپخش را نمایش میدهد و شامل معاملات واقعی نماد نمیباشد. سابقه این معاملات موقتی است و در صورتیکه در متن ژورنال تگ نشود با بسته شدن حالت Replay از بین خواهد رفت.",
+        "در حالت عادی و بدون Replay ، گزینه Trade History معاملات باز و یا بسته شده واقعی روی آن نماد را نمایش میدهد.",
+        "رفع مشکل مخفی ماندن تاریخچه معاملات در حالت Replay",
+      ] } },
+      { t: "Add text to rectangles", b: [
+        "A rectangle can now have text, which can be edited in the style window or directly on the chart",
+      ], fa: { t: "افزودن متن به مستطیل", b: [
+        "مستطیل اکنون می‌تواند متن داشته باشد و در پنجره استایل یا مستقیم روی چارت قابل ویرایش است",
+      ] } },
+      { t: "Add a red update notification dot", b: [
+        "As long as a newer version has been released, a red dot is shown on the Setting icon, on the About tab and on the Check for Updates button",
+        "The app automatically checks GitHub at most once every 24 hours, after startup and while idle; a manual Check for Updates also updates the dot",
+      ], fa: { t: "افزودن نقطه قرمز اطلاع‌رسانی آپدیت", b: [
+        "تا زمانی که نسخه جدیدتری منتشر شده باشد ، یک نقطه قرمز روی آیکون Setting ، تب About و دکمه Check for Updates نمایش داده می‌شود",
+        "برنامه حداکثر هر ۲۴ ساعت یک بار و پس از راه‌اندازی در زمان بیکاری GitHub را به صورت خودکار بررسی می‌کند ؛ بررسی دستی Check for Updates هم نقطه را به‌روز می‌کند",
+      ] } },
+      { t: "Changes to the Point tool", b: [
+        "The Point style settings menu now includes a TimeFrames tab",
+        "Hovering the mouse over a Point object makes it blink, even on hidden timeframes",
+      ], fa: { t: "تغییر در ابزار Point", b: [
+        "منوی تنظیمات استایل Point حالا شامل تب TimeFrames شده است",
+        "رفتن نشانگر ماوس روی شیء Point ، آنرا حتی در تایم فریم های مخفی نیز به صورت چشمک زن نشان خواهد داد",
+      ] } },
+      { t: "Improve Multi-Chart view and data loading", b: [
+        "Panning and rescaling the chart in Maximized mode (double-click on a panel) no longer moves that panel in Minimized mode",
+        "Fixed the bug of the chart jumping forward when scrolling to the left (older data)",
+      ], fa: { t: "بهبود نمای Multi-Chart و بارگذاری داده", b: [
+        "جابجایی و تغییر مقیاس چارت در حالت Maximized (دابل کلیک روی هر پنل ) ، باعث جابجایی آن پنل در حالت Minimized نمیشود",
+        "رفع باگ پرش چارت به جلو در جابجایی به سمت چپ ( داده های قدیمی تر)",
+      ] } },
+      { t: "Minor changes", b: [
+        "The crosshair is hidden while the mouse is over the Journal panel",
+        "The mouse cursor over a Stop Loss / Take Profit line is now a pointer",
+        "Fixed the initial font loading bug in journals",
+        "In Journal Mode, hovering the mouse over an object's tag makes it blink, even on its hidden timeframes",
+      ], fa: { t: "تغییرات جزئی", b: [
+        "هنگامی که ماوس روی پنل ژورنال است ، کراس‌هیر مخفی می‌شود",
+        "نشانگر ماوس روی خط Stop Loss / Take Profit اکنون به شکل اشاره‌گر است",
+        "رفع باگ بارگذاری اولیه فونت در ژورنال ها",
+        "در حالت Journal Mode ، رفتن نشانگر ماوس روی تگ اشیاء  باعث چشمک زدن آنها حتی در تایم فریم های مخفی شان میشود",
+      ] } },
+    ],
+  },
+  {
     v: "6.0.0",
     updates: [
       { t: "Add Journal Mode", b: [
