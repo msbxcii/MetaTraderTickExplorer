@@ -26,6 +26,8 @@ ENTRY_POINT = SRC / "app.py"
 
 if not ENTRY_POINT.is_file():
     raise SystemExit(f"Build error: entry point not found: {ENTRY_POINT}")
+if not (SRC / "ref_xauusd_us.csv.gz").is_file():
+    raise SystemExit(f"Build error: reference data not found: {SRC / 'ref_xauusd_us.csv.gz'}")
 if not WEB.is_dir():
     raise SystemExit(f"Build error: web resource directory not found: {WEB}")
 if not ICON.is_file():
@@ -40,7 +42,8 @@ a = Analysis(
     [str(ENTRY_POINT)],
     pathex=[str(SRC)],
     binaries=[],
-    datas=[(str(WEB), "web")],
+    # v216: price-correlation reference data must ship inside the EXE
+    datas=[(str(WEB), "web"), (str(SRC / "ref_xauusd_us.csv.gz"), ".")],
     # update_checker/update_installer (v69) are only ever imported from
     # inside functions in app.py/chart_bridge.py, not at module top-level -
     # listed explicitly so PyInstaller's static analysis can't miss them.
