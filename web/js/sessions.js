@@ -75,11 +75,11 @@
     var has = !!(App.Tz && App.Tz.hasRule && App.Tz.hasRule());
     cb.disabled = !has;
     cb.checked = has && state.localTz;
-    if (hint) hint.textContent = has ? "" : "Showing broker time. Detect or set the broker clock below to enable.";
+    if (hint) hint.textContent = has ? "" : "Showing broker time. Choose a clock rule below (not Detect) to enable.";
     var th = $("sess-tz-hint");
     if (th) {
       var needs = !has && (App.sessions || []).some(function (x) { return x.z; });
-      th.textContent = needs ? "Sessions with a timezone are drawn once the broker clock is known (Detect, or pick a rule above)." : "";
+      th.textContent = needs ? "Sessions with a timezone are drawn once the broker clock is known (choose a clock rule above, not Detect)." : "";
       th.classList.toggle("bad", needs);
     }
   }
@@ -254,7 +254,7 @@
   if (!$("settings-pane-sessions")) return;
 
   $("sess-local-tz").addEventListener("change", function (e) {
-    if (!(App.Tz && App.Tz.hasRule && App.Tz.hasRule())) { paintLocalTz(); return; }
+    if (!(App.Tz && App.Tz.hasRule && App.Tz.hasRule())) { paintLocalTz(); return; }   // v215: Detect has no rule
     state.localTz = e.target.checked;
     if (App.Tz) App.Tz.setEnabled(state.localTz);  // instant
     persist();
@@ -280,15 +280,69 @@
   // The rule itself lives in python (time_offset_store.py, per broker server);
   // App.Tz turns it into per-candle display offsets. Auto asks the sync
   // process to measure the broker's weekly open/close on one forex symbol.
-  var tzSt = null, tzBusy = false, tzSaveTimer = null, tzBusyTimer = null, tzRep = null;   // v123: tzRep = last Detect report, RAM only
+  var tzSt = null, tzBusy = false, tzSaveTimer = null, tzBusyTimer = null, tzRep = null, newsBusy = false, newsBusyTimer = null, newsRep = null, priceBusy = false, priceBusyTimer = null, priceRep = null;   // v123: tzRep = last Detect report, RAM only
   var FX_RE = /^(USD|EUR|GBP|JPY|CHF|AUD|NZD|CAD)(USD|EUR|GBP|JPY|CHF|AUD|NZD|CAD)/i;
   function hrs(min) { var h = min / 60; return (h >= 0 ? "+" : "") + (Math.round(h * 100) / 100); }
   function num(el) { var v = parseFloat(String(el.value).replace(",", ".")); return isFinite(v) ? v : null; }
 
-  function tzStatus(text, bad) {
-    var el = $("tzb-status");
-    el.textContent = text || ""; el.classList.toggle("bad", !!bad);
+  // v205: every test card has its own verdict, table and saved-file line ("" = Weekly Open/Close)
+  function syncCard(k) {
+    $("tzb-" + k + "result").hidden = !($("tzb-" + k + "status").textContent || $("tzb-" + k + "report").firstChild || $("tzb-" + k + "saved").textContent);
   }
+  // v206: long test messages are shown as a headline + short lines instead of one crowded line
+  function cap(t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) : t; }
+  function parseMsg(text) {
+    var s = String(text || "").replace(/^(Price|News) test:\s*/, "").trim(), m, kv = [], rest = "", head = "";
+    if ((m = s.match(/^(Detected: .*?) \((\d+)% of (\d+) measurements agree\)\.\s*(.*)$/))) {
+      head = m[1]; kv.push(["Agreement", m[2] + "% of " + m[3] + " measurements"]); rest = m[4];
+    } else if ((m = s.match(/^spike found at (UTC[+-]\d+) \(largest spike on (\d+) days, avg ([\d.]+)x normal bar\)\.\s*(.*)$/))) {
+      head = "Spike found at " + m[1]; kv.push(["Largest spike", "on " + m[2] + " days"], ["Average size", m[3] + "x normal bar"]); rest = m[4];
+    } else if ((m = s.match(/^(.*?) \((\d+ of \d+) matched days agree; DST-change days: (\d+ of \d+)\)\.\s*(.*)$/))) {
+      head = m[1]; kv.push(["Matched days", m[2]], ["DST-change days", m[3]]); rest = m[4];
+    } else if ((m = s.match(/^only (\d+) days matched the reference clearly \((\d+) on US-DST-only days; need (\d+) and (\d+)\)\.\s*(.*)$/))) {
+      head = "Not enough matched days"; kv.push(["Matched days", m[1] + " (need " + m[3] + ")"], ["US-DST-only days", m[2] + " (need " + m[4] + ")"]); rest = m[5];
+    } else if ((m = s.match(/^only (\d+) usable US-DST-only days \(need (\d+)\)\.\s*(.*)$/))) {
+      head = "Not enough usable days"; kv.push(["US-DST-only days", m[1] + " (need " + m[2] + ")"]); rest = m[3];
+    } else {
+      var parts = s.replace(/e\.g\./g, "e\u0001g\u0001").split(/(?<=\.)\s+(?=[A-Z])/);
+      head = parts.shift() || "";
+      rest = parts.join(" ");
+      var d = head.indexOf(" - ");
+      if (d > 0) { rest = cap(head.slice(d + 3)) + (rest ? " " + rest : ""); head = head.slice(0, d); }
+      head = head.replace(/\u0001/g, ".").replace(/([^.])\.$/, "$1");
+      rest = rest.replace(/\u0001/g, ".");
+    }
+    var lines = rest ? rest.replace(/e\.g\./g, "e\u0001g\u0001").split(/(?<=\.)\s+(?=[A-Z])/).map(function (x) { return x.replace(/\u0001/g, "."); }) : [];
+    return { head: cap(head), kv: kv, lines: lines };
+  }
+  function fillMsg(el, text) {
+    el.textContent = "";
+    if (!text) return;
+    var p = parseMsg(text);
+    function add(cls, t, parent) { var d = document.createElement("div"); d.className = cls; d.textContent = t; (parent || el).appendChild(d); return d; }
+    if (p.head) add("tzb-mh", p.head);
+    if (p.kv.length) {
+      var g = document.createElement("div"); g.className = "tzb-kv";
+      p.kv.forEach(function (r) { var k = document.createElement("span"); k.textContent = r[0]; var v = document.createElement("b"); v.textContent = r[1]; g.appendChild(k); g.appendChild(v); });
+      el.appendChild(g);
+    }
+    p.lines.forEach(function (l) { add("tzb-ml", l); });
+  }
+  function cardStatus(k, text, bad, ok) {
+    var el = $("tzb-" + k + "status");
+    fillMsg(el, text);
+    el.classList.toggle("bad", !!bad); el.classList.toggle("ok", !!ok);
+    syncCard(k);
+  }
+  function cardSaved(k, path, failed) {   // file name only; full path on hover
+    var el = $("tzb-" + k + "saved");
+    el.textContent = failed || (path ? "Saved: " + String(path).split(/[\\/]/).pop() : "");
+    el.title = path || "";
+    el.classList.toggle("bad", !!failed);
+    syncCard(k);
+  }
+  function cardReset(k) { $("tzb-" + k + "report").innerHTML = ""; cardSaved(k, ""); cardStatus(k, ""); }
+  function tzStatus(text, bad, ok) { cardStatus("", text, bad, ok); }
 
   function renderReport(det) {
     var box = $("tzb-report");
@@ -298,16 +352,52 @@
       (w.items || []).forEach(function (it) { rows.push({ day: it.day, w: w.label, it: it }); });
     });
     rows.sort(function (a, b) { return a.day < b.day ? 1 : a.day > b.day ? -1 : (a.it.kind < b.it.kind ? 1 : -1); });
-    var h = "<table><thead><tr><th>Date</th><th>Event</th><th>Broker</th><th>Rule</th><th></th></tr></thead><tbody>";
+    var h = "<table><thead><tr><th>Date</th><th>Event</th><th class=\"grow\">Period</th><th>Broker</th><th>Rule</th><th></th></tr></thead><tbody>";
     rows.forEach(function (r) {
       var it = r.it, m, c;
       if (!it.valid) { m = "ignored"; c = "na"; }
       else if (it.ok === undefined) { m = "\u2013"; c = "na"; }
       else { m = it.ok ? "\u2713" : "\u2717"; c = it.ok ? "ok" : "no"; }
-      h += "<tr><td>" + r.day + "</td><td>" + (it.kind === "close" ? "Fri close" : "Sun open") + " \u00b7 " + r.w + "</td><td>UTC" +
-        hrs(it.obs_min) + "</td><td>" + (it.pred_min !== undefined ? "UTC" + hrs(it.pred_min) : "") + '</td><td class="' + c + '">' + m + "</td></tr>";
+      h += "<tr><td>" + r.day + "</td><td>" + (it.kind === "close" ? "Fri close" : "Sun open") + "</td><td>" + r.w + "</td><td>UTC" +
+        hrs(it.obs_min) + "</td><td>" + (it.pred_min !== undefined ? "UTC" + hrs(it.pred_min) : "") + '</td><td class="chk ' + c + '">' + m + "</td></tr>";
     });
     box.innerHTML = h + "</tbody></table>";
+  }
+
+  // v199: news test table (RAM only): one row per tested server offset, best first
+  function renderNewsReport(rep) {
+    var box = $("tzb-news-report");
+    if (!rep || !rep.stats || !rep.stats.length) { box.innerHTML = ""; return; }
+    var h = "<table><thead><tr><th class=\"grow\">Broker clock</th><th class=\"num\">Avg spike</th><th class=\"num\">Wins</th><th class=\"num\">Days</th><th></th></tr></thead><tbody>";
+    rep.stats.forEach(function (x) {
+      if (!x.n) return;
+      var win = rep.decided && x.offset === rep.offset;
+      h += "<tr><td>UTC" + (x.offset >= 0 ? "+" : "") + x.offset + "</td><td class=\"num\">" + x.mean.toFixed(1) + "x</td><td class=\"num\">" + x.wins + "</td><td class=\"num\">" + x.n +
+        '</td><td class="chk ' + (win ? "ok" : "na") + '">' + (win ? "\u2713" : "") + "</td></tr>";
+    });
+    box.innerHTML = h + "</tbody></table>";
+  }
+  // v201: price test table (RAM only): the best clock rules, best first
+  function renderPriceReport(rep) {
+    var box = $("tzb-price-report");
+    if (!rep || !rep.candidates || !rep.candidates.length || !rep.n_days) { box.innerHTML = ""; return; }
+    var h = "<table><thead><tr><th class=\"grow\">Clock rule</th><th class=\"num\">Days matched</th><th></th></tr></thead><tbody>";
+    rep.candidates.slice(0, 3).forEach(function (x, i) {
+      var win = rep.decided && i === 0;
+      h += "<tr><td>" + x.label + "</td><td class=\"num\">" + (rep.n_days - x.mismatches) + " / " + rep.n_days +
+        '</td><td class="chk ' + (win ? "ok" : "na") + '">' + (win ? "\u2713" : "") + "</td></tr>";
+    });
+    box.innerHTML = h + "</tbody></table>";
+  }
+  function paintNewsBtns() {   // v199/v201: Detect, News test and Price test share the one MT5 process - never run together
+    var any = tzBusy || newsBusy || priceBusy;
+    $("tzb-detect").disabled = any;
+    $("tzb-news").disabled = any;
+    $("tzb-price").disabled = any;
+    ["", "news-", "price-"].forEach(function (k) { $("tzb-" + k + "clear").disabled = any; });
+    $("tzb-price-export").disabled = any || !(priceRep && priceRep.days && priceRep.days.length);
+    $("tzb-export").disabled = any || !(tzRep && tzRep.weeks && tzRep.weeks.length);
+    $("tzb-news-export").disabled = any || !(newsRep && newsRep.days && newsRep.days.length);
   }
 
   function paintTz() {
@@ -319,7 +409,7 @@
     if (modeEl.value !== mode) modeEl.value = mode;
     $("tzb-fixed-row").style.display = mode === "fixed" ? "" : "none";
     $("tzb-custom-row").style.display = mode === "custom" ? "" : "none";
-    $("tzb-auto-row").style.display = mode === "auto" ? "" : "none";
+    $("tzb-tests").style.display = mode === "auto" ? "" : "none";   // v205
     if (document.activeElement !== $("tzb-fixed")) $("tzb-fixed").value = man.fixed_hours !== undefined ? man.fixed_hours : 3;
     if (document.activeElement !== $("tzb-shift")) $("tzb-shift").value = man.shift_hours !== undefined ? man.shift_hours : 7;
     $("tzb-ref").value = man.ref || "ny";
@@ -328,28 +418,27 @@
     var now = "";
     if (st.rule && App.Tz && App.Tz.brokerOffsetAtUtc) {
       now = (st.label || "") + " \u00b7 now UTC" + hrs(App.Tz.brokerOffsetAtUtc(Date.now() / 1000) / 60);
-    } else if (mode === "auto") now = "not detected yet";
+    } else if (mode === "auto") now = "Detect mode: showing broker time";
     $("tzb-now").textContent = now;
-    // status line
-    if (!tzBusy) {
-      if (mode !== "auto") tzStatus("");
-      else if (st.stale) tzStatus("The broker clock no longer matches the saved rule. Press Detect to measure it again.", true);
-      else if (det && det.message) tzStatus(det.message, !det.decided && !st.rule);
-      else tzStatus("Not detected yet. Until then the chart shows broker time. Pick a forex symbol and press Detect, or choose a rule.");
-    }
+    // v205: only the live warning; saved test messages are not brought back after a restart
+    $("tzb-warn").textContent = mode !== "auto" && st.stale && !tzBusy ? "The broker clock no longer matches the selected rule. Run a test in Detect mode and choose a rule again." : "";   // v215
     renderReport(mode === "auto" ? tzRep : null);   // v123: table only for this session's run
-    $("tzb-detect").disabled = tzBusy;
+    renderNewsReport(mode === "auto" ? newsRep : null);   // v199
+    renderPriceReport(mode === "auto" ? priceRep : null);   // v201
+    ["", "news-", "price-"].forEach(syncCard);
+    paintNewsBtns();   // v198/v199: Detect, Export, News test, News export
   }
 
   // v123: themed dropdown; only forex pairs against USD (EURUSD first), no gold/oil/indices.
-  function setSym(v) { $("tzb-sym").value = v || ""; $("tzb-sym-label").textContent = v || "-"; }
-  function closeSymDd() { $("tzb-symdd").classList.remove("open"); }
-  function renderSymList(list) {
-    var box = $("tzb-sym-list"); box.innerHTML = "";
+  function setSym(v) { $("tzb-sym").value = v || ""; $("tzb-sym-label").textContent = $("tzb-nsym-label").textContent = v || "-"; }
+  function closeSymDd(keep) { ["sym", "nsym", "gsym"].forEach(function (k) { if (keep !== k) $("tzb-" + k + "dd").classList.remove("open"); }); }
+  function setGSym(v) { $("tzb-gsym").value = v || ""; $("tzb-gsym-label").textContent = v || "-"; }   // v201: gold symbol of the price test
+  function renderSymList(id, list, pick) {   // v205: one builder for the three dropdowns
+    var box = $(id); box.innerHTML = "";
     list.forEach(function (n) {
       var row = document.createElement("div"); row.className = "canvas-preset-dropdown-item";
       var b = document.createElement("button"); b.type = "button"; b.className = "canvas-preset-dropdown-item-name"; b.textContent = n;
-      b.addEventListener("click", function (e) { e.stopPropagation(); setSym(n); closeSymDd(); });
+      b.addEventListener("click", function (e) { e.stopPropagation(); pick(n); closeSymDd(); });
       row.appendChild(b); box.appendChild(row);
     });
   }
@@ -363,8 +452,15 @@
         var ex = /^EURUSD/i.test(x) ? 0 : 1, ey = /^EURUSD/i.test(y) ? 0 : 1;
         return ex - ey || (x < y ? -1 : x > y ? 1 : 0);
       });
-      renderSymList(list);
+      renderSymList("tzb-sym-list", list, setSym); renderSymList("tzb-nsym-list", list, setSym);
       if (list.length && list.indexOf($("tzb-sym").value) < 0) setSym(list[0]);
+      var gold = all.filter(function (n) { return /^(XAU|GOLD)/i.test(n); });   // v201: price test uses gold (XAUUSD first)
+      gold.sort(function (x, y) {
+        var ex = /^XAUUSD/i.test(x) ? 0 : 1, ey = /^XAUUSD/i.test(y) ? 0 : 1;
+        return ex - ey || x.length - y.length || (x < y ? -1 : x > y ? 1 : 0);
+      });
+      renderSymList("tzb-gsym-list", gold, setGSym);
+      if (gold.length && gold.indexOf($("tzb-gsym").value) < 0) setGSym(gold[0]);
     }).catch(function () { /* list stays empty */ });
   }
 
@@ -381,18 +477,83 @@
 
   function busyGuard() {   // v123: never leave Detect locked if no result arrives
     clearTimeout(tzBusyTimer);
-    tzBusyTimer = setTimeout(function () { tzBusy = false; $("tzb-detect").disabled = false; tzStatus("Detection did not finish. Press Detect to try again.", true); }, 120000);
+    tzBusyTimer = setTimeout(function () { tzBusy = false; paintNewsBtns(); tzStatus("The test did not finish. Press Run to try again.", true); }, 120000);
   }
   function startDetect() {
     var a = api(), sym = $("tzb-sym").value.trim();
     if (!a || !a.start_tz_detect) { tzStatus("Detection needs the desktop app.", true); return; }
     if (!sym) { tzStatus("Pick a forex symbol from your broker's list first.", true); return; }
-    tzBusy = true; tzRep = null; $("tzb-detect").disabled = true; $("tzb-report").innerHTML = "";
+    tzBusy = true; tzRep = null; paintNewsBtns(); cardReset("");
     busyGuard();
     tzStatus("Starting...");
     a.start_tz_detect(sym, false).then(function (r) {
-      if (r && r.ok === false) { tzBusy = false; clearTimeout(tzBusyTimer); tzStatus(r.error || "Could not start detection.", true); $("tzb-detect").disabled = false; }
-    }).catch(function () { tzBusy = false; tzStatus("Could not start detection.", true); $("tzb-detect").disabled = false; });
+      if (r && r.ok === false) { tzBusy = false; clearTimeout(tzBusyTimer); tzStatus(r.error || "Could not start detection.", true); paintNewsBtns(); }
+    }).catch(function () { tzBusy = false; tzStatus("Could not start detection.", true); paintNewsBtns(); });
+  }
+
+  // v198: save the Detect results + an AI prompt as a text file (file explorer opens on it)
+  function exportForAi() {
+    var a = api(), b = $("tzb-export");
+    if (!tzRep || !a || !a.export_tz_report) { tzStatus("Export needs the desktop app.", true); return; }
+    b.disabled = true;
+    a.export_tz_report(tzRep).then(function (r) {
+      var ok = !!(r && r.ok);
+      cardSaved("", ok ? r.path : "", ok ? "" : "Could not save the file.");
+    }).catch(function () { cardSaved("", "", "Could not save the file."); }).then(function () { paintNewsBtns(); });
+  }
+
+  // v199: news-spike test (08:30 New York) - second, independent way to read the broker clock
+  function newsStatus(text, bad, ok) { cardStatus("news-", text, bad, ok); }
+  function newsGuard() {
+    clearTimeout(newsBusyTimer);
+    newsBusyTimer = setTimeout(function () { newsBusy = false; paintNewsBtns(); newsStatus("The test did not finish. Press Run to try again.", true); }, 300000);
+  }
+  function startNews() {
+    var a = api(), sym = $("tzb-sym").value.trim();
+    if (!a || !a.start_tz_news) { newsStatus("The news test needs the desktop app.", true); return; }
+    if (!sym) { newsStatus("Pick a forex symbol from your broker's list first.", true); return; }
+    newsBusy = true; newsRep = null; paintNewsBtns(); cardReset("news-");
+    newsGuard();
+    newsStatus("Starting...");
+    a.start_tz_news(sym).then(function (r) {
+      if (r && r.ok === false) { newsBusy = false; clearTimeout(newsBusyTimer); newsStatus(r.error || "Could not start the news test.", true); paintNewsBtns(); }
+    }).catch(function () { newsBusy = false; newsStatus("Could not start the news test.", true); paintNewsBtns(); });
+  }
+  function exportNewsForAi() {
+    var a = api(), b = $("tzb-news-export");
+    if (!newsRep || !a || !a.export_tz_report) { newsStatus("Export needs the desktop app.", true); return; }
+    b.disabled = true;
+    a.export_tz_report(newsRep, "news").then(function (r) {
+      var ok = !!(r && r.ok);
+      cardSaved("news-", ok ? r.path : "", ok ? "" : "Could not save the file.");
+    }).catch(function () { cardSaved("news-", "", "Could not save the file."); }).then(function () { paintNewsBtns(); });
+  }
+
+  // v201: price-match test (gold vs reference data of a broker with a known clock)
+  function priceStatus(text, bad, ok) { cardStatus("price-", text, bad, ok); }
+  function priceGuard() {
+    clearTimeout(priceBusyTimer);
+    priceBusyTimer = setTimeout(function () { priceBusy = false; paintNewsBtns(); priceStatus("The test did not finish. Press Run to try again.", true); }, 1200000);
+  }
+  function startPrice() {
+    var a = api(), sym = $("tzb-gsym").value.trim();
+    if (!a || !a.start_tz_price) { priceStatus("The price test needs the desktop app.", true); return; }
+    if (!sym) { priceStatus("Pick this broker's gold symbol (XAUUSD / GOLD) first.", true); return; }
+    priceBusy = true; priceRep = null; paintNewsBtns(); cardReset("price-");
+    priceGuard();
+    priceStatus("Starting...");
+    a.start_tz_price(sym).then(function (r) {
+      if (r && r.ok === false) { priceBusy = false; clearTimeout(priceBusyTimer); priceStatus(r.error || "Could not start the price test.", true); paintNewsBtns(); }
+    }).catch(function () { priceBusy = false; priceStatus("Could not start the price test.", true); paintNewsBtns(); });
+  }
+  function exportPriceForAi() {
+    var a = api(), b = $("tzb-price-export");
+    if (!priceRep || !a || !a.export_tz_report) { priceStatus("Export needs the desktop app.", true); return; }
+    b.disabled = true;
+    a.export_tz_report(priceRep, "price").then(function (r) {
+      var ok = !!(r && r.ok);
+      cardSaved("price-", ok ? r.path : "", ok ? "" : "Could not save the file.");
+    }).catch(function () { cardSaved("price-", "", "Could not save the file."); }).then(function () { paintNewsBtns(); });
   }
 
   function wireTz() {
@@ -409,22 +570,55 @@
         if (ok) sendModeSoon();
       });
     });
-    $("tzb-sym-btn").addEventListener("click", function (e) { e.stopPropagation(); $("tzb-symdd").classList.toggle("open"); });
-    document.addEventListener("click", closeSymDd);
+    ["sym", "nsym", "gsym"].forEach(function (k) {
+      $("tzb-" + k + "-btn").addEventListener("click", function (e) { e.stopPropagation(); closeSymDd(k); $("tzb-" + k + "dd").classList.toggle("open"); });
+    });
+    document.addEventListener("click", function () { closeSymDd(); });
+    $("tzb-clear").addEventListener("click", function () { tzRep = null; cardReset(""); paintNewsBtns(); });
+    $("tzb-news-clear").addEventListener("click", function () { newsRep = null; cardReset("news-"); paintNewsBtns(); });
+    $("tzb-price-clear").addEventListener("click", function () { priceRep = null; cardReset("price-"); paintNewsBtns(); });
     $("tzb-detect").addEventListener("click", startDetect);
+    $("tzb-export").addEventListener("click", exportForAi);
+    $("tzb-news").addEventListener("click", startNews);   // v199
+    $("tzb-news-export").addEventListener("click", exportNewsForAi);
+    $("tzb-price").addEventListener("click", startPrice);
+    $("tzb-price-export").addEventListener("click", exportPriceForAi);
+    document.addEventListener("App:tzPriceStatus", function (e) {
+      var d = e.detail || {};
+      priceBusy = true; paintNewsBtns(); priceGuard();
+      priceStatus("Running" + (d.total ? " (" + Math.min(d.done + 1, d.total) + "/" + d.total + ")" : "") + (d.text ? " - " + d.text : ""));
+    });
+    document.addEventListener("App:tzPriceResult", function (e) {
+      var r = e.detail || {};
+      priceBusy = false; clearTimeout(priceBusyTimer);
+      priceRep = r;
+      renderPriceReport(r); paintNewsBtns();
+      priceStatus(r.message || (r.decided ? "Done." : "No result."), !r.decided, r.decided);
+    });
+    document.addEventListener("App:tzNewsStatus", function (e) {
+      var d = e.detail || {};
+      newsBusy = true; paintNewsBtns(); newsGuard();
+      newsStatus("Running" + (d.total ? " (" + Math.min(d.done + 1, d.total) + "/" + d.total + ")" : "") + (d.text ? " - " + d.text : ""));
+    });
+    document.addEventListener("App:tzNewsResult", function (e) {
+      var r = e.detail || {};
+      newsBusy = false; clearTimeout(newsBusyTimer);
+      newsRep = r;
+      renderNewsReport(r); paintNewsBtns();
+      newsStatus(r.message || (r.decided ? "Done." : "No result."), !r.decided, r.decided);
+    });
     document.addEventListener("App:tzState", function (e) { tzSt = e.detail || tzSt; paintTz(); paintLocalTz(); });
     document.addEventListener("App:tzDetectStatus", function (e) {
       var d = e.detail || {};
-      tzBusy = true; $("tzb-detect").disabled = true; busyGuard();
-      tzStatus("Detecting broker clock" + (d.total ? " (" + Math.min(d.done + 1, d.total) + "/" + d.total + ")" : "") + (d.text ? " - " + d.text : ""));
+      tzBusy = true; paintNewsBtns(); busyGuard();
+      tzStatus("Running" + (d.total ? " (" + Math.min(d.done + 1, d.total) + "/" + d.total + ")" : "") + (d.text ? " - " + d.text : ""));
     });
     document.addEventListener("App:tzDetectResult", function (e) {
       var r = e.detail || {};
-      tzBusy = false; clearTimeout(tzBusyTimer); $("tzb-detect").disabled = false;
+      tzBusy = false; clearTimeout(tzBusyTimer);
       tzRep = r;
       paintTz();
-      tzStatus((r.message || (r.decided ? "Detected." : "No result.")) +
-        (!r.decided && tzSt && tzSt.rule ? " The saved rule is unchanged." : ""), !r.decided);
+      tzStatus(r.message || (r.decided ? "Detected." : "No result."), !r.decided, r.decided);   // v215: report only
     });
     fillSymbols();
     paintTz();

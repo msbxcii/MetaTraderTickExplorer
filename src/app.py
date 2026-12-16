@@ -105,6 +105,14 @@ def _handle_live_queue_message(window, bridge, message, logger, identity_callbac
                 tz.apply_detection(getattr(bridge, "_server", None), rep)
                 window.evaluate_js(f"window.onTzState && window.onTzState({json.dumps(bridge.get_tz_state())})")
             window.evaluate_js(f"window.onTzDetectResult && window.onTzDetectResult({json.dumps(rep)})")
+        elif kind == "tz_news_status":  # v199
+            window.evaluate_js(f"window.onTzNewsStatus && window.onTzNewsStatus({json.dumps(message.get('data') or {})})")
+        elif kind == "tz_news_result":  # v199 (informational only; never changes the saved rule)
+            window.evaluate_js(f"window.onTzNewsResult && window.onTzNewsResult({json.dumps(message.get('data') or {})})")
+        elif kind == "tz_price_status":  # v201
+            window.evaluate_js(f"window.onTzPriceStatus && window.onTzPriceStatus({json.dumps(message.get('data') or {})})")
+        elif kind == "tz_price_result":  # v201 (informational only; never changes the saved rule)
+            window.evaluate_js(f"window.onTzPriceResult && window.onTzPriceResult({json.dumps(message.get('data') or {})})")
         elif kind == "ask":
             # V64: display-only live ASK. The bridge keeps the newest value in RAM
             # (for a page that loads while the market is quiet) and rejects a

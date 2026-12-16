@@ -64,6 +64,16 @@
       },
     },
     {
+      // v214: lock / unlock the hovered panel (a locked panel is skipped by the S sync).
+      id: "lockPanel", label: "Lock / Unlock Panel (Multi Chart)",
+      default: { ctrl: false, shift: false, alt: false, code: "KeyL" },
+      run: function () {
+        var h = App.FreeCrosshair && App.FreeCrosshair.hover;
+        if (!h || !h.chart || !App.MultiPanel || !App.MultiPanel.toggleLockFrom) return false;
+        return App.MultiPanel.toggleLockFrom(h.chart) ? undefined : false;
+      },
+    },
+    {
       id: "jumpLatest", label: "Jump To Latest",
       default: { ctrl: false, shift: false, alt: false, code: "End" },
       run: function () {

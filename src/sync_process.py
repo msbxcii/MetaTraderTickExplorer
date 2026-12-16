@@ -1227,6 +1227,22 @@ def run(db_path, live_queue, stop_event, backfill_cmd_queue=None, symbol=None, e
                                        progress=lambda d: push_msg({"type": "tz_detect_status", "data": d}))
                 rep["auto"] = bool(cmd.get("auto"))
                 push_msg({"type": "tz_detect_result", "data": rep})
+            elif cmd_type == "tz_news_request":
+                # v199: news-spike test of the broker clock (M1 around 08:30 New York, a few chunk reads)
+                import broker_tz
+                sym = str(cmd.get("symbol") or "").strip()
+                push_msg({"type": "tz_news_status", "data": {"state": "running", "done": 0, "total": 1, "text": "Starting..."}})
+                rep = broker_tz.detect_news(mt5, sym, time.time(), logger=logger,
+                                            progress=lambda d: push_msg({"type": "tz_news_status", "data": d}))
+                push_msg({"type": "tz_news_result", "data": rep})
+            elif cmd_type == "tz_price_request":
+                # v201: price-match test (gold M1 / ticks of the reference days vs the reference file)
+                import broker_tz
+                sym = str(cmd.get("symbol") or "").strip()
+                push_msg({"type": "tz_price_status", "data": {"state": "running", "done": 0, "total": 1, "text": "Starting..."}})
+                rep = broker_tz.detect_price(mt5, sym, time.time(), logger=logger,
+                                             progress=lambda d: push_msg({"type": "tz_price_status", "data": d}))
+                push_msg({"type": "tz_price_result", "data": rep})
             # v57 Update 4 note (memo drop after backfill) kept below.
 
         tick_explorer.sync_ticks_forward(

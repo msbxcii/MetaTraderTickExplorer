@@ -514,6 +514,28 @@
   // block (mirroring chart-core.js's equivalent section) rather than folded
   // into panel creation, so it stays easy to find/compare against the
   // primary-chart original.
+  // v214: per-panel Lock (left of "A"). A locked panel is never moved by the S sync (it can still start one); L toggles the hovered panel.
+  var LOCK_ON = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2"/></svg>';
+  var LOCK_OFF = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.4-1"/></svg>';
+  function setLocked(panel, v) {
+    panel.locked = !!v;
+    if (!panel.lockBtn) return;
+    panel.lockBtn.classList.toggle("active", panel.locked);
+    panel.lockBtn.innerHTML = panel.locked ? LOCK_ON : LOCK_OFF;
+    panel.lockBtn.title = panel.locked ? "Locked: Sync (S) does not move this panel (L)" : "Unlocked (L)";
+  }
+  function makeLockBtn(panel, host, cls) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = cls;
+    panel.lockBtn = b; host.appendChild(b); setLocked(panel, false);
+    b.addEventListener("click", function (e) { e.stopPropagation(); setLocked(panel, !panel.locked); });
+  }
+  function toggleLockFrom(chart) {   // L on the hovered panel (Multi Chart only)
+    if (panelCount(layout) < 2) return false;
+    var p = getActivePanels().filter(function (x) { return x.chart === chart; })[0];
+    if (!p) return false;
+    setLocked(p, !p.locked); return true;
+  }
   function initPanelAutoFit(panel) {
     var btn = document.createElement("button");
     btn.type = "button";
@@ -522,6 +544,7 @@
     btn.textContent = "A";
     panel.mount.appendChild(btn);
     panel.autofitBtn = btn;
+    makeLockBtn(panel, panel.mount, "panel-lock-btn");   // v214
 
     // Always start with Auto Fit ON, same default as Lightweight Charts
     // itself and as chart-core.js's own initAutoFitButton().
@@ -1243,7 +1266,7 @@
   var SYNC_BAR_PX = 3;
   function syncJumpFrom(srcChart, ts) {
     getActivePanels().forEach(function (p) {
-      if (p.chart === srcChart || p.tf === null || !p.chart) return;
+      if (p.chart === srcChart || p.tf === null || !p.chart || p.locked) return;   // v214: locked panels stay
       var bars = Math.max(10, p.chart.timeScale().width() / SYNC_BAR_PX);
       if (p.isPrimary) { if (App.JumpTime) App.JumpTime.jumpToTimestamp(ts, bars); }
       else jumpPanelToTimestamp(p, ts, bars);
@@ -1484,6 +1507,7 @@
     panel._autoFitCleanup = null;
     panel._onDocumentClickCloseList = null;
     panel.autofitBtn = null;
+    panel.lockBtn = null;
     panel.mount = null;
   }
 
@@ -1492,6 +1516,9 @@
     var previousLayout = layout;
     layout = n;
     panelsRow.className = "chart-panels-row chart-panels-row-" + n;
+    var pp = panels[0];   // v214: the primary panel's lock exists in Multi Chart only
+    if (pp && !pp.lockBtn) { var sf = document.getElementById("chart-surface"); if (sf) makeLockBtn(pp, sf, "panel-lock-btn primary"); }
+    if (pp && pp.lockBtn) { pp.lockBtn.style.display = panelCount(n) > 1 ? "flex" : "none"; if (panelCount(n) < 2) setLocked(pp, false); }
 
     for (var i = 2; i <= panelCount(n); i++) {
       if (!panels[i - 1]) panels[i - 1] = createCompanionPanel(i);
@@ -1761,6 +1788,7 @@
     jumpAllToOldest: jumpAllToOldest,
     jumpAllToTimestamp: jumpAllToTimestamp,
     syncJumpFrom: syncJumpFrom,  // v133
+    toggleLockFrom: toggleLockFrom,  // v214
     // v50.3 Update 1: lets canvas-settings.js broadcast Canvas tab changes
     // (background/crosshair/text/grid/candle colors, Price Line) to every
     // companion panel, not just the primary chart.

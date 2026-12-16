@@ -3,6 +3,108 @@
 // The Persian bullet list may be shorter than the English one (some lines are merged).
 window.VERSION_HISTORY = [
   {
+    v: "6.0.2",
+    updates: [
+      { t: "Upgrade the broker clock rule detection in Sessions and Timezone", b: [
+        "The Price Correlation and News Spike tests were added to the broker clock rule section in Setting / Sessions and timezone.",
+        "The broker clock rule tests now have an Export for AI button, so besides the app's own detection, the user can also compare the result with an AI analysis. To do this, send the text file exported by the app to an AI assistant; all the needed explanations and the statistical result of the test are written inside the text file.",
+        "Finding the broker clock rule is the most important part of the app for using the economic news, the trading sessions and journal sharing. Until the Local Time Zone option is enabled, these features cannot be used.",
+        "The Price Correlation test is the app's recommended test (high certainty), and the other two tests can be used only for extra confirmation.",
+        "Price Correlation: compares the gold price moves of your broker with the app's own reference data to find the broker clock rule",
+        "News Spike: finds the broker clock from the one-minute price spike when US data is released at 08:30 New York",
+        "Both tests only report; the saved clock rule can be changed only by the user",
+        "When the data is not enough or not clear, the test reports that the clock was not determined and does not guess",
+      ], fa: { t: "ارتقاء تشخیص قاعده ساعت بروکر در Sessions and Timezone", b: [
+        "تست های Price Correlation و News Spike به بخش یافتن قاعده ساعت بروکر در Setting / Sessions and timezone اضافه شد.",
+        "تست های تشخیص قاعده بروکر حالا مجهز به دکمه Export For Ai شده است بدین ترتیب کاربر علاوه بر تشخیص نرم افزار میتواند نتیجه را با تحلیل هوش مصنوعی نیز مقایسه کند. برای این منظور فایل متنی خروجی نرم افزار را برای هوش مصنوعی ارسال کنید ، تمام توضیحات لازم و نتیجه آماری تست داخل فایل متنی ثبت شده است.",
+        "پیدا کردن قاعده ساعت بروکر مهمترین بخش نرم افزار برای استفاده از قابلیت های اخبار اقتصادی ، سشن های معاملاتی و به اشتراک گذاری ژورنال هاست. تا وقتی گزینه تایم فریم محلی (Local Time Zone ) فعال نشده باشد امکان استفاده از قابلیت های ذکر شده وجود ندارد.",
+        "تست Price Correlation پیشنهادی نرم افزار است (قطعیت بالا) و دو تست دیگر فقط برای اطمینان بیشتر میتواند استفاده شود.",
+        "تست Price Correlation : حرکات قیمت طلای بروکر شما را با داده مرجع خودش مقایسه می‌کند تا قانون ساعت بروکر را پیدا کند",
+        "تست News Spike : ساعت بروکر را از اسپایک یک دقیقه‌ای قیمت هنگام انتشار داده‌های آمریکا در ساعت 08:30 نیویورک پیدا می‌کند",
+        "هر دو تست فقط گزارش می‌دهند و قانون ساعت ذخیره‌شده را فقط باید کاربر تغیر دهد",
+        "اگر داده کافی یا نتیجه واضح نباشد ، تست اعلام می‌کند که ساعت مشخص نشد و چیزی را حدس نمی‌زند",
+      ] } },
+      { t: "Improve journal saving and sharing", b: [
+        "Journals are now saved in the same text format used by Export / Import; a one-time backup of the previous file is kept",
+        "Importing several files at once shows a summary of the imported, updated, skipped and rejected files",
+        "An unanswered question about an older version no longer blocks the next import",
+        "The version number of a journal now increases only after a successful export",
+        "Journal files made by newer versions of the app can be imported; unknown parts are skipped",
+        "Symbol names with any characters are now accepted in journal files",
+        "A damaged imported journals file is kept as a copy, and a message is shown if saving the imported journals fails",
+        "Up to 5000 imported journals are supported (previously 3000), and large imported lists are handled faster",
+        "Author names, the hidden state and the symbol mapping of imported authors are saved apart from the imported journal list, so changing them is fast and safe",
+      ], fa: { t: "بهبود ذخیره‌سازی و اشتراک‌گذاری ژورنال", b: [
+        "ژورنال‌ها اکنون با همان قالب متنی مورد استفاده در Export / Import ذخیره می‌شوند و یک نسخه پشتیبان از فایل قبلی نگه داشته می‌شود",
+        "هنگام Import همزمان چند فایل ، خلاصه‌ای از فایل‌های وارد شده ، به‌روز شده ، رد شده و نامعتبر نمایش داده می‌شود",
+        "بی‌پاسخ ماندن سوال مربوط به نسخه قدیمی‌تر ، دیگر مانع Import بعدی نمی‌شود",
+        "شماره نسخه ژورنال اکنون فقط پس از Export موفق افزایش می‌یابد",
+        "فایل ژورنال ساخته شده با نسخه‌های جدیدتر برنامه قابل Import است و بخش‌های ناشناخته آن نادیده گرفته می‌شوند",
+        "نام نمادها با هر نوع کاراکتری در فایل ژورنال پذیرفته می‌شود",
+        "از فایل آسیب‌دیده ژورنال‌های وارد شده یک کپی نگه داشته می‌شود و اگر ذخیره آنها ناموفق باشد پیام نمایش داده می‌شود",
+        "تا ۵۰۰۰ ژورنال وارد شده پشتیبانی می‌شود (قبلا ۳۰۰۰) و فهرست‌های بزرگ سریع‌تر پردازش می‌شوند",
+        "نام نویسندگان ، وضعیت مخفی بودن و نگاشت نماد ژورنال‌های وارد شده جدا از فهرست ژورنال‌ها ذخیره می‌شود تا تغیر آنها سریع و ایمن باشد",
+      ] } },
+      { t: "Add a Trade Template to the structure menu", b: [
+        "The \"/\" structure menu now starts with Trade Template; hovering the mouse over it shows two choices, Persian and English",
+        "The template is written from the start of a line (on the same line if it is empty, otherwise on the next line): Trade, Direction, Result, Reward, Entry Reason and Stop Reason in Bold, with a quote block under each of the two reasons",
+        "The trade number continues automatically after the highest one already written in the journal (Trade 1, Trade 2, ...)",
+        "With the keyboard: Enter or the Right arrow opens the Persian / English choices, the Up and Down arrows move between them and Enter selects",
+      ], fa: { t: "افزودن قالب ثبت معامله (Trade Template) به منوی ساختار بندی", b: [
+        "منوی ساختار بندی \"/\" اکنون با گزینه Trade Template شروع می‌شود ؛ با رفتن ماوس روی آن دو گزینه Persian و English نمایش داده می‌شود",
+        "قالب از ابتدای یک خط نوشته می‌شود (اگر خط خالی باشد روی همان خط ، در غیر این صورت از خط بعدی) و شامل عنوان‌های معامله ، جهت ، نتیجه ، ریوارد ، علت ورود و علت استاپ با حروف Bold است و زیر هر یک از دو علت یک بلوک نقل قول قرار دارد",
+        "شماره معامله به صورت خودکار از بیشترین شماره‌ای که در ژورنال نوشته شده ادامه پیدا می‌کند (معامله 1 ، معامله 2 ، ...)",
+        "با کیبورد : کلید Enter یا جهت راست گزینه‌های Persian و English را باز می‌کند ، کلیدهای جهت بالا و پایین بین آنها حرکت می‌کنند و Enter گزینه را انتخاب می‌کند",
+      ] } },
+      { t: "Improve the Journal text editor", b: [
+        "Moving text by dragging: select a text, hold the left mouse button on it and drag; the text goes to the start of the word under the mouse, the drop place is shown by a thin line and the spaces around it are fixed automatically",
+        "Moving a tag by dragging: tags can be moved the same way, and a floating copy of the tag follows the mouse",
+        "Dragging near the top or bottom edge of the panel scrolls the text; Esc or a right click cancels the move",
+        "Clicking a tag no longer opens the tag picker",
+        "Reading marker: any click on a text row puts a red square for that row in the gap at the right edge of the text, so after looking at the chart you can find the last place you were reading faster",
+        "The tag under the mouse uses a highlight different from the other tags",
+      ], fa: { t: "بهبود ویرایشگر متن ژورنال", b: [
+        "جابجایی متن با درگ : متن را سلکت کنید ، کلیک چپ را روی آن نگه دارید و بکشید ؛ متن به ابتدای کلمه زیر ماوس منتقل می‌شود ، محل رها شدن با یک خط نازک نمایش داده می‌شود و فاصله‌های اطراف آن خودکار اصلاح می‌شود",
+        "جابجایی تگ با درگ : تگ‌ها نیز به همین روش قابل جابجایی هستند و یک کپی شناور از تگ همراه ماوس حرکت می‌کند",
+        "با نزدیک شدن به لبه بالا یا پایین پنل ، متن در حین درگ اسکرول می‌شود ؛ کلید Esc یا کلیک راست جابجایی را لغو می‌کند",
+        "کلیک روی تگ دیگر پنجره انتخاب تگ را باز نمی‌کند",
+        "نشانگر خواندن : با هر کلیک روی یک سطر از متن ، یک مربع قرمز رنگ برای آن سطر در فاصله لبه سمت راست متن قرار می‌گیرد تا پس از نگاه کردن به چارت ، آخرین محل مطالعه خود را سریع تر دوباره پیدا کنید",
+        "تگ ای که موس روی آن است از هایلایت متفاوت با بقیه استفاده میکند",
+      ] } },
+      { t: "Improve the trade tag logic in the Journal", b: [
+        "A trade tag (entry or close point) is not removed by Backspace, Delete or by deleting a selected text; only its X icon deletes it, and deleting the text around it keeps the tag",
+        "In Journal Mode, the open trades of the symbol are always shown on the chart (blue dot) and are updated live, even when Trade History or Replay Trade History is off",
+        "Closed trades (even the tagged ones) are drawn on the chart only while Trade History or Replay Trade History is on",
+      ], fa: { t: "بهبود منطق تگ معاملات در ژورنال", b: [
+        "تگ معامله (نقطه ورود یا خروج) با Backspace و Delete و یا پاک کردن متن سلکت شده حذف نمی‌شود ؛ فقط با آیکون X آن حذف می‌شود و با پاک کردن متن اطرافش ، تگ باقی می‌ماند",
+        "در حالت Journal Mode ، معاملات باز نماد همیشه روی چارت (با نقطه آبی) نمایش داده می‌شوند و به صورت زنده به‌روز می‌شوند ، حتی وقتی Trade History و یا Replay Trade History خاموش باشد",
+        "معاملات بسته (حتی معاملات تگ شده) فقط زمانی روی چارت رسم می‌شوند که Trade History یا Replay Trade History روشن باشد",
+      ] } },
+      { t: "Add a Lock button to the Multi-Chart panels", b: [
+        "Each panel in Multi-Chart has a Lock button, to the left of the AutoFit (A) button",
+        "A locked panel is not moved by Sync Panels To Crosshair (S); it can still start the sync itself",
+        "The L key locks or unlocks the panel under the mouse; this key can be changed in Keyboard Shortcuts",
+        "In Single chart the Lock button is hidden",
+      ], fa: { t: "افزودن دکمه قفل (Lock) به پنل‌های Multi-Chart", b: [
+        "هر پنل در Multi-Chart یک دکمه Lock در سمت چپ دکمه AutoFit (A) دارد",
+        "پنل قفل شده با Sync Panels To Crosshair (کلید S) جابجا نمی‌شود ، ولی خودش همچنان می‌تواند همگام‌سازی را آغاز کند",
+        "کلید L ، پنل زیر ماوس را قفل یا باز می‌کند ؛ این کلید در تنظیمات Keyboard Shortcuts قابل تغیر است",
+        "در حالت Single chart دکمه Lock نمایش داده نمی‌شود",
+      ] } },
+      { t: "Minor changes", b: [
+        "Fixed the bug of objects not blinking in imported journals that have rectangles with the AutoFit option",
+        "An automatic AutoFit update is no longer treated as a user edit of the drawing",
+        "Showing the objects again after Replay mode ends is no longer treated as an edit of an imported journal",
+        "Fixed the symbol mapping of imported journals for symbol names that contain the \"|\" character",
+      ], fa: { t: "تغییرات جزئی", b: [
+        "رفع باگ چشمک نزدن اشیاء در ژورنال های Import شده با مستطیل های با قابلیت Autofit",
+        "به‌روزرسانی خودکار AutoFit دیگر به عنوان ویرایش کاربر در نظر گرفته نمی‌شود",
+        "نمایش دوباره اشیاء پس از بسته شدن حالت Replay دیگر به عنوان ویرایش ژورنال وارد شده در نظر گرفته نمی‌شود",
+        "رفع باگ نگاشت نماد در ژورنال‌های وارد شده برای نمادهایی که کاراکتر \"|\" دارند",
+      ] } },
+    ],
+  },
+  {
     v: "6.0.1",
     updates: [
       { t: "Add a rich text editor (Rich Text) to the Journal", b: [

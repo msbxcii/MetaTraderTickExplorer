@@ -213,6 +213,20 @@
   window.onTzDetectResult = function (r) {
     try { document.dispatchEvent(new CustomEvent("App:tzDetectResult", { detail: r })); } catch (e) { /* ignore */ }
   };
+  // v199: news-spike test progress/result
+  window.onTzNewsStatus = function (d) {
+    try { document.dispatchEvent(new CustomEvent("App:tzNewsStatus", { detail: d })); } catch (e) { /* ignore */ }
+  };
+  window.onTzNewsResult = function (r) {
+    try { document.dispatchEvent(new CustomEvent("App:tzNewsResult", { detail: r })); } catch (e) { /* ignore */ }
+  };
+  // v201: price-match test progress/result
+  window.onTzPriceStatus = function (d) {
+    try { document.dispatchEvent(new CustomEvent("App:tzPriceStatus", { detail: d })); } catch (e) { /* ignore */ }
+  };
+  window.onTzPriceResult = function (r) {
+    try { document.dispatchEvent(new CustomEvent("App:tzPriceResult", { detail: r })); } catch (e) { /* ignore */ }
+  };
   // Saved state from disk (works offline too).
   function loadSaved() {
     var api = window.pywebview && window.pywebview.api;

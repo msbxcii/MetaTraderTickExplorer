@@ -63,9 +63,22 @@
 
   // ---------------------------------------------------------------- persistence
   function symbolNow() { var e = $("symbol-name"); return e ? e.textContent.trim() : ""; }
+  // v211: ONE text / Point model for own storage, Export and Import (text = tags as indexes, ln = line attributes, pts = Points); see textToModel / modelToHtml
+  function IDT(x) { return x; }
+  function modelOf(j) {   // cached: the HTML is parsed again only when the text or the things its tags point at changed
+    var ptIx = {}, objIx = {}, trIx = {};
+    j.pts.forEach(function (k, i) { ptIx[k] = i; }); j.objs.forEach(function (o, i) { objIx[o.id] = i; }); j.tr.forEach(function (t, i) { trIx[t.id] = i; });
+    var key = (j.html || "") + "\u0001" + j.pts.join("|") + "\u0001" + j.objs.map(function (o) { return o.id; }).join(",") + "\u0001" + j.tr.map(function (t) { return t.id; }).join(",");
+    if (j._mk !== key) { j._mv = textToModel(j, ptIx, objIx, trIx); j._mk = key; }
+    return j._mv;
+  }
   function payload() {
     var P = App.DrawingPersistence;
-    return journals.map(function (j) { return { id: j.id, ts: j.ts, html: j.html || "", pts: j.pts || [], pc: j.pc || {}, tr: j.tr || [], objects: P.serializeList(j.objs), uid: j.uid || "", ver: j.ver || 0, sig: j.sig || "" }; });   // v140: uid / ver / sig = share identity
+    return journals.map(function (j) {
+      var m = modelOf(j), r = { fm: 2, id: j.id, ts: j.ts, text: m.text, pts: ptsToModel(j, IDT, true), tr: j.tr || [], objects: P.serializeList(j.objs), uid: j.uid || "", ver: j.ver || 0, sig: j.sig || "" };   // v140: uid / ver / sig = share identity
+      if (m.ln.length) r.ln = m.ln;
+      return r;
+    });
   }
   function scheduleSave() {
     if (!loaded) return;
@@ -87,6 +100,7 @@
       window.pywebview.api.get_journals().then(function (r) {
         var P = App.DrawingPersistence;
         journals = ((r && r.journals) || []).map(function (j) {
+          if (j && j.fm === 2) return fromStored(j, P);   // v211
           return { id: j.id, ts: j.ts, html: j.html || "", pts: Array.isArray(j.pts) ? j.pts.slice() : [], pc: j.pc && typeof j.pc === "object" ? j.pc : {}, tr: Array.isArray(j.tr) ? j.tr : [], objs: P.deserializeList(j.objects || []),
                    uid: /^[0-9a-f]{16}$/.test(j.uid || "") ? j.uid : "", ver: +j.ver > 0 ? Math.floor(+j.ver) : 0, sig: typeof j.sig === "string" ? j.sig : "" };   // v140
         });
@@ -96,6 +110,14 @@
     }
     if (window.pywebview && window.pywebview.api && window.pywebview.api.get_journals) go();
     else { loaded = true; cb(); }
+  }
+  function fromStored(j, P) {   // v211: stored model -> runtime journal (the editor still gets its HTML)
+    var o = { id: j.id, ts: j.ts, html: "", pts: [], pc: {}, tr: Array.isArray(j.tr) ? j.tr : [], objs: P.deserializeList(j.objects || []),
+              uid: /^[0-9a-f]{16}$/.test(j.uid || "") ? j.uid : "", ver: +j.ver > 0 ? Math.floor(+j.ver) : 0, sig: typeof j.sig === "string" ? j.sig : "" };
+    o.objs.forEach(function (x) { if (x.id >= App.nextObjectId) App.nextObjectId = x.id + 1; });
+    var kp = modelToPts(Array.isArray(j.pts) ? j.pts : [], IDT, o);
+    o.html = modelToHtml(Array.isArray(j.text) ? j.text : [], Array.isArray(j.ln) ? j.ln : [], kp, o.objs.map(function (x) { return x.id; }), o.tr.map(function (t) { return t.id; }));
+    return o;
   }
   function bumpObjectIds(j) {
     j.objs.forEach(function (o) { if (o.id >= App.nextObjectId) App.nextObjectId = o.id + 1; });
@@ -145,7 +167,7 @@
       renderTree(); render();
     });
     loadOthers(function () { renderTree(); });   // v141
-    if (tradeOn) startPoll();
+    startPoll();   // v214: open trades are always shown
   }
   function exit() {
     if (!App.journalMode) return;
@@ -449,10 +471,10 @@
   function objById(id) { var j = cur(); if (!j) return null; for (var i = 0; i < j.objs.length; i++) if (j.objs[i].id === id) return j.objs[i]; return null; }
   function iconOfType(t) { return icon(t === "fibext" ? "fibExpansion" : t); }
   // Called (through DrawingPersistence.scheduleSave) after any object change while in Journal Mode.
-  function changed() {
+  function changed(auto) {   // v209: auto = AutoFit refresh
     if (!App.journalMode) return;
     var j = cur();
-    if (j && j.ro) { delete impRT[j.id]; select(j.id, false); return; }   // v140: imported journals are read-only -> any edit is undone
+    if (j && j.ro) { if (auto) return; delete impRT[j.id]; select(j.id, false); return; }   // v209: an Imported journal is no longer rebuilt (tags / hover blink kept) by AutoFit   // v140: imported journals are read-only -> any edit is undone
     if (!j && App.drawObjects.length) {   // first object drawn with no journal -> a journal is born at its first point's time
       var t0 = firstTime(App.drawObjects[0]);
       j = newJournal(t0 === null ? Math.floor(Date.now() / 1000) : t0, App.drawObjects);
@@ -590,7 +612,7 @@
     wdEl.textContent = j ? weekday(j.ts) : "Day of the week";
     symEl.textContent = symbolNow(); mineEl.textContent = j ? authorLabel(j.ro ? String(j.id).split(":")[1] : "mine") : "";   // v173
     if (ed.getAttribute("data-j") !== String(curId)) {
-      JE.load(j ? j.html : null); ed.setAttribute("data-j", String(curId));   // v175
+      JE.load(j ? j.html : null); ed.setAttribute("data-j", String(curId)); hlSig = "";   // v175
       Array.prototype.forEach.call(ed.querySelectorAll('.jtg[data-n="XY?"]'), function (n) { n.remove(); });
       refreshTags();
     }
@@ -658,7 +680,7 @@
     var t = newTag(key, labelOf(key) || "");
     r.insertNode(t);
     var before = pre.toString(); if (before && !/[\s\u200b]$/.test(before)) t.before(" ");
-    JE.caretAfter(t); JE.touch();
+    JE.caretAfter(t); JE.touch(); hlSig = "";
     saveText();
   }
 
@@ -670,12 +692,23 @@
     var was = flashKey; flashKey = k;
     clearInterval(flashTimer); flashTimer = null;
     if (k) flashTimer = setInterval(render, 50);
-    crossAt(k);
+    crossAt(k); syncTagHl();
     // v138: a trade entry shows its full box through the Trade panel's own hover drawing (same look / colours)
     var TH = App.TradeHover;
     if (isTR(k)) { var tt = trFind(k.slice(3)); if (TH && tt) TH.show(tt, tt.net, tt.open ? PT_BLUE : null, isTX(k) ? "exit" : "entry"); else if (TH) TH.hide(); }   // open trade: entry point only
     else if (isTR(was) && TH) TH.hide();
     if (!isTR(k) || (was && !isTR(was))) render();
+  }
+  var hlSig = "";
+  function syncTagHl() {   // v214: tags of the hovered item (and of the objects / Points selected on the chart) get a distinct highlight box; same key = same highlight
+    var seen = {}, sig = [];
+    function add(k) { if (k && !seen[k]) { seen[k] = 1; sig.push(k); } }
+    add(flashKey);
+    var so = App.selectedObject; if (so && so.id != null) add("O:" + so.id);
+    var ps = App.panelSelectedObjects; if (ps) for (var i = 0; i < ps.length; i++) if (ps[i] && ps[i].id != null) add("O:" + ps[i].id);
+    for (var k in selPts) add(k);
+    var g = sig.join("|"); if (g === hlSig) return; hlSig = g;
+    Array.prototype.forEach.call(ed.querySelectorAll(".jtg"), function (t) { t.classList.toggle("jt-on", !!seen[t.getAttribute("data-n")]); });
   }
   function crossAt() {   // v138 Updates 1/2: a hovered / dragged / being-placed Point shows its own lines -> the mouse crosshair is hidden meanwhile
     var F = App.FreeCrosshair; if (F && F.suppress) F.suppress(!!(isXY(flashKey) || jp || (cp && !cp.tool)));
@@ -715,8 +748,8 @@
   var fsT = 0;   // v175: line editor hooks (text size hint, undo / paste keep the tags valid)
   JE.bind({
     hint: function (t) { setHint(t); clearTimeout(fsT); fsT = setTimeout(function () { if (hintEl.textContent === t) setHint(idleHint()); }, 1300); },
-    restored: function () { refreshTags(); },
-    pasted: function () { refreshTags(); }
+    restored: function () { refreshTags(); hlSig = ""; },
+    pasted: function () { refreshTags(); hlSig = ""; }
   });
   ed.addEventListener("mousedown", unselectChart);
   ed.addEventListener("input", unselectChart);
@@ -891,7 +924,7 @@
         var n = s.anchorNode, o = s.anchorOffset, prev = null;
         if (n.nodeType === 3 && !n.data.slice(0, o).replace(/\u200b/g, "")) prev = n.previousSibling;
         else if (n.nodeType === 1 && n.parentNode === ed) prev = n.childNodes[o - 1];   // v175: the caret sits on a line
-        if (prev && prev.classList && prev.classList.contains("jtg")) { e.preventDefault(); delTag(prev); }
+        if (prev && prev.classList && prev.classList.contains("jtg")) { e.preventDefault(); if (!isTR(prev.getAttribute("data-n"))) delTag(prev); }   // v214: a trade tag goes only with its X
       }
     }
   });
@@ -900,10 +933,7 @@
     var x = e.target.closest(".jtx"), g = e.target.closest(".jtg");
     if (cp) { e.preventDefault(); xyCancel(); return; }
     if (x) { delTag(g); return; }
-    if (g) {   // clicking a tag reopens the picker to change it
-      JE.caretAfter(g);
-      pkOpen({ mode: "replace", tag: g }, g.getBoundingClientRect()); return;
-    }
+    if (g) return;   // v214: a click on a tag does nothing (drag moves it, see journal-editor.js)
     closePick();
   });
   pickEl.addEventListener("mouseover", function (e) {
@@ -1052,14 +1082,13 @@
     if (entMemo && entMemo.j === curId && nw - entMemo.t < 30) return entMemo.v;   // one pass per frame (all panels)
     var out = j ? j.tr.slice() : [], seen = {}, so = !!j && j.tr.some(function (t) { return t.open; });
     out.forEach(function (t) { seen[t.id] = 1; });
-    if (tradeOn || so) {
-      var live = liveTrades().map(norm);
-      if (so) j.tr.forEach(function (t) {   // a tagged open trade that has closed meanwhile gets its result
-        if (!t.open) return;
-        for (var k = 0; k < live.length; k++) if (live[k].id === t.id) { if (!live[k].open) { Object.assign(t, live[k]); setTimeout(storedClosed, 0); } return; }
-      });
-      if (tradeOn) live.forEach(function (n) { if (!seen[n.id]) { seen[n.id] = 1; out.push(n); } });
-    }
+    var live = liveTrades().map(norm);   // v214: open trades are always drawn (blue dot), closed ones (history or tagged) only while the option is on
+    if (so) j.tr.forEach(function (t) {   // a tagged open trade that has closed meanwhile gets its result
+      if (!t.open) return;
+      for (var k = 0; k < live.length; k++) if (live[k].id === t.id) { if (!live[k].open) { Object.assign(t, live[k]); setTimeout(storedClosed, 0); } return; }
+    });
+    live.forEach(function (n) { if (!seen[n.id] && (tradeOn || n.open)) { seen[n.id] = 1; out.push(n); } });
+    if (!tradeOn) out = out.filter(function (t) { return t.open; });
     entMemo = { t: nw, j: curId, v: out };
     return out;
   }
@@ -1229,7 +1258,8 @@
     var on = trWant(); tradesCb.checked = on; tradeLabel();
     if (on === tradeOn) return;
     tradeOn = on; entMemo = null;
-    if (tradeOn) { tradeRanges = [], trades = {}, openLive = []; startPoll(); }
+    if (tradeOn) { tradeRanges = [], trades = {}, openLive = []; }
+    startPoll();   // v214
     if (!tradeOn && hoverP && isTR(hoverP) && trIdx(hoverP.slice(3)) < 0) { hoverP = null; setFlash(null); }
     render();
   }
@@ -1266,7 +1296,7 @@
     tradePending = {}; render();
   };
   function pollOpen() {   // v138: open live trades are refreshed every 2 s (cheap, only while Trade history is on)
-    if (!tradeOn || !App.journalMode) { clearInterval(pollTimer); pollTimer = null; return; }
+    if (!App.journalMode) { clearInterval(pollTimer); pollTimer = null; return; }   // v214
     if (App.replayActive || document.hidden) return;
     var a = window.pywebview && window.pywebview.api;
     if (a && a.request_journal_open) a.request_journal_open();
@@ -1294,8 +1324,8 @@
   // (types, ranges, lengths, no unknown keys) and the journal is then REBUILT by this app from those values (text is escaped,
   // tags are rebuilt from positions). A file that breaks the framework in any way is rejected without being used.
   var sect = "own";   // the list the user is in: "own" or "imp" -> whose journal lines are drawn on the chart
-  var SH = { author: "", authors: {}, list: [], read: {}, ready: false }, impRT = {}, impOpen = { root: true }, impTimer = null, pendingOld = null;
-  var RE_ID8 = /^\d{8}$/, RE_UID = /^[0-9a-f]{16}$/, RE_SYM = /^[A-Za-z0-9._#+\-]{1,32}$/,
+  var SH = { author: "", authors: {}, list: [], read: {}, ready: false }, impRT = {}, impOpen = { root: true }, impTimer = null, pendingOld = null, pendingCont = null, impStat = null, impVer = 0, impDirtyL = false, idxV = -1, idxM = {}, lineC = null, LIST_MAX = 5000;   // v210
+  var RE_ID8 = /^\d{8}$/, RE_UID = /^[0-9a-f]{16}$/, RE_SYM = /^[^\u0000-\u001f\u007f]{1,64}$/,
       RE_COL = /^(#[0-9a-fA-F]{3,8}|(rgb|hsl)a?\([0-9\s.,%\/\-]{3,50}\)|transparent)$/;
   var TMIN = 946684800, TMAX = 4102444800, FILE_MAX = 2 * 1024 * 1024;
   var MSG_TZ = "Turn on \u201cEnable Local Timezone\u201d in Setting \u203a Sessions and Timezone (the broker clock must be known) to export or import journals.";
@@ -1316,7 +1346,7 @@
 
   // ---- strict validation (used for files AND for the saved imported.json) ------------------------------------------
   function isO(o) { return !!o && typeof o === "object" && !Array.isArray(o); }
-  function keysOk(o, allowed) { for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k) && allowed.indexOf(k) < 0) return false; return true; }
+  function keysOk() { return true; }   // v211: unknown keys (a newer app) are ignored - only the known ones are copied into the normalized body
   function vN(v, lo, hi) { return typeof v === "number" && isFinite(v) && v >= lo && v <= hi ? v : null; }
   function vI(v, lo, hi) { return typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi ? v : null; }
   function vS(v, max) { return typeof v === "string" && v.length <= max ? v : null; }
@@ -1380,6 +1410,7 @@
         chars += x[2].length; if (chars > 200000) return null; text.push(["f", cs.join(" "), x[2].replace(/\u200b/g, "")]);
       }
       else if (Array.isArray(x) && x.length === 2 && ["p", "o", "e", "x"].indexOf(x[0]) >= 0 && vI(x[1], 0, 999) !== null) text.push([x[0], x[1]]);
+      else if (Array.isArray(x) && typeof x[0] === "string" && ["f", "p", "o", "e", "x"].indexOf(x[0]) < 0) continue;   // v211: a segment kind of a newer app is skipped
       else return null;
     }
     var pts = [];
@@ -1398,7 +1429,10 @@
       tr.push({ y: ty, o: to, x: tx2, po: po, px: px, r: rs });
     }
     var objs = [];
-    for (i = 0; i < r.objs.length; i++) { var ob = vObj(r.objs[i]); if (!ob) return null; objs.push(ob); }
+    for (i = 0; i < r.objs.length; i++) {
+      if (r.objs[i] === null || (isO(r.objs[i]) && typeof r.objs[i].type === "string" && !OTYPES[r.objs[i].type])) { objs.push(null); continue; }   // v211: an object type of a newer app is skipped, its place stays
+      var ob = vObj(r.objs[i]); if (!ob) return null; objs.push(ob);
+    }
     var out = { author: r.author, uid: r.uid, ver: ver, exp: exp, sym: r.sym, ts: ts, text: text, pts: pts, tr: tr, objs: objs };
     if (r.ln !== undefined) {   // v176: [line, heading level, section end]
       if (!Array.isArray(r.ln) || r.ln.length > 4000 || !r.ln.every(function (a) { return Array.isArray(a) && (a.length === 3 || (a.length === 4 && typeof a[3] === "string" && /^[bnx]?q?f?d?(w[12])?$/.test(a[3]))) && vI(a[0], 0, 200000) !== null && vI(a[1], 0, 2) !== null && vI(a[2], 0, 2) !== null; })) return null;
@@ -1424,19 +1458,25 @@
         if (isO(a.map)) Object.keys(a.map).forEach(function (k) { if (RE_SYM.test(k) && typeof a.map[k] === "string" && RE_SYM.test(a.map[k])) rec.map[k.toLowerCase()] = a.map[k]; });
         SH.authors[id] = rec;
       });
-      (Array.isArray(im.list) ? im.list : []).slice(0, 3000).forEach(function (e) {
+      (Array.isArray(im.list) ? im.list : []).forEach(function (e) {
         var b = vBody(e), k = b && impKey(b); if (!b || seen[k]) return;
         seen[k] = 1; SH.list.push(b);
         if (!SH.authors[b.author]) SH.authors[b.author] = { name: "", hide: false, map: {} };
       });
-      SH.ready = true; cb();
+      SH.ready = true; impVer++; cb();
     }).catch(function () { cb(); });
   }
-  function saveImp() {
+  function saveImp(listToo) {   // v210: names / hide / symbol map (authors.json, tiny) are saved apart from the journal list (listToo); a failed save is reported
+    impVer++; if (listToo) impDirtyL = true;
     clearTimeout(impTimer);
     impTimer = setTimeout(function () {
-      var api = window.pywebview && window.pywebview.api;
-      if (SH.ready && api && api.save_journal_imported) { try { api.save_journal_imported({ version: 1, authors: SH.authors, list: SH.list }); } catch (e) { /* ignore */ } }
+      var api = window.pywebview && window.pywebview.api, L = impDirtyL; impDirtyL = false;
+      if (!SH.ready || !api) return;
+      function bad() { setHint("Could not save the imported journals - they may be lost after a restart."); }
+      try {
+        if (L && api.save_journal_imported) api.save_journal_imported({ version: 1, list: SH.list }).then(function (r) { if (r === false) bad(); }, bad);
+        if (api.save_journal_authors) api.save_journal_authors(SH.authors).then(function (r) { if (r === false) bad(); }, bad);
+      } catch (e) { bad(); }
     }, 400);
   }
   function impKey(e) { return "i:" + e.author + ":" + e.uid; }
@@ -1449,7 +1489,10 @@
     SH.read[key] = e.ver;
     markReadSave();
   }
-  function entByKey(k) { for (var i = 0; i < SH.list.length; i++) if (impKey(SH.list[i]) === k) return SH.list[i]; return null; }
+  function entByKey(k) {   // v210: indexed lookup (rebuilt only after the list changed)
+    if (idxV !== impVer) { idxM = {}; SH.list.forEach(function (e) { idxM[impKey(e)] = e; }); idxV = impVer; }
+    return idxM[k] || null;
+  }
   function symOf(e) { var a = SH.authors[e.author], m = a && a.map[e.sym.toLowerCase()]; return (m || e.sym).toLowerCase(); }
   function symMatch(e) { return symOf(e) === symbolNow().toLowerCase(); }
   function authorName(aid) { var a = SH.authors[aid]; return a && a.name ? a.name : aid; }
@@ -1459,31 +1502,20 @@
     if (!tzOk()) return null;
     var T = App.Tz.utcToBroker, P = App.DrawingPersistence, oid = [], ptk = [], trk = [];
     var j = { id: own ? nextId++ : impKey(e), ts: T(e.ts), html: "", pts: [], pc: {}, tr: [], objs: [], ro: !own, ver: own ? 0 : e.ver, uid: own ? rnd16() : "", sig: "" };
-    j.objs = P.deserializeList(e.objs.map(function (o) {
-      var id = App.nextObjectId++; oid.push(id);
-      return { id: id, type: o.type, points: o.points.map(function (p) { return o.type === "hline" ? { price: p.price } : { time: T(p.time), price: p.price }; }),
-               style: o.style, name: o.name, lineText: o.lineText, autoFit: o.autoFit, locked: !own };
-    }));
-    e.pts.forEach(function (p, i) {
-      var sq = App.nextObjectId++, k = mkKey(T(p.t), p.p, p.n, sq);
-      j.pts.push(k); ptk[i] = k;
-      if (p.c) j.pc[sq] = { c: p.c, a: p.a };
+    var okO = [];
+    e.objs.forEach(function (o, i) {   // v211: null = an object type this app does not know (kept as a gap so the tag indexes still match)
+      if (!o) return;
+      var id = App.nextObjectId++; oid[i] = id;
+      okO.push({ id: id, type: o.type, points: o.points.map(function (p) { return o.type === "hline" ? { price: p.price } : { time: T(p.time), price: p.price }; }),
+                 style: o.style, name: o.name, lineText: o.lineText, autoFit: o.autoFit, locked: !own });
     });
+    j.objs = P.deserializeList(okO);
+    ptk = modelToPts(e.pts, T, j);
     e.tr.forEach(function (t, i) {
       trk[i] = "i" + i;
       j.tr.push({ id: "i" + i, time_open: T(t.o), time_close: t.x ? T(t.x) : 0, price_open: t.po, price_close: t.px, net: t.r, type: t.y, open: !t.x });
     });
-    var ls = [""];   // v175: one line per "\n" of the file text
-    e.text.forEach(function (sg) {
-      if (Array.isArray(sg) && sg[0] === "f") { sg[2].split("\n").forEach(function (s, i) { if (i) ls.push(""); if (s) ls[ls.length - 1] += '<span class="sc ' + esc(sg[1]) + '">' + esc(s) + "</span>"; }); return; }
-      if (typeof sg === "string") { sg.split("\n").forEach(function (s, i) { if (i) ls.push(""); ls[ls.length - 1] += esc(s); }); return; }
-      var k = sg[0] === "p" ? ptk[sg[1]] : sg[0] === "o" ? (oid[sg[1]] ? "O:" + oid[sg[1]] : null) : trk[sg[1]] ? (sg[0] === "e" ? "TR:" : "TX:") + trk[sg[1]] : null;
-      if (k) ls[ls.length - 1] += tagH(k);
-    });
-    var at = [];   // v176: line attributes
-    (e.ln || []).forEach(function (a) { while (ls.length <= a[0] && ls.length < 4000) ls.push(""); at[a[0]] = (a[1] ? ' data-h="' + a[1] + '"' : "") + (a[2] ? ' data-end="' + a[2] + '"' : "");
-      var m = /^([bnx]?)(q?)(f?)(d?)(?:w([12]))?$/.exec(a[3] || ""); at[a[0]] += (m[1] ? ' data-l="' + m[1] + '"' : "") + (m[2] ? ' data-q="1"' : "") + (m[3] ? ' data-fa="1"' : "") + (m[4] ? ' data-hr="1"' : "") + (m[5] ? ' data-was="' + m[5] + '"' : ""); });
-    j.html = ls.length === 1 && !ls[0] && !at.length ? "" : ls.map(function (l, i) { return "<div" + (at[i] || "") + ">" + (l || "<br>") + "</div>"; }).join("");
+    j.html = modelToHtml(e.text, e.ln || [], ptk, oid, trk);
     return j;
   }
   function impJ(key) {
@@ -1501,17 +1533,16 @@
   function lineList() {
     if (sect === "own") return journals;
     if (!SH.list.length || !tzOk()) return [];
-    var sy = symbolNow().toLowerCase(), out = [];
-    SH.list.forEach(function (e) {
-      var a = SH.authors[e.author];
-      if (e.author !== who || symOf(e) !== sy) return;
-      var j = impJ(impKey(e)); if (j) out.push(j);
-    });
+    var sy = symbolNow().toLowerCase(), key = who + "|" + sy;
+    if (lineC && lineC.key === key && lineC.v === impVer) return lineC.list;   // v210: light {id, ts, ro} lines, no full journal is built for them
+    var out = [], T = App.Tz.utcToBroker;
+    SH.list.forEach(function (e) { if (e.author === who && symOf(e) === sy) out.push({ id: impKey(e), ts: T(e.ts), ro: true }); });
+    lineC = { key: key, v: impVer, list: out };
     return out;
   }
   ["App:tzState", "App:timeOffsetChanged"].forEach(function (n) {
     document.addEventListener(n, function () {   // the clock rule / Local Timezone changed -> imported journals are rebuilt on the new clock
-      impRT = {};
+      impRT = {}; impVer++;
       if (!App.journalMode) return;
       if (typeof curId === "string") select(tzOk() ? curId : null, false); else { renderTree(); render(); }
     });
@@ -1570,7 +1601,8 @@
       return true;
     }
     if (s2) {
-      var p = s2.getAttribute("data-s").split("|"), rec2 = SH.authors[p[0]], k = p[1]; if (!rec2) return true;
+      var ds = s2.getAttribute("data-s"), ix = ds.indexOf("|"), p = [ds.slice(0, ix), ds.slice(ix + 1)], rec2 = SH.authors[p[0]], k = p[1];   // v208: a symbol may contain "|"
+      if (!rec2) return true;
       inlineEdit(s2.querySelector(".jn-name"), rec2.map[k] || k, function (v) {
         if (!v || v.toLowerCase() === k) delete rec2.map[k]; else if (RE_SYM.test(v)) rec2.map[k] = v;   // original name -> your own symbol name
         saveImp();
@@ -1584,20 +1616,62 @@
     if (key.indexOf("a:") === 0) {
       var aid = key.slice(2);
       SH.list = SH.list.filter(function (e) { return e.author !== aid; }); delete SH.authors[aid];
+      Object.keys(impRT).forEach(function (k) { if (k.indexOf("i:" + aid + ":") === 0) delete impRT[k]; });   // v210: only this author's rebuilt copies go
       Object.keys(SH.read).forEach(function (k) { if (k.indexOf("i:" + aid + ":") === 0) delete SH.read[k]; }); markReadSave();
     } else {
       var i = SH.list.findIndex(function (e) { return impKey(e) === key; }); if (i >= 0) SH.list.splice(i, 1);
-      delete SH.read[key]; markReadSave();
+      delete SH.read[key]; markReadSave(); delete impRT[key];
     }
-    impRT = {}; saveImp();
+    saveImp(true);
     if (typeof curId === "string" && !entByKey(curId)) select(null, false); else if (typeof curId === "string") select(curId, false); else renderTree();
     render();
   }
 
   // ---- Export ----------------------------------------------------------------------------------------------------------
   var STY = ["b", "u", "s"], RE_STY = /^(b|u|s|[ch]-(gray|red|orange|yellow|green|blue|purple))$/;   // v175: styles a text run can carry
-  function toSegs(j, ptIx, objIx, trIx) {   // the text of a journal -> plain strings + [kind, index] tag references
-    var d = new DOMParser().parseFromString("<body>" + (j.html || "") + "</body>", "text/html").body, out = [], last = "";
+  function textToModel(j, ptIx, objIx, trIx) {   // v211: journal HTML -> { text, ln }
+    var d = new DOMParser().parseFromString("<body>" + (j.html || "") + "</body>", "text/html").body, ln = [];
+    var text = toSegs(d, ptIx, objIx, trIx);
+    d.querySelectorAll(":scope > div").forEach(function (e, i) {   // v176: line attributes
+      var h = +e.getAttribute("data-h") || 0, en = +e.getAttribute("data-end") || 0, g = function (k) { return e.getAttribute("data-" + k); };
+      var x = (g("l") || "") + (g("q") ? "q" : "") + (g("fa") ? "f" : "") + (g("hr") ? "d" : "") + (g("was") ? "w" + g("was") : "");
+      if (x) ln.push([i, h, en, x]); else if (h || en) ln.push([i, h, en]);
+    });
+    return { text: text, ln: ln };
+  }
+  function modelToHtml(text, lnA, ptk, oid, trk) {   // v211: { text, ln } -> journal HTML (ptk / oid / trk = tag key of the Point / object / trade with that index)
+    var ls = [""];   // v175: one line per "\n" of the text
+    text.forEach(function (sg) {
+      if (Array.isArray(sg) && sg[0] === "f") { String(sg[2]).split("\n").forEach(function (s, i) { if (i) ls.push(""); if (s) ls[ls.length - 1] += '<span class="sc ' + esc(sg[1]) + '">' + esc(s) + "</span>"; }); return; }
+      if (typeof sg === "string") { sg.split("\n").forEach(function (s, i) { if (i) ls.push(""); ls[ls.length - 1] += esc(s); }); return; }
+      if (!Array.isArray(sg)) return;
+      var k = sg[0] === "p" ? ptk[sg[1]] : sg[0] === "o" ? (oid[sg[1]] !== undefined ? "O:" + oid[sg[1]] : null) : (sg[0] === "e" || sg[0] === "x") && trk[sg[1]] !== undefined ? (sg[0] === "e" ? "TR:" : "TX:") + trk[sg[1]] : null;
+      if (k) ls[ls.length - 1] += tagH(k);
+    });
+    var at = [];   // v176: line attributes
+    lnA.forEach(function (a) { while (ls.length <= a[0] && ls.length < 4000) ls.push(""); at[a[0]] = (a[1] ? ' data-h="' + a[1] + '"' : "") + (a[2] ? ' data-end="' + a[2] + '"' : "");
+      var m = /^([bnx]?)(q?)(f?)(d?)(?:w([12]))?$/.exec(a[3] || "") || []; at[a[0]] += (m[1] ? ' data-l="' + m[1] + '"' : "") + (m[2] ? ' data-q="1"' : "") + (m[3] ? ' data-fa="1"' : "") + (m[4] ? ' data-hr="1"' : "") + (m[5] ? ' data-was="' + m[5] + '"' : ""); });
+    return ls.length === 1 && !ls[0] && !at.length ? "" : ls.map(function (l, i) { return "<div" + (at[i] || "") + ">" + (l || "<br>") + "</div>"; }).join("");
+  }
+  function ptsToModel(j, T, own) {   // v211: the Points of a journal -> [{ t, p, n, c?, a?, tf? }] (tf = the own timeframe visibility; never exported)
+    return j.pts.map(function (k) {
+      var q = k.split(":"), pc = j.pc && j.pc[q[4] || "0"], r = { t: T(+q[1]), p: +q[2], n: Math.max(0, Math.min(9999, Math.floor(+q[3]) || 0)) };
+      if (pc && colorOr(pc.c, null)) { r.c = pc.c; r.a = Number.isFinite(+pc.a) ? +pc.a : 100; }
+      if (own && pc && pc.tf) r.tf = pc.tf;
+      return r;
+    });
+  }
+  function modelToPts(arr, T, j) {   // v211: Points -> keys (also filled into j.pts / j.pc); returns the key of every index
+    var ks = [];
+    arr.forEach(function (p, i) {
+      var sq = App.nextObjectId++, k = mkKey(T(p.t), p.p, p.n, sq);
+      j.pts.push(k); ks[i] = k;
+      if (p.c || p.tf) j.pc[sq] = Object.assign({ c: p.c || PT_BLUE, a: p.c ? p.a : 100 }, p.tf ? { tf: p.tf } : {});
+    });
+    return ks;
+  }
+  function toSegs(d, ptIx, objIx, trIx) {   // the text of a journal (parsed body) -> plain strings + [kind, index] tag references
+    var out = [], last = "";
     function add(t) { if (t) { last = t.slice(-1); if (typeof out[out.length - 1] === "string") out[out.length - 1] += t; else out.push(t); } }
     function walk(n) {
       for (var c = n.firstChild; c; c = c.nextSibling) {
@@ -1650,20 +1724,15 @@
       if (o.autoFit && o.type === "rect") r.autoFit = true;
       return r;
     });
-    var pts = j.pts.map(function (k, i) {
-      var q = k.split(":"), pc = j.pc && j.pc[q[4] || "0"], r = { t: T(+q[1]), p: +q[2], n: Math.max(0, Math.min(9999, Math.floor(+q[3]) || 0)) };
-      ptIx[k] = i;
-      if (pc && colorOr(pc.c, null)) { r.c = pc.c; r.a = Number.isFinite(+pc.a) ? +pc.a : 100; }
-      return r;
-    });
+    j.pts.forEach(function (k, i) { ptIx[k] = i; });
+    var pts = ptsToModel(j, T, false);
     var tr = j.tr.map(function (t, i) {
       trIx[t.id] = i;
       return { y: t.type === 0 ? 0 : 1, o: T(t.time_open), x: t.open ? 0 : T(t.time_close), po: t.price_open, px: t.open ? 0 : t.price_close, r: t.open ? 0 : (t.net > 0 ? 1 : t.net < 0 ? -1 : 0) };
     });
-    var ln = [];   // v176: headings
-    new DOMParser().parseFromString(j.html || "", "text/html").body.querySelectorAll(":scope > div").forEach(function (d, i) { var h = +d.getAttribute("data-h") || 0, en = +d.getAttribute("data-end") || 0; var g = function (k) { return d.getAttribute("data-" + k); }, x = (g("l") || "") + (g("q") ? "q" : "") + (g("fa") ? "f" : "") + (g("hr") ? "d" : "") + (g("was") ? "w" + g("was") : ""); if (x) ln.push([i, h, en, x]); else if (h || en) ln.push([i, h, en]); });
-    var body = { author: SH.author, uid: j.uid, ver: 1, exp: Math.floor(Date.now() / 1000), sym: symbolNow(), ts: T(j.ts), text: toSegs(j, ptIx, objIx, trIx), pts: pts, tr: tr, objs: objs };
-    if (ln.length) body.ln = ln;
+    var tm = textToModel(j, ptIx, objIx, trIx);   // v211
+    var body = { author: SH.author, uid: j.uid, ver: 1, exp: Math.floor(Date.now() / 1000), sym: symbolNow(), ts: T(j.ts), text: tm.text, pts: pts, tr: tr, objs: objs };
+    if (tm.ln.length) body.ln = tm.ln;
     return body;
   }
   function shareJournal(id) {
@@ -1678,11 +1747,11 @@
       try { b = vBody(buildBody(j)); } catch (e) { b = null; }
       if (!b) { setHint("This journal can\u2019t be exported (unsupported content)."); return; }
       var sig = contentSig(b);
-      if (!j.ver) j.ver = 1; else if (sig !== j.sig) j.ver++;   // content (or its time) changed since the last export -> next version
-      j.sig = sig; b.ver = j.ver; scheduleSave();
+      var nv = !j.ver ? 1 : sig !== j.sig ? j.ver + 1 : j.ver;   // content (or its time) changed since the last export -> next version (v210: stored only after a successful export)
+      b.ver = nv;
       var file = JSON.stringify(Object.assign({ format: "MTJournal", fmt: b.ln ? 3 : b.text.some(function (x) { return Array.isArray(x) && x[0] === "f"; }) ? 2 : 1, sum: hash(JSON.stringify(b)) }, b));
-      var nm = "journal_" + SH.author + "_" + b.sym + "_" + fmt(j.ts).replace(/[-: ]/g, function (c) { return c === " " ? "-" : ""; }) + "_v" + j.ver + ".json";
-      api.export_journal_file(file, nm).then(function (r) { setHint(r && r.ok ? "Exported (v" + j.ver + ") - the file is selected in File Explorer, ready to send." : "Export failed."); })
+      var nm = "journal_" + SH.author + "_" + b.sym + "_" + fmt(j.ts).replace(/[-: ]/g, function (c) { return c === " " ? "-" : ""; }) + "_v" + nv + ".json";
+      api.export_journal_file(file, nm).then(function (r) { if (r && r.ok) { j.ver = nv; j.sig = sig; scheduleSave(); } setHint(r && r.ok ? "Exported (v" + nv + ") - the file is selected in File Explorer, ready to send." : "Export failed."); })
         .catch(function () { setHint("Export failed."); });
     });
   }
@@ -1696,7 +1765,8 @@
     if (!isO(raw) || raw.format !== "MTJournal" || [1, 2, 3].indexOf(raw.fmt) < 0) return { err: "Not a journal file (or a newer format)." };
     var b = vBody(raw);
     if (!b) return { err: "The journal file breaks the expected structure - not imported." };
-    if (typeof raw.sum !== "string" || hash(JSON.stringify(b)) !== raw.sum) return { err: "The journal file is damaged - not imported." };
+    var core = {}; Object.keys(raw).forEach(function (k) { if (k !== "format" && k !== "fmt" && k !== "sum") core[k] = raw[k]; });   // v211: the checksum covers the whole file (also fields this app ignores)
+    if (typeof raw.sum !== "string" || hash(JSON.stringify(core)) !== raw.sum) return { err: "The journal file is damaged - not imported." };
     return { b: b };
   }
   function commitEntry(b, ix, msg) {
@@ -1704,25 +1774,31 @@
     if (ix >= 0) SH.list[ix] = b; else SH.list.push(b);
     delete impRT[impKey(b)];
     sect = "imp"; who = b.author; openKey = "s:" + b.author + "|" + b.sym.toLowerCase();
-    saveImp();
+    saveImp(true);
     if (curId === impKey(b)) select(curId, false); else { renderTree(); render(); }
     setHint(msg);
   }
-  function applyImport(b) {
-    if (b.author === SH.author) { setHint("This is your own journal file - nothing to import."); return; }
+  function stat(k) { if (impStat) impStat[k] = (impStat[k] || 0) + 1; }   // v210: counters for the multi-file summary
+  function applyImport(b) {   // v210: returns true while it waits for the user's answer (older version)
+    if (b.author === SH.author) { stat("own"); setHint("This is your own journal file - nothing to import."); return false; }
     var ix = -1; SH.list.forEach(function (e, i) { if (e.author === b.author && e.uid === b.uid) ix = i; });
     var ex = ix >= 0 ? SH.list[ix] : null;
-    if (!ex) { commitEntry(b, -1, "Imported from " + authorName(b.author) + " (v" + b.ver + ")."); return; }
-    if (b.ver > ex.ver) { commitEntry(b, ix, "Updated to v" + b.ver + " (was v" + ex.ver + ")."); return; }
-    if (b.ver === ex.ver) { setHint("Already up to date (v" + b.ver + ")."); return; }
+    if (!ex) {
+      if (SH.list.length >= LIST_MAX) { stat("err"); setHint("Too many imported journals (" + LIST_MAX + ") - delete some first."); return false; }
+      commitEntry(b, -1, "Imported from " + authorName(b.author) + " (v" + b.ver + ")."); stat("add"); return false;
+    }
+    if (b.ver > ex.ver) { commitEntry(b, ix, "Updated to v" + b.ver + " (was v" + ex.ver + ")."); stat("upd"); return false; }
+    if (b.ver === ex.ver) { stat("same"); setHint("Already up to date (v" + b.ver + ")."); return false; }
     pendingOld = b;   // an OLDER version: only with the user's permission
     hintEl.innerHTML = 'Older version (v' + b.ver + ', you have v' + ex.ver + '). Replace it? <button type="button" class="jn-hb" data-a="yes">Replace</button><button type="button" class="jn-hb" data-a="no">Cancel</button>';
+    return true;
   }
   hintEl.addEventListener("click", function (e) {
     var b = e.target.closest(".jn-hb"); if (!b || !pendingOld) return;
-    var old = pendingOld; pendingOld = null;
-    if (b.getAttribute("data-a") === "yes") { var ix = -1; SH.list.forEach(function (x, i) { if (x.author === old.author && x.uid === old.uid) ix = i; }); commitEntry(old, ix, "Replaced with the older v" + old.ver + "."); }
-    else setHint(idleHint());
+    var old = pendingOld, c = pendingCont; pendingOld = null; pendingCont = null;
+    if (b.getAttribute("data-a") === "yes") { var ix = -1; SH.list.forEach(function (x, i) { if (x.author === old.author && x.uid === old.uid) ix = i; }); commitEntry(old, ix, "Replaced with the older v" + old.ver + "."); stat("rep"); }
+    else { stat("skip"); setHint(idleHint()); }
+    if (c) c();   // v210: the rest of the files go on
   });
   // v140: "What do you call this writer?" - themed dialog (same look as the Select Date dialog). Shown only for a writer that has no saved name yet.
   var nmDlg = null, nmHideT = null;   // v141: nmHideT - the dialog stays up between consecutive writers (no white flash)
@@ -1763,21 +1839,28 @@
     if (!tzOk()) { setHint(MSG_TZ); return; }
     var list = Array.prototype.slice.call(files || [], 0, 20);
     if (!list.length) return;
+    pendingOld = null; pendingCont = null;   // v210: an unanswered older-version question never blocks a new import
     shareLoad(function () {
       if (!SH.author) { setHint("Importing is not available right now."); return; }
-      var batch = { asked: {}, declined: {} };
+      var batch = { asked: {}, declined: {} }, st = impStat = {};
+      function fin() {   // v210: several files -> one summary line
+        if (impStat === st) impStat = null;
+        if (list.length < 2) return;
+        var nm = { add: "imported", upd: "updated", rep: "replaced", same: "already up to date", skip: "skipped", own: "your own", err: "rejected" }, p = [];
+        Object.keys(nm).forEach(function (k) { if (st[k]) p.push(st[k] + " " + nm[k]); });
+        if (p.length) setHint(list.length + " files: " + p.join(", ") + ".");
+      }
       (function next(i) {
-        if (i >= list.length) return;
+        if (i >= list.length) { fin(); return; }
         var f = list[i];
-        if (f.size > FILE_MAX) { setHint("\u201c" + f.name + "\u201d is too large to be a journal file."); next(i + 1); return; }
+        if (f.size > FILE_MAX) { stat("err"); setHint("\u201c" + f.name + "\u201d is too large to be a journal file."); next(i + 1); return; }
         f.text().then(function (t) {
           var r = parseFile(t);
-          if (r.err) { setHint(r.err); next(i + 1); return; }
+          if (r.err) { stat("err"); setHint(r.err); next(i + 1); return; }
           askWriterName(r.b, batch, function (ok) {   // v140: first import from a writer -> ask what to call them
-            if (ok) applyImport(r.b);
-            if (!pendingOld) next(i + 1);
+            if (ok && applyImport(r.b)) pendingCont = function () { next(i + 1); }; else next(i + 1);
           });
-        }).catch(function () { setHint("Could not read the file."); next(i + 1); });
+        }).catch(function () { stat("err"); setHint("Could not read the file."); next(i + 1); });
       })(0);
     });
   }
@@ -1845,6 +1928,7 @@
     ctx.restore();
   }
   function paintAbove(s, ctx, w, h) {
+    syncTagHl();   // v214: chart selection -> matching tags
     var el = entries();   // v138: entry dots - solid, green / red by the trade's net result (same as the Trade panel hover)
     if (el.length) {
       var up = css("--up", "#3fb68b"), dn = css("--down", "#e5484d");

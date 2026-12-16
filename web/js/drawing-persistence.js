@@ -279,9 +279,9 @@
     });
   }
 
-  function scheduleSave() {
+  function scheduleSave(auto) {
     // v138: in Journal Mode App.drawObjects is the journal's own list - its save is the Journal's job.
-    if (App.journalMode) { if (App.Journal) App.Journal.changed(); return; }
+    if (App.journalMode) { if (App.Journal) App.Journal.changed(auto); return; }
     if (saveInFlight) { saveAgainAfterInFlight = true; return; }
     clearTimeout(saveTimer);
     saveTimer = setTimeout(doSave, SAVE_DEBOUNCE_MS);

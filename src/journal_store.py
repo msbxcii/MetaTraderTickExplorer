@@ -68,7 +68,7 @@ class JournalStore:
                 cache = self._oc = {}
             for n in names:
                 p = os.path.join(self._dir, n)
-                if not n.endswith(".json") or n.startswith(".") or n in ("imported.json", "author.json", "read.json") or p == cur:
+                if not n.endswith(".json") or n.startswith(".") or n in ("imported.json", "author.json", "read.json", "authors.json") or p == cur:
                     continue
                 try:
                     st = os.stat(p)
@@ -100,6 +100,12 @@ class JournalStore:
             payload = {"version": 1, "symbol": target_symbol, "journals": journals}
             tmp_path = None
             try:
+                bak = target_path + ".v6.0.1.backup"   # v211: the file as it was before journals were stored as text models (kept once); v214: new name
+                old_bak = target_path + ".v210.bak"   # v214: a backup made under the old name is renamed, never duplicated
+                if os.path.exists(old_bak) and not os.path.exists(bak):
+                    os.replace(old_bak, bak)
+                if os.path.exists(target_path) and not os.path.exists(bak):
+                    shutil.copy2(target_path, bak)
                 fd, tmp_path = tempfile.mkstemp(prefix=".journals-", suffix=".tmp", dir=self._dir)
                 with os.fdopen(fd, "w", encoding="utf-8") as f:
                     json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
@@ -199,13 +205,25 @@ class JournalShareStore:
             try:
                 with open(os.path.join(self._dir, "imported.json"), "r", encoding="utf-8") as f:
                     data = json.load(f)
-                return data if isinstance(data, dict) else {}
+                data = data if isinstance(data, dict) else {}
             except FileNotFoundError:
-                return {}
+                data = {}
             except Exception as e:
                 if self._logger:
                     self._logger.warning(f"JournalShareStore.load_imported: {e}")
-                return {}
+                try:   # v210: a damaged file is kept (not overwritten unseen by the next save)
+                    shutil.copy2(os.path.join(self._dir, "imported.json"), os.path.join(self._dir, "imported.json.bad"))
+                except Exception:
+                    pass
+                data = {}
+            try:   # v210: authors (names / hide / symbol map) live in their own small file; it wins over the old "authors" inside imported.json
+                with open(os.path.join(self._dir, "authors.json"), "r", encoding="utf-8") as f:
+                    a = json.load(f)
+                if isinstance(a, dict):
+                    data["authors"] = a
+            except Exception:
+                pass
+            return data
 
     def save_imported(self, data):
         if not isinstance(data, dict):
@@ -215,6 +233,16 @@ class JournalShareStore:
             return False
         with self._lock:
             return self._write(os.path.join(self._dir, "imported.json"), text)
+
+    def save_authors(self, data):
+        """v210: {author id: {name, hide, map}} - tiny, written on every rename / hide."""
+        if not isinstance(data, dict):
+            return False
+        text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        if len(text) > 4 * 1024 * 1024:
+            return False
+        with self._lock:
+            return self._write(os.path.join(self._dir, "authors.json"), text)
 
     def load_read(self):
         """v141: {imported journal key: last version the user has opened} - tiny file, written only when a journal is first opened."""

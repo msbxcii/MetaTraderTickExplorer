@@ -834,6 +834,44 @@ class ChartBridge:
             r["error"] = "Not connected to the MT5 sync process."
         return r
 
+    def start_tz_news(self, symbol):
+        """v199: news-spike test of the broker clock (runs in the sync process like start_tz_detect)."""
+        symbol = str(symbol or "").strip()
+        if not symbol:
+            return {"ok": False, "error": "Pick a forex symbol first."}
+        known = [x.get("symbol") for x in self._symbol_list if isinstance(x, dict)]
+        if known and symbol not in known:
+            return {"ok": False, "error": "Symbol is not in this broker's list."}
+        r = self._enqueue_trade_cmd({"type": "tz_news_request", "symbol": symbol})
+        if not r.get("ok"):
+            r["error"] = "Not connected to the MT5 sync process."
+        return r
+
+    def start_tz_price(self, symbol):
+        """v201: price-match test of the broker clock against the reference gold data (sync process, like start_tz_news)."""
+        symbol = str(symbol or "").strip()
+        if not symbol:
+            return {"ok": False, "error": "Pick the broker's gold symbol first."}
+        known = [x.get("symbol") for x in self._symbol_list if isinstance(x, dict)]
+        if known and symbol not in known:
+            return {"ok": False, "error": "Symbol is not in this broker's list."}
+        r = self._enqueue_trade_cmd({"type": "tz_price_request", "symbol": symbol})
+        if not r.get("ok"):
+            r["error"] = "Not connected to the MT5 sync process."
+        return r
+
+    def export_tz_report(self, rep, kind="clock"):
+        """v198: save the Detect results + AI prompt as a text file and show it in the file explorer.
+        v199: kind="news" exports the news-spike test instead. v201: kind="price"."""
+        tz = getattr(self, "_time_offset_store", None)
+        if tz is None or not isinstance(rep, dict):
+            return {"ok": False}
+        try:
+            return tz.export_report(rep, kind if kind in ("news", "price") else "clock")
+        except Exception as e:
+            self._logger.warning(f"export_tz_report: failed: {e}")
+            return {"ok": False}
+
     def get_live_ask(self):
         """Newest known ASK for the selected symbol, or None (JS: page start-up)."""
         return self._live_ask
@@ -1193,6 +1231,15 @@ class ChartBridge:
             return self._journal_share_store.save_imported(data)
         except Exception as e:
             self._logger.warning(f"save_journal_imported: failed: {e}")
+            return False
+
+    def save_journal_authors(self, data):  # v210
+        if self._journal_share_store is None:
+            return False
+        try:
+            return self._journal_share_store.save_authors(data)
+        except Exception as e:
+            self._logger.warning(f"save_journal_authors: failed: {e}")
             return False
 
     def export_journal_file(self, text, name):

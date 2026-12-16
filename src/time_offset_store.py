@@ -12,6 +12,9 @@ With no rule the app simply shows broker time.
 """
 import json
 import os
+import re
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -64,9 +67,7 @@ class TimeOffsetStore:
             return broker_tz.make_rule("utc", float(man.get("fixed_hours", 0)) * 60)
         if mode == "custom":
             return broker_tz.make_rule(man.get("ref", "ny"), float(man.get("shift_hours", 0)) * 60)
-        det = e.get("detected") or {}
-        r = det.get("rule")
-        return r if broker_tz.valid_rule(r) else None
+        return None   # v215: Detect mode is report-only; no rule until the user picks one
 
     def get_state(self, server):
         """Everything the Sessions & Timezone tab and tz.js need."""
@@ -118,21 +119,10 @@ class TimeOffsetStore:
             # v123: only the rule + short summary is saved (the per-week table stays in RAM in the UI)
             det = {k: report.get(k) for k in ("symbol", "at", "decided", "label", "confidence", "margin",
                                                "n_valid", "weeks_with_data", "message", "reason")}
-            if report.get("decided") and broker_tz.valid_rule(report.get("rule")):
-                det["rule"] = report["rule"]
-                e["mode"] = "auto"
-                e["stale"] = False
-                self._bad = 0
-            else:
-                old = (e.get("detected") or {})
-                if old.get("rule"):          # keep the previous good rule, report is informational
-                    det["rule"] = old["rule"]
-                    det["previous_rule_kept"] = True
+            # v215: report only - never sets the rule or the mode
             e["detected"] = det
             self._servers[server or ""] = e
             self._save_rules()
-        if self._logger and report.get("decided"):
-            self._logger.info("v116 broker clock rule detected: %s" % report.get("label"))
         return self.get_state(server)
 
     def validate(self, server, server_msc):
@@ -172,6 +162,37 @@ class TimeOffsetStore:
     def can_redetect(self, server, min_gap_sec=86400):
         det = (self._entry(server).get("detected") or {})
         return time.time() - float(det.get("at") or 0) >= min_gap_sec
+
+    def export_report(self, rep, kind="clock"):
+        """v198: write the AI report (results + prompt) to tz_export/ and select it in the file explorer.
+        v199: kind="news" writes the news-spike test (broker_news_*.txt); v201: kind="price" the price-match test."""
+        text, pre = {"news": (broker_tz.build_news_ai_report, "broker_news_"),
+                     "price": (broker_tz.build_price_ai_report, "broker_price_")}.get(
+            kind, (broker_tz.build_ai_report, "broker_clock_"))
+        text = text(rep)
+        sym = re.sub(r"[^A-Za-z0-9]", "", str(rep.get("symbol") or ""))[:20] or "symbol"
+        folder = os.path.join(self._dir, "tz_export")
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.normpath(os.path.join(folder, f"{pre}{sym}_{time.strftime('%Y%m%d_%H%M%S')}.txt"))
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        try:   # keep only the newest 10 exports
+            old = sorted(n for n in os.listdir(folder) if n.startswith(pre) and n.endswith(".txt"))[:-10]
+            for n in old:
+                os.remove(os.path.join(folder, n))
+        except Exception:
+            pass
+        try:
+            if sys.platform.startswith("win"):
+                subprocess.Popen('explorer /select,"%s"' % path)
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", "-R", path])
+            else:
+                subprocess.Popen(["xdg-open", folder])
+        except Exception as e:
+            if self._logger:
+                self._logger.warning(f"TimeOffsetStore.export_report: explorer failed: {e}")
+        return {"ok": True, "path": path}
 
     def _save_rules(self):
         try:

@@ -410,7 +410,7 @@
       }
     });
     forceHiddenIds = [];
-    if (App.DrawingPersistence) App.DrawingPersistence.scheduleSave(); // v126
+    if (App.DrawingPersistence) App.DrawingPersistence.scheduleSave(true); // v126 (v211: not a journal edit)
     if (App.ObjectsPanel && App.ObjectsPanel.refresh) App.ObjectsPanel.refresh();
   }
 

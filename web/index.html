@@ -924,6 +924,15 @@
     border-color: var(--autofit-active-border);
   }
 
+  /* v214: per-panel Lock button, left of "A" (same size as it) */
+  .panel-lock-btn {
+    position: absolute; right: 28px; bottom: 4px; z-index: 20; width: 20px; height: 20px; padding: 0;
+    border: 1px solid var(--border); border-radius: 3px; background: var(--bg); color: var(--text);
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .panel-lock-btn.primary { right: 30px; width: 22px; height: 22px; }
+  .panel-lock-btn.active { background: var(--autofit-active-bg); color: var(--autofit-active-text); border-color: var(--autofit-active-border); }
+
   /* ---- Right-click style editor for a drawn object. */
   .draw-context-menu {
     position: fixed;
@@ -3186,17 +3195,49 @@
   .tzb-row input[type="text"]:focus { outline: none; border-color: var(--gold); }
   .tzb-row input.sess-invalid { border-color: var(--down); }
   .tzb-row select { width: auto; max-width: 220px; }
-  .tzb-symdd { flex: 0 0 150px; width: 150px; }   /* v123: themed symbol dropdown (replaces native datalist) */
-  .tzb-btn { margin-top: 0; }
   .tzb-btn:disabled { color: var(--muted); opacity: .6; cursor: default; }
   .tzb-now { color: var(--muted); font-size: 12px; }
-  .tzb-status { color: var(--muted); font-size: 12px; min-height: 16px; margin: 0 0 6px; }
+  .tzb-status { color: var(--muted); font-size: 12px; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .tzb-status:empty, .tzb-report:empty, .tzb-saved:empty { display: none; }
   .tzb-status.bad { color: var(--down); }
-  .tzb-report { max-height: 190px; overflow: auto; font-size: 11.5px; }
-  .tzb-report:empty { display: none; }
-  .tzb-report table { border-collapse: collapse; width: 100%; font-family: "Inter", "Segoe UI", system-ui, sans-serif; }
-  .tzb-report th, .tzb-report td { text-align: left; padding: 3px 8px 3px 0; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  .tzb-status.ok { color: var(--up); }
+  /* v205: test cards - same columns in every card so controls line up */
+  .tzb-card { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin-bottom: 8px; }
+  .tzb-head { display: grid; grid-template-columns: minmax(0, 1fr) 128px 72px 108px; gap: 8px; align-items: center; }
+  .tzb-title { min-width: 0; }
+  .tzb-title b { display: block; font-weight: 500; }
+  .tzb-title span { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+  .tzb-head .tzb-symdd { width: 100%; min-width: 0; }
+  /* v206: width is set by settings-panel.js (button width, grows to fit up to 260px); no % widths on a fixed list */
+  .tzb-head .tzb-symdd .canvas-preset-dropdown-list { max-width: 260px; }
+  .tzb-head .tzb-symdd .canvas-preset-dropdown-btn, .tzb-head .tzb-btn { box-sizing: border-box; width: 100%; height: 30px; margin: 0; padding-top: 0; padding-bottom: 0; white-space: nowrap; }
+  .tzb-result { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+  .tzb-result[hidden] { display: none; }
+  .tzb-verdict { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+  .tzb-clear { flex: none; background: none; border: 0; padding: 0; color: var(--muted); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+  .tzb-clear:hover { color: var(--text); }
+  .tzb-clear:disabled { visibility: hidden; }
+  .tzb-saved { color: var(--muted); font-size: 11.5px; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tzb-saved.bad { color: var(--down); }
+  .tzb-report { max-height: 190px; overflow: auto; font-size: 11.5px; margin-top: 6px; }
+  @media (max-width: 760px) {
+    .tzb-head { grid-template-columns: minmax(0, 1fr) 72px 108px; }
+    .tzb-title { grid-column: 1 / -1; }
+  }
+  /* v206: result area uses InterTab (equal-width digits); message in short lines; table columns line up */
+  .tzb-result { font-family: "InterTab", "Inter", "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .tzb-status { display: flex; flex-direction: column; gap: 3px; }
+  .tzb-status .tzb-mh { font-size: 12.5px; font-weight: 500; }
+  .tzb-status .tzb-ml { color: var(--muted); line-height: 1.4; }
+  .tzb-status .tzb-kv { display: grid; grid-template-columns: max-content 1fr; column-gap: 14px; row-gap: 1px; color: var(--muted); }
+  .tzb-status .tzb-kv b { font-weight: 400; color: var(--text); }
+  .tzb-report table { border-collapse: collapse; width: 100%; }
+  .tzb-report th, .tzb-report td { text-align: left; padding: 3px 14px 3px 0; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  .tzb-report th:last-child, .tzb-report td:last-child { padding-right: 0; }
   .tzb-report th { color: var(--muted); font-weight: 400; position: sticky; top: 0; background: var(--panel); }
+  .tzb-report .grow { width: 100%; }
+  .tzb-report .num { text-align: right; }
+  .tzb-report .chk { text-align: center; }
   .tzb-report td.ok { color: var(--up); }
   .tzb-report td.no { color: var(--down); }
   .tzb-report td.na { color: var(--muted); }
@@ -3654,7 +3695,7 @@
   body.jnh #chart-container .jn-panel, body.jnh #chart-container .jn-panel * { cursor: default !important; }
   body.xyp #chart-container #journal-text { cursor: text !important; }
   #journal-text:empty::before { content: attr(data-ph); color: var(--muted); opacity: .8; pointer-events: none; }
-  .jtg { display: inline-block; direction: ltr; unicode-bidi: isolate; position: relative; margin: 0 2px; padding: 0 7px; text-align: center; line-height: 1.6; border-radius: 4px; background: var(--ctl); color: var(--ctl-text); cursor: pointer; white-space: nowrap; }  /* v138 Update 2 */
+  .jtg { display: inline-block; direction: ltr; unicode-bidi: isolate; position: relative; margin: 0 2px; padding: 0 7px; text-align: center; line-height: 1.6; border-radius: 4px; background: var(--ctl); color: var(--ctl-text); cursor: grab; white-space: nowrap; }  /* v138 Update 2 */
   .jtn { font-size: .93em; }   /* v175: em based - follows the personal text size */
   /* v175: line editor (journal-editor.js): text size (Ctrl + wheel), one <div> per line, own selection tint */
   #journal-text { font-size: calc(var(--fs, 14) * 1px); position: relative; z-index: 1; }
@@ -3664,6 +3705,12 @@
   #journal-text ::selection, #journal-text::selection { background: transparent; color: inherit; }
   #selhl { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 0; }
   #selhl .s { position: absolute; background: var(--selection-bg); border-radius: 2px; }
+  /* v214: drag a selected text / a tag (drop bar + floating tag), hover highlight of same-name tags */
+  #jn-mark { position: absolute; display: none; width: 6px; border-radius: 3px; background: var(--jn-mark, #ef4f5f); pointer-events: none; z-index: 2; }
+  #jn-drop { position: absolute; display: none; width: 2px; background: var(--gold, #e3b341); border-radius: 1px; pointer-events: none; z-index: 3; }
+  .jn-mv, .jn-mv * { cursor: grabbing !important; }
+  .jtg.jn-ghost { position: fixed; z-index: 9500; margin: 0; opacity: .92; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+  .jtg.jt-on { background: var(--gold, #e3b341); color: #1a1a1a; box-shadow: 0 0 0 2px var(--gold, #e3b341); }
   /* v175 Stage 2: inline styles (palette follows the theme) + style bar */
   :root { --sc-gray:#8a94a6; --sc-red:#f0757a; --sc-orange:#f0993a; --sc-yellow:#e3c53a; --sc-green:#3fb68b; --sc-blue:#6aa6f8; --sc-purple:#a98bf5;
           --hl-gray:rgba(128,134,145,.32); --hl-red:rgba(229,72,77,.30); --hl-orange:rgba(240,153,58,.30); --hl-yellow:rgba(227,197,58,.30); --hl-green:rgba(63,182,139,.30); --hl-blue:rgba(59,130,246,.32); --hl-purple:rgba(139,108,245,.32); }
@@ -3710,6 +3757,15 @@
   #jn-slash { display: none; position: fixed; z-index: 9000; min-width: 150px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; direction: ltr; }
   #jn-slash button { display: block; width: 100%; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: 13px Inter, sans-serif; text-align: left; cursor: pointer; }
   #jn-slash button.on, #jn-slash button:hover { background: rgba(128,128,128,.2); }
+  /* v214: "Trade Template" item - its Persian / English submenu opens beside it on hover (or with Enter / Right arrow) */
+  #jn-slash .jn-it { position: relative; }
+  #jn-slash .jn-it > button > i { float: right; margin-left: 14px; font-style: normal; opacity: .6; }
+  #jn-slash .jn-it:hover > button, #jn-slash .jn-it.open > button { background: rgba(128,128,128,.2); }
+  #jn-slash .jn-sub { display: none; position: absolute; top: -5px; left: calc(100% + 6px); min-width: 110px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
+  #jn-slash .jn-sub::before { content: ""; position: absolute; top: 0; bottom: 0; left: -8px; width: 8px; }
+  #jn-slash .jn-it:hover > .jn-sub, #jn-slash .jn-it.open > .jn-sub { display: block; }
+  #jn-slash.fl .jn-sub { left: auto; right: calc(100% + 6px); }
+  #jn-slash.fl .jn-sub::before { left: auto; right: -8px; }
   #journal-text .sc.b { font-weight: 700; }
   #journal-text .sc.s { opacity: .7; }
   #dechl { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 0; }
@@ -3730,6 +3786,7 @@
   .jtx { position: absolute; top: -6px; right: -6px; width: 14px; height: 14px; line-height: 12px; border-radius: 50%; background: var(--panel); border: 1px solid var(--border); pointer-events: none; font-style: normal; font-size: 12px; color: var(--muted); opacity: 0; transition: opacity .12s; }
   .jtg:hover .jtx { opacity: 1; pointer-events: auto; }
   .jtx:hover { color: var(--down); }
+  .jtx { cursor: pointer; }   /* v214: the X (deletes the tag) shows a pointing hand, distinct from the tag's grab hand */
   .jn-foot { flex: 0 0 auto; padding: 10px 12px; border-top: 1px solid var(--border); min-height: 38px; color: var(--muted); font-size: 12px; }
   #journal-pick { display: none; position: fixed; z-index: 9000; min-width: 170px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
   #journal-pick button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border-radius: 5px; font-size: 13px; text-align: left; border: 0; background: transparent; color: var(--text); cursor: pointer; font-family: inherit; }
@@ -6781,7 +6838,7 @@
               <div class="frow tzb-row">
                 <label for="tzb-mode">Broker clock</label>
                 <select id="tzb-mode">
-                  <option value="auto">Auto (detect)</option>
+                  <option value="auto">Detect</option>
                   <option value="us">US rule (NY+7)</option>
                   <option value="eu">Europe (EET, UTC+2/+3)</option>
                   <option value="fixed">Fixed UTC</option>
@@ -6803,17 +6860,69 @@
                 <label for="tzb-shift">+ hours</label>
                 <input type="text" id="tzb-shift" inputmode="decimal" autocomplete="off" value="7" />
               </div>
-              <div class="frow tzb-row" id="tzb-auto-row">
-                <label for="tzb-sym">Forex symbol</label>
+              <div class="tzb-status bad" id="tzb-warn"></div>
+              <!-- v205: one card per test, each with its own controls and result -->
+              <div id="tzb-tests">
                 <input type="hidden" id="tzb-sym" value="" />
-                <div class="canvas-preset-dropdown tzb-symdd" id="tzb-symdd">
-                  <button type="button" class="canvas-preset-dropdown-btn" id="tzb-sym-btn"><span id="tzb-sym-label">EURUSD</span><span class="caret">&#9660;</span></button>
-                  <div class="canvas-preset-dropdown-list" id="tzb-sym-list"></div>
-                </div>
-                <button type="button" class="sess-add-btn tzb-btn" id="tzb-detect">Detect</button>
+                <input type="hidden" id="tzb-gsym" value="" />
+                <section class="tzb-card">
+                  <div class="tzb-head">
+                    <div class="tzb-title"><b>Price Correlation</b><span>Gold price moves against reference data. Report only.</span></div>
+                    <div class="canvas-preset-dropdown tzb-symdd" id="tzb-gsymdd" data-fit-content>
+                      <button type="button" class="canvas-preset-dropdown-btn" id="tzb-gsym-btn" title="Symbol used by this test"><span id="tzb-gsym-label">XAUUSD</span><span class="caret">&#9660;</span></button>
+                      <div class="canvas-preset-dropdown-list" id="tzb-gsym-list"></div>
+                    </div>
+                    <button type="button" class="sess-add-btn tzb-btn" id="tzb-price" title="Finds the clock shift that makes this broker&#39;s gold moves match the reference data">Run</button>
+                    <button type="button" class="sess-add-btn tzb-btn" id="tzb-price-export" disabled title="Save the results and an explanation as a text file to send to an AI assistant">Export for AI</button>
+                  </div>
+                  <div class="tzb-result" id="tzb-price-result" hidden>
+                    <div class="tzb-verdict">
+                      <div class="tzb-status" id="tzb-price-status" role="status"></div>
+                      <button type="button" class="tzb-clear" id="tzb-price-clear" title="Remove this result from the screen">Clear</button>
+                    </div>
+                    <div class="tzb-report sc" id="tzb-price-report"></div>
+                    <div class="tzb-saved" id="tzb-price-saved"></div>
+                  </div>
+                </section>
+                <section class="tzb-card">
+                  <div class="tzb-head">
+                    <div class="tzb-title"><b>Weekly Open/Close</b><span>Friday close and Sunday open. Report only.</span></div>
+                    <div class="canvas-preset-dropdown tzb-symdd" id="tzb-symdd" data-fit-content>
+                      <button type="button" class="canvas-preset-dropdown-btn" id="tzb-sym-btn" title="Symbol used by this test"><span id="tzb-sym-label">EURUSD</span><span class="caret">&#9660;</span></button>
+                      <div class="canvas-preset-dropdown-list" id="tzb-sym-list"></div>
+                    </div>
+                    <button type="button" class="sess-add-btn tzb-btn" id="tzb-detect" title="Detects the broker clock from the weekly close and open">Run</button>
+                    <button type="button" class="sess-add-btn tzb-btn" id="tzb-export" disabled title="Save the results and an explanation as a text file to send to an AI assistant">Export for AI</button>
+                  </div>
+                  <div class="tzb-result" id="tzb-result" hidden>
+                    <div class="tzb-verdict">
+                      <div class="tzb-status" id="tzb-status" role="status"></div>
+                      <button type="button" class="tzb-clear" id="tzb-clear" title="Remove this result from the screen">Clear</button>
+                    </div>
+                    <div class="tzb-report sc" id="tzb-report"></div>
+                    <div class="tzb-saved" id="tzb-saved"></div>
+                  </div>
+                </section>
+                <section class="tzb-card">
+                  <div class="tzb-head">
+                    <div class="tzb-title"><b>News Spike</b><span>08:30 New York price spike. Report only.</span></div>
+                    <div class="canvas-preset-dropdown tzb-symdd" id="tzb-nsymdd" data-fit-content>
+                      <button type="button" class="canvas-preset-dropdown-btn" id="tzb-nsym-btn" title="Symbol used by this test"><span id="tzb-nsym-label">EURUSD</span><span class="caret">&#9660;</span></button>
+                      <div class="canvas-preset-dropdown-list" id="tzb-nsym-list"></div>
+                    </div>
+                    <button type="button" class="sess-add-btn tzb-btn" id="tzb-news" title="Finds the broker clock from the one-minute spike of US data releases">Run</button>
+                    <button type="button" class="sess-add-btn tzb-btn" id="tzb-news-export" disabled title="Save the results and an explanation as a text file to send to an AI assistant">Export for AI</button>
+                  </div>
+                  <div class="tzb-result" id="tzb-news-result" hidden>
+                    <div class="tzb-verdict">
+                      <div class="tzb-status" id="tzb-news-status" role="status"></div>
+                      <button type="button" class="tzb-clear" id="tzb-news-clear" title="Remove this result from the screen">Clear</button>
+                    </div>
+                    <div class="tzb-report sc" id="tzb-news-report"></div>
+                    <div class="tzb-saved" id="tzb-news-saved"></div>
+                  </div>
+                </section>
               </div>
-              <div class="tzb-status" id="tzb-status"></div>
-              <div class="tzb-report sc" id="tzb-report"></div>
             </div>
             <div class="tbl">
               <div class="tr sess head"><span></span><span>Name</span><span>Start</span><span>End</span><span>Timezone</span><span>Color</span><span></span></div>

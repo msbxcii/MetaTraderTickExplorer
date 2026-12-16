@@ -165,7 +165,8 @@
       var room = Math.max(MIN_H, Math.min(natural, below));
       list.style.position = "fixed";
       list.style.left = b.left + "px";
-      list.style.width = b.width + "px";
+      if (wrap.hasAttribute("data-fit-content")) { list.style.minWidth = b.width + "px"; list.style.width = "max-content"; }   // v206
+      else list.style.width = b.width + "px";
       list.style.right = "auto";
       if (wrap.hasAttribute("data-open-up")) {
         // Canvas Preset list opens UPWARD (more room): anchored above the button,

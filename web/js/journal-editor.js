@@ -202,31 +202,64 @@
     return true;
   }
   /* "/" menu */
-  var MENU = [["Heading 1", "h1"], ["Heading 2", "h2"], ["Bullet list", "ul"], ["Numbered list", "ol"], ["Quote", "qt"], ["Divider", "hr"]];
+  var MENU = [["Trade Template", "tpl", [["Persian", "tpl-fa"], ["English", "tpl-en"]]], ["Heading 1", "h1"], ["Heading 2", "h2"], ["Bullet list", "ul"], ["Numbered list", "ol"], ["Quote", "qt"], ["Divider", "hr"]];   // v214: first item has a submenu
   var sm = el("div"); sm.id = "jn-slash"; document.body.appendChild(sm);
-  var items = [], at = 0, word = "";
-  function hideMenu() { sm.style.display = "none"; items = []; }
+  var items = [], at = 0, word = "", sub = -1;   // sub = highlighted submenu row (keyboard), -1 = closed
+  function hideMenu() { sm.style.display = "none"; items = []; sub = -1; }
   function slash() {
     var p = pos(); if (!p || !p.c) return hideMenu();
     var m = /(^|\s)\/([A-Za-z0-9 ]{0,14})$/.exec(textOf(lines()[p.a[0]]).slice(0, p.a[1])); if (!m) return hideMenu();
     word = m[2]; items = MENU.filter(function (x) { return x[0].toLowerCase().indexOf(word.toLowerCase()) >= 0; });
     if (!items.length) return hideMenu();
-    at = 0; drawMenu();
+    at = 0; sub = -1; drawMenu();
     var r = sel.getRangeAt(0).getBoundingClientRect(); if (!r.height) r = lines()[p.a[0]].getBoundingClientRect();
     show(sm, r.left, r.bottom + 6, r.top - 6);
+    sm.classList.toggle("fl", sm.getBoundingClientRect().right + 140 > innerWidth);   // v214: no room on the right = submenu opens on the left
   }
-  function drawMenu() { sm.innerHTML = items.map(function (x, i) { return '<button type="button" data-n="' + i + '"' + (i === at ? ' class="on"' : "") + ">" + x[0] + "</button>"; }).join(""); }
-  function pick(i) {
-    var x = items[i], p = pos(); hideMenu(); if (!x || !p) return;
+  function drawMenu() {
+    sm.innerHTML = items.map(function (x, i) {
+      var b = '<button type="button" data-n="' + i + '"' + (i === at && sub < 0 ? ' class="on"' : "") + ">" + x[0] + (x[2] ? "<i>&rsaquo;</i>" : "") + "</button>";
+      if (!x[2]) return b;
+      return '<div class="jn-it' + (i === at && sub >= 0 ? " open" : "") + '">' + b + '<div class="jn-sub">' + x[2].map(function (s, j) {
+        return '<button type="button" data-n="' + i + '" data-s="' + j + '"' + (i === at && j === sub ? ' class="on"' : "") + ">" + s[0] + "</button>";
+      }).join("") + "</div></div>";
+    }).join("");
+  }
+  /* v214: Trade Template - bold labels, a quote under both reasons; always written from the start of a line (the empty line itself, else the line below) */
+  var TPL = {
+    "tpl-fa": { h: "معامله # :", t: "متن", l: ["جهت :", "نتیجه :", "ریوارد :", "علت ورود :", "q", "علت استاپ :", "q"] },
+    "tpl-en": { h: "Trade #:", t: "Text", l: ["Direction:", "Result:", "Reward:", "Entry Reason:", "q", "Stop Reason:", "q"] }
+  };
+  function trade(key, l) {
+    var T = TPL[key], n = 1;
+    lines().forEach(function (x) {   // the trade number continues after the highest one already written
+      var m = /^(?:معامله|Trade) *([0-9۰-۹]+) *:/.exec(x.textContent);
+      if (m) n = Math.max(n, +m[1].replace(/[۰-۹]/g, function (d) { return d.charCodeAt(0) - 1776; }) + 1);
+    });
+    function lab(s) { var d = el("div"), b = el("span", "sc b"); b.textContent = s; d.append(b, document.createTextNode(" ")); return d; }   // trailing blank: typing after the label is not bold
+    var rows = [lab(T.h.replace("#", n))].concat(T.l.map(function (s) { if (s !== "q") return lab(s); var q = el("div"); q.dataset.q = "1"; q.textContent = T.t; return q; }));
+    var first = rows[0];
+    if (!lenOf(l)) {   // empty line: the template starts right here
+      ["data-h", "data-c", "data-l", "data-q", "data-fa", "data-was", "data-qc", "data-hr"].forEach(function (k) { l.removeAttribute(k); });
+      l.textContent = ""; while (first.firstChild) l.appendChild(first.firstChild);
+      rows[0] = first = l;
+    } else l.after(first);
+    var last = first; rows.slice(1).concat([el("div")]).forEach(function (r) { last.after(r); last = r; });   // + an empty line to go on writing
+    refresh(); caret(first, lenOf(first)); emit();
+  }
+  function pick(i, s) {
+    var x = items[i], p = pos(); if (x && x[2] && s === undefined) return;
+    hideMenu(); if (!x || !p) return;
     checkpoint();
     select([p.a[0], p.a[1] - word.length - 1], p.a); deleteSel();
     var l = lines()[p.a[0]];
+    if (x[2]) return trade(x[2][s][1], l);
     if (x[1] !== "hr") return block(x[1]);
     var nl = el("div");
     if (lenOf(l)) { var hr = el("div"); hr.dataset.hr = "1"; l.after(hr, nl); } else { setType(l, "p"); l.dataset.hr = "1"; l.textContent = ""; l.after(nl); }
     refresh(); caret(nl, 0); emit();
   }
-  sm.addEventListener("mousedown", function (e) { e.preventDefault(); var b = e.target.closest("button"); if (b) pick(+b.dataset.n); });
+  sm.addEventListener("mousedown", function (e) { e.preventDefault(); var b = e.target.closest("button"); if (b) pick(+b.dataset.n, b.dataset.s === undefined ? undefined : +b.dataset.s); });
   document.addEventListener("mousedown", function (e) { if (!e.target.closest("#jn-slash")) hideMenu(); });
   ed.addEventListener("blur", hideMenu); scroller.addEventListener("scroll", hideMenu);
   ed.addEventListener("input", function (e) { if (items.length || e.data === "/") slash(); });
@@ -306,7 +339,7 @@
     return out;
   }
   function load(html) {   // null = no journal selected (the editor stays truly empty so its hint shows)
-    undo = []; redo = []; lastType = 0; sh.textContent = "";
+    undo = []; redo = []; lastType = 0; sh.textContent = ""; mkR = null; mkEl.style.display = "none";
     if (html === null) { ed.textContent = ""; return; }
     var body = new DOMParser().parseFromString("<body>" + (html || "") + "</body>", "text/html").body;
     ed.textContent = "";
@@ -315,6 +348,7 @@
   }
   /* saved form of the text: no placeholder / direction marks; "" when nothing is written */
   function tidy(c) {
+    Array.prototype.forEach.call(c.querySelectorAll(".jt-on"), function (n) { n.classList.remove("jt-on"); });   // v214
     Array.prototype.forEach.call(c.querySelectorAll(".ph"), function (n) { n.classList.remove("ph"); n.removeAttribute("data-ph"); if (!n.className) n.removeAttribute("class"); });
     Array.prototype.forEach.call(c.querySelectorAll("[data-ind],[data-hide],[data-num],[data-cut],[contenteditable=false]:not(.jtg)"), function (n) { ["data-ind", "data-hide", "data-num", "data-cut", "contenteditable"].forEach(function (k) { n.removeAttribute(k); }); });
     Array.prototype.forEach.call(c.querySelectorAll("[dir]"), function (n) { if (!n.classList.contains("jtg")) n.removeAttribute("dir"); });
@@ -478,7 +512,7 @@
     return { l: r.left + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0), r: r.right - (parseFloat(cs.borderRightWidth) || 0) - (parseFloat(cs.paddingRight) || 0), rtl: rtl };
   }
   var pT = 0;
-  function paintAll() { if (ed.querySelector("[data-qc]")) layout(); paintSel(); paintDeco(); paintFold(); sbUpdate(); }
+  function paintAll() { if (ed.querySelector("[data-qc]")) layout(); paintSel(); paintDeco(); paintFold(); paintMark(); sbUpdate(); }
   function clip(ln, t, b) {   // v178: nothing is painted below the visible part of a collapsed quote; null = fully hidden
     if (!ln || !ln.dataset.cut) return b;
     var end = ln.getBoundingClientRect().bottom;
@@ -490,9 +524,41 @@
   new MutationObserver(paintSoon).observe(ed, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"], characterData: true });
   window.addEventListener("resize", paintSoon);
 
+  /* ===== v214: reading marker - any click on a text row puts a colored square for that row in the gap at the right edge,
+     so after looking at the chart the reader finds the last place again. A live Range follows the row while the text changes. ===== */
+  var mkEl = el("div"), mkR = null; mkEl.id = "jn-mark"; scroller.insertBefore(mkEl, ed);
+  function setMark(x, y) {
+    var all = lines(), best = null, bd = 1e9, i;
+    for (i = 0; i < all.length; i++) {
+      if (all[i].dataset.hide) continue;
+      var r = all[i].getBoundingClientRect(); if (!r.height) continue;
+      var d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+      if (d < bd) { bd = d; best = all[i]; if (!d) break; }
+    }
+    if (!best) return;
+    var R = best.getBoundingClientRect(), pt = caretAtPoint(Math.max(R.left + 2, Math.min(R.right - 2, x)), Math.max(R.top + 1, Math.min(R.bottom - 1, y)));
+    mkR = document.createRange();
+    if (pt && best.contains(pt[0])) mkR.setStart(pt[0], pt[1]); else mkR.setStart(best, 0);
+    mkR.collapse(true); paintMark();
+  }
+  function paintMark() {
+    if (!mkR) return;
+    var c = mkR.startContainer, ln = ed.contains(c) ? (c === ed ? null : lineOf(c)) : null;
+    if (!ln || ln.dataset.hide) { mkEl.style.display = "none"; return; }
+    var rc = mkR.getClientRects()[0], lr = ln.getBoundingClientRect(), lh = parseFloat(getComputedStyle(ln).lineHeight) || fs * 1.9;
+    if (!rc || !rc.height) rc = { top: lr.top, bottom: lr.top + Math.min(lr.height, lh) };
+    if (!lr.height) { mkEl.style.display = "none"; return; }
+    var sr = scroller.getBoundingClientRect(), h = Math.round(fs * 1.5), mid = (rc.top + rc.bottom) / 2;
+    mkEl.style.cssText = "display:block;height:" + h + "px;top:" + Math.round(mid - h / 2 - sr.top + scroller.scrollTop) + "px;left:" + (scroller.clientWidth - 10 + scroller.scrollLeft) + "px";
+  }
+  scroller.addEventListener("mousedown", function (e) {   // left, right, any click (not the fold arrows / scroll thumb)
+    if (e.target.closest && e.target.closest("#jn-fold button, #jn-sb")) return;
+    setMark(e.clientX, e.clientY);
+  }, true);
+
   /* ================= undo / redo (snapshots of the text) ================= */
   var undo = [], redo = [], lastType = 0;
-  function snap() { return { h: ed.innerHTML, p: pos() }; }
+  function snap() { return { h: ed.innerHTML.replace(/ jt-on/g, ""), p: pos() }; }   // v214: the tag hover highlight is not part of the text
   function checkpoint(typing) {
     var now = Date.now();
     if (typing && now - lastType < 800) { lastType = now; return; }
@@ -508,12 +574,19 @@
 
   /* ================= editing primitives (handled here, not by the browser) ================= */
   function tailOf(line, off) { var p = pointAt(line, off), r = document.createRange(); r.setStart(p[0], p[1]); r.setEnd(line, line.childNodes.length); return r.extractContents(); }
-  function deleteSel() {
+  function locked(t) { return /^T[RX]:/.test(t.getAttribute("data-n") || ""); }   // v214: trade tags
+  function deleteSel(moving) {   // v214: trade tags survive a delete (moving = the text travels with them)
     var p = pos(); if (!p || p.c) return p;
-    var all = lines(), A = all[p.a[0]], B = all[p.b[0]];
+    var all = lines(), A = all[p.a[0]], B = all[p.b[0]], keep = [];
+    if (!moving && ed.querySelector('.jtg[data-n^="TR:"],.jtg[data-n^="TX:"]')) {
+      var rg = document.createRange(), s0 = pointAt(A, p.a[1]), e0 = pointAt(B, p.b[1]);
+      rg.setStart(s0[0], s0[1]); rg.setEnd(e0[0], e0[1]);
+      Array.prototype.forEach.call(ed.querySelectorAll(".jtg"), function (t) { if (locked(t) && rg.intersectsNode(t)) keep.push(t); });
+    }
     var tail = tailOf(B, p.b[1]); tailOf(A, p.a[1]);
     if (A !== B) all.slice(p.a[0] + 1, p.b[0] + 1).forEach(function (l) { l.remove(); });
     if (A.dataset.hr) { A.removeAttribute("data-hr"); A.removeAttribute("contenteditable"); A.textContent = ""; }
+    keep.forEach(function (t) { A.appendChild(t); });
     A.appendChild(tail);
     if (lines().length === 1 && !lenOf(A)) setType(A, "p");   // v177
     refresh(); select(p.a); return pos();
@@ -786,6 +859,151 @@
     var p = pos(); if (!p || p.c) return;
     var w = wholeWords(p); if (w.a[1] !== p.a[1] || w.b[1] !== p.b[1]) select(w.a, w.b);
   }
+  /* ===== v214: drag & drop inside the text. A selected text (left button held on it) or a tag moves to the word start under the mouse.
+     A plain click on a selection un-selects it; a right click while dragging cancels the move (and un-selects). ===== */
+  var dd = null, ddT = 0, ddCtx = 0, ddOn = false, drop = el("div"), ghost = null;
+  drop.id = "jn-drop"; scroller.insertBefore(drop, ed);
+  function cmp(x, y) { return x[0] - y[0] || x[1] - y[1]; }
+  function inSelBars(e) {   // the mouse is on the highlighted (selected) text
+    for (var i = 0; i < sh.children.length; i++) { var r = sh.children[i].getBoundingClientRect(); if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return true; }
+    return false;
+  }
+  function caretAtPoint(x, y) {
+    var r = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null;
+    if (r) return [r.startContainer, r.startOffset];
+    var c = document.caretPositionFromPoint ? document.caretPositionFromPoint(x, y) : null;
+    return c ? [c.offsetNode, c.offset] : null;
+  }
+  function dropAt(x, y) {   // [line, offset] under the mouse, snapped to the start of the nearest word; null = not over the text
+    var all = lines(), best = -1, bd = 1e9, i;
+    for (i = 0; i < all.length; i++) {
+      if (all[i].dataset.hide) continue;
+      var r = all[i].getBoundingClientRect(); if (!r.height) continue;
+      var d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+      if (d < bd) { bd = d; best = i; if (!d) break; }
+    }
+    if (best < 0) return null;
+    var L = all[best], R = L.getBoundingClientRect(), pt = caretAtPoint(x, Math.max(R.top + 1, Math.min(R.bottom - 1, y))), off;
+    if (!pt || !L.contains(pt[0])) off = lenOf(L);
+    else {
+      var c = pt[0], o = pt[1], tg = (c.nodeType === 3 ? c.parentNode : c).closest(".jtg");
+      if (tg) { var tr = tg.getBoundingClientRect(); c = tg.parentNode; o = Array.prototype.indexOf.call(c.childNodes, tg) + (x > (tr.left + tr.right) / 2 ? 1 : 0); }
+      off = offsetIn(L, c, o);
+    }
+    var s = textOf(L);
+    if (inWord(s, off) && inWord(s, off - 1)) { while (off > 0 && inWord(s, off - 1)) off--; }   // inside a word -> its start
+    else if (!inWord(s, off)) { var k = off; while (k < s.length && /\s/.test(s[k])) k++; off = k; }   // on a blank -> the next word start (or the line end)
+    return [best, off];
+  }
+  function showDrop(t) {
+    if (!t) { drop.style.display = "none"; return; }
+    var L = lines()[t[0]], pt = pointAt(L, t[1]), r = document.createRange(); r.setStart(pt[0], pt[1]); r.collapse(true);
+    var b = r.getClientRects()[0], lr = L.getBoundingClientRect(), sr = scroller.getBoundingClientRect();
+    if (!b || !b.height) b = { left: t[1] ? lr.right : lr.left, top: lr.top, height: Math.min(lr.height, fs * 1.6) };
+    drop.style.cssText = "display:block;left:" + (b.left - sr.left + scroller.scrollLeft - 1) + "px;top:" + (b.top - sr.top + scroller.scrollTop) + "px;height:" + b.height + "px";
+  }
+  function endDrag() {
+    document.removeEventListener("mousemove", ddMove, true); document.removeEventListener("mouseup", ddUp, true);
+    cancelAnimationFrame(ddT); ddT = 0; ddOn = false; dd = null;
+    drop.style.display = "none"; scroller.classList.remove("jn-mv");
+    if (ghost) { ghost.remove(); ghost = null; }
+  }
+  function ddMove(e) {
+    if (!dd) return;
+    if (!(e.buttons & 1)) return endDrag();   // the button was released outside the window
+    dd.mx = e.clientX; dd.my = e.clientY;
+    if (!ddOn) {
+      if (Math.abs(e.clientX - dd.x) + Math.abs(e.clientY - dd.y) < 5) return;
+      ddOn = true; scroller.classList.add("jn-mv"); bar.style.display = "none";
+      if (dd.tag) { ghost = dd.tag.cloneNode(true); var gx = ghost.querySelector(".jtx"); if (gx) gx.remove(); ghost.classList.remove("jt-on"); ghost.classList.add("jn-ghost"); document.body.appendChild(ghost); }
+    }
+    if (ghost) { ghost.style.left = (e.clientX + 8) + "px"; ghost.style.top = (e.clientY + 6) + "px"; }
+    if (!ddT) ddT = requestAnimationFrame(ddFrame);
+  }
+  function ddFrame() {
+    ddT = 0; if (!dd || !ddOn) return;
+    var sr = scroller.getBoundingClientRect(), y = dd.my, z = 30;
+    if (dd.mx >= sr.left && dd.mx <= sr.right && y > sr.top - 50 && y < sr.bottom + 50) {   // edge of the panel: the text scrolls
+      var v = y < sr.top + z ? y - sr.top - z : y > sr.bottom - z ? y - sr.bottom + z : 0;
+      if (v) { scroller.scrollTop += Math.max(-24, Math.min(24, v / 2)); ddT = requestAnimationFrame(ddFrame); }
+      var t = dropAt(dd.mx, Math.max(sr.top + 2, Math.min(sr.bottom - 2, y))), ok = !!t;
+      if (ok && dd.p) ok = cmp(t, dd.p.a) < 0 || cmp(t, dd.p.b) > 0;   // not inside the moved text itself
+      if (ok && dd.tag) { var ln = lineOf(dd.tag), t0 = offsetIn(ln, dd.tag.parentNode, Array.prototype.indexOf.call(dd.tag.parentNode.childNodes, dd.tag)); ok = !(t[0] === lines().indexOf(ln) && (t[1] === t0 || t[1] === t0 + 1)); }
+      dd.t = ok ? t : null;
+    } else dd.t = null;
+    showDrop(dd.t);
+  }
+  function ddUp(e) {
+    if (e.button !== 0 || !dd) return;
+    var d = dd, on = ddOn; endDrag();
+    if (!on) { if (d.p) { var c = caretAtPoint(e.clientX, e.clientY); if (c && ed.contains(c[0])) { var r = document.createRange(); r.setStart(c[0], c[1]); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); } else sel.collapseToEnd(); paintSoon(); } return; }   // a click on the selection un-selects it
+    if (!d.t || !ed.isContentEditable) return;
+    if (d.tag) moveTag(d.tag, d.t); else moveText(d.p, d.t);
+  }
+  function moveTag(g, t) {
+    var all = lines(), pt = pointAt(all[t[0]], t[1]), mk = el("i"), r = document.createRange();
+    checkpoint();
+    r.setStart(pt[0], pt[1]); r.collapse(true); r.insertNode(mk);   // a marker keeps the target while the tag leaves its old place
+    var p0 = g.previousSibling, x = g.nextSibling;
+    g.remove();
+    var after = x ? x.textContent : "";
+    if (p0 && p0.nodeType === 3 && /[ \u00a0]$/.test(p0.data) && (!after || /^\s/.test(after))) p0.data = p0.data.slice(0, -1);   // no blank left behind where it was
+    function ch(n, last) { var tx = n && n.nodeType === 3 ? n.data : n && n.nodeType === 1 && !n.classList.contains("jtg") ? n.textContent : ""; return tx ? tx[last ? tx.length - 1 : 0] : ""; }
+    var pc = ch(mk.previousSibling, true), nc = ch(mk.nextSibling, false);
+    mk.replaceWith(g);
+    if (pc && !/[\s(\[{«"]/.test(pc)) g.before(" ");
+    if (nc && !/\s/.test(nc) && inWord(nc, 0)) g.after(" ");
+    refresh(); caretAfter(g); emit();
+  }
+  function moveText(p, t) {   // cut + paste of the selected text (tags travel with it)
+    var all = lines(), nodes = [], a = p.a, b = p.b, i;
+    select(a, b);
+    for (i = a[0]; i <= b[0]; i++) {
+      var c = all[i].cloneNode(true);
+      if (i === b[0]) tailOf(c, b[1]);
+      if (i === a[0]) c.replaceChildren(tailOf(c, a[1]));
+      var d = el("div"); clean(c, d); copyAttrs(c, d); nodes.push(d);
+    }
+    checkpoint();
+    deleteSel(true);
+    var q = pointAt(lines()[a[0]], a[1]), cut = false;
+    if (q[0].nodeType === 3 && q[1] > 0 && q[1] < q[0].length && /[ \u00a0]/.test(q[0].data[q[1] - 1]) && /[ \u00a0]/.test(q[0].data[q[1]])) { q[0].deleteData(q[1] - 1, 1); cut = true; }   // no double blank where the text left
+    var dst = cmp(t, a) <= 0 ? t.slice() : t[0] === b[0] ? [a[0], a[1] + t[1] - b[1]] : [t[0] - (b[0] - a[0]), t[1]];
+    if (cut && dst[0] === a[0] && dst[1] >= a[1] && cmp(t, a) > 0) dst[1]--;
+    var s = textOf(lines()[dst[0]]), pc = s[dst[1] - 1], nc = s[dst[1]], f = textOf(nodes[0])[0], l = textOf(nodes[nodes.length - 1]).slice(-1);
+    if (pc && !/[\s(\[{«"]/.test(pc) && f && !/\s/.test(f)) nodes[0].insertBefore(document.createTextNode(" "), nodes[0].firstChild);   // the moved words keep a blank to their neighbours
+    if (nc && inWord(s, dst[1]) && l && !/\s/.test(l)) nodes[nodes.length - 1].appendChild(document.createTextNode(" "));
+    select(dst); insertNodes(nodes);
+    var e = pos(); if (e) select(dst, e.a);
+    H.pasted(); emit();
+  }
+  ed.addEventListener("mousedown", function (e) {
+    if (e.button !== 0 || e.detail > 1 || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || !ed.isContentEditable) return;
+    var tg = e.target.closest && e.target.closest(".jtg"), p = null;
+    if (tg) {
+      if (e.target.closest(".jtx")) return;   // the X still deletes
+      var sp = pos();   // v215: a tag inside the current selection drags the whole selection (text + tags)
+      if (sp && !sp.c) { var tl = lineOf(tg), ti = lines().indexOf(tl), t0 = offsetIn(tl, tg.parentNode, Array.prototype.indexOf.call(tg.parentNode.childNodes, tg)); if (cmp([ti, t0], sp.a) >= 0 && cmp([ti, t0 + 1], sp.b) <= 0) { p = sp; tg = null; } }
+    }
+    else { p = pos(); if (!p || p.c || !inSelBars(e)) return; }
+    e.preventDefault();   // a tag click does nothing; a selection keeps its highlight while it is dragged
+    dd = { x: e.clientX, y: e.clientY, mx: e.clientX, my: e.clientY, tag: tg, p: p, t: null }; ddOn = false;
+    document.addEventListener("mousemove", ddMove, true); document.addEventListener("mouseup", ddUp, true);
+  });
+  document.addEventListener("mousedown", function (e) {   // right button while dragging: cancel (and un-select)
+    if (!dd) { if (e.button === 2) ddCtx = 0; return; }
+    if (e.button !== 2) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    var txt = !!dd.p; ddCtx = Date.now(); endDrag();
+    if (txt && sel.rangeCount) { sel.collapseToEnd(); paintSoon(); }
+  }, true);
+  document.addEventListener("contextmenu", function (e) {   // the menu of that cancelling right click never opens
+    if (!dd && !(ddCtx && Date.now() - ddCtx < 3000)) return;
+    ddCtx = 0; e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
+  document.addEventListener("keydown", function (e) { if (dd && e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); endDrag(); } }, true);
+  window.addEventListener("blur", function () { if (dd) endDrag(); });
+
   ed.addEventListener("mousedown", function (e) { if (e.button === 2) { var q = pos(); rcHad = !!(q && !q.c); if (rcHad && inSelRows(e)) e.preventDefault(); } });   // v180: the right click keeps the selection
   ed.addEventListener("contextmenu", function (e) {
     if (!ed.isContentEditable) return;
@@ -827,6 +1045,7 @@
     if (/^delete/.test(t)) {
       if (!p.c) { e.preventDefault(); checkpoint(); deleteSel(); return emit(); }
       if (edgeDelete(/Backward/.test(t))) { e.preventDefault(); return emit(); }
+      if (guardTags(e)) return;
       return checkpoint(true);
     }
     if (/^insert(Text|ReplacementText)$/.test(t)) {
@@ -841,6 +1060,17 @@
       }
     }
   });
+  function guardTags(e) {   // v214: Backspace / Delete (also by word) leaves trade tags alone; true = the event was handled here
+    var q = e.getTargetRanges ? e.getTargetRanges()[0] : null;
+    if (!q || !ed.contains(q.startContainer) || !ed.contains(q.endContainer) || !ed.querySelector('.jtg[data-n^="TR:"],.jtg[data-n^="TX:"]')) return false;
+    var r = document.createRange(); r.setStart(q.startContainer, q.startOffset); r.setEnd(q.endContainer, q.endOffset);
+    var hit = Array.prototype.some.call(ed.querySelectorAll(".jtg"), function (t) { return locked(t) && r.intersectsNode(t); });
+    if (!hit) return false;
+    e.preventDefault();
+    var n = 0; (function w(x) { Array.prototype.forEach.call(x.childNodes, function (c) { if (c.nodeType === 3) n += c.length; else if (c.nodeType === 1) { if (c.classList.contains("jtg")) { if (!locked(c)) n++; } else w(c); } }); })(r.cloneContents());
+    if (!n) return true;   // only trade tags in the way: nothing to delete
+    checkpoint(); sel.removeAllRanges(); sel.addRange(r); deleteSel(); emit(); return true;
+  }
   function refreshKeepCaret() {   // only rebuild when needed, so typing never moves the caret
     var p = pos(); if (!p) return;
     var bad = ed.querySelector("font, [style]") || Array.prototype.some.call(ed.childNodes, function (n) { return n.nodeName !== "DIV"; });
@@ -856,9 +1086,16 @@
 
   ed.addEventListener("keydown", function (e) {   // on the editor itself: journal.js stops the keydown from reaching the document
     if (e.key === "Enter") enterHeld = e.repeat;
-    if (items.length && /^(ArrowUp|ArrowDown|Enter|Tab|Escape)$/.test(e.key)) {
+    var cx = items.length && items[at] && items[at][2], k = e.key;   // v214: cx = submenu of the highlighted item
+    if (items.length && (/^(ArrowUp|ArrowDown|Enter|Tab|Escape)$/.test(k) || (cx && k === "ArrowRight") || (sub >= 0 && k === "ArrowLeft"))) {
       e.preventDefault(); e.stopPropagation();
-      if (e.key === "Escape") hideMenu(); else if (/^Arrow/.test(e.key)) { at = (at + (e.key === "ArrowUp" ? items.length - 1 : 1)) % items.length; drawMenu(); } else pick(at);
+      if (k === "Escape") { if (sub >= 0) { sub = -1; drawMenu(); } else hideMenu(); }
+      else if (k === "ArrowLeft") { sub = -1; drawMenu(); }
+      else if (k === "ArrowRight" || (cx && sub < 0 && (k === "Enter" || k === "Tab"))) { sub = 0; drawMenu(); }
+      else if (k === "ArrowUp" || k === "ArrowDown") {
+        if (sub >= 0) sub = (sub + (k === "ArrowUp" ? cx.length - 1 : 1)) % cx.length; else at = (at + (k === "ArrowUp" ? items.length - 1 : 1)) % items.length;
+        drawMenu();
+      } else pick(at, sub >= 0 ? sub : undefined);
       return;
     }
     if (e.key === "Escape" && bar.style.display === "block") { closeAll(); e.stopPropagation(); return; }

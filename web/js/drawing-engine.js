@@ -1934,7 +1934,7 @@
         obj._afx = { key: key, hi: r.hi, lo: r.lo, live: live };
         if (afApply(obj, r.hi, r.lo)) {
           requestRender(); refreshSessions();
-          if (!(App.interaction && App.interaction.obj === obj) && App.DrawingPersistence) App.DrawingPersistence.scheduleSave();
+          if (!(App.interaction && App.interaction.obj === obj) && App.DrawingPersistence) App.DrawingPersistence.scheduleSave(true);  // v209: AutoFit refresh, not a user edit
         }
       } else if (primarySurface) afFit(obj, primarySurface.getCandles());  // span moved meanwhile
     }, function () { q.busy = false; });
