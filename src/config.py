@@ -176,6 +176,19 @@ EXTEND_CONSECUTIVE_EMPTY_LIMIT = 2
 # skipped at these two timeframes - see drawing-engine.js's
 # DAILY_BREAK_MAX_TF_SECONDS - since a broker day is one candle or less at
 # that scale, which would otherwise paint a solid wall instead of a marker.
+# v222: compressed candle storage (candle_blocks.py).
+# Candles newer than (newest candle - HOT_WINDOW_SECONDS) stay in the normal
+# tables; older ones are moved into compressed blocks in the background.
+HOT_WINDOW_SECONDS = 172800   # 2 days
+# The hot/cold border is rounded down to this step. Must be a multiple of
+# 43200 (12 h, the widest block) so no block is ever split by the border.
+COLD_ALIGN_SECONDS = 43200
+# False: only databases created by v222+ are compacted. True: an EXISTING
+# database is converted in place too (use on a COPY: older app versions cannot
+# see compressed candles, and the file itself does not get smaller).
+COMPACT_EXISTING_DB = False
+COMPACT_TIME_BUDGET_SECONDS = 0.05  # max work per background pass
+
 CHART_TIMEFRAMES_SECONDS = [1, 5, 15, 60, 300, 900, 3600, 14400, 86400]
 
 # v28: matches TradingView's own website behavior, where the maximum

@@ -157,24 +157,25 @@
     if (h) { h.removeAttribute("data-c"); layout(); paintSoon(); }
   }
   function openSection(l) { for (var n = l; n; n = n.previousElementSibling) { if (n !== l && n.dataset.h === "2") return true; if (closes(n, 2)) return false; } return false; }
-  var ATTRS = ["data-h", "data-end", "data-l", "data-q", "data-hr", "data-fa", "data-was"];
-  function copyAttrs(from, to) { ATTRS.forEach(function (k) { var v = from.getAttribute(k); if (v && /^(1|2|b|n|x)$/.test(v)) to.setAttribute(k, v); }); }
+  var ATTRS = ["data-h", "data-end", "data-l", "data-q", "data-hr", "data-fa", "data-was", "data-done"];   // v244: data-done = ticked checklist line
+  function copyAttrs(from, to) { ATTRS.forEach(function (k) { var v = from.getAttribute(k); if (v && /^(1|2|b|n|x|c)$/.test(v)) to.setAttribute(k, v); }); }
   function setLevel(l, h) { l.removeAttribute("data-c"); l.removeAttribute("data-end"); flag(l, "data-h", h ? String(h) : ""); }
   function setType(l, t) {   // p, h1, h2, ul, ol, qt. A heading turned into list / quote is kept in data-was (shown bold)
-    if (t === "p" || t[0] === "h") { ["data-l", "data-q", "data-fa", "data-was", "data-hr", "data-qc"].forEach(function (k) { l.removeAttribute(k); }); return setLevel(l, t === "p" ? 0 : +t[1]); }
+    if (t === "p" || t[0] === "h") { ["data-l", "data-q", "data-fa", "data-was", "data-hr", "data-qc", "data-done", "data-ck"].forEach(function (k) { l.removeAttribute(k); }); return setLevel(l, t === "p" ? 0 : +t[1]); }
     if (l.dataset.h) { l.dataset.was = l.dataset.h; setLevel(l, 0); }
-    if (t === "qt") l.dataset.q = "1"; else l.dataset.l = t === "ol" ? "n" : "b";
+    if (t !== "cl") { l.removeAttribute("data-done"); l.removeAttribute("data-ck"); }   // v244
+    if (t === "qt") l.dataset.q = "1"; else l.dataset.l = t === "ol" ? "n" : t === "cl" ? "c" : "b";
   }
-  function isType(l, t) { var d = l.dataset; return t === "qt" ? !!d.q : t === "ul" ? d.l === "b" : t === "ol" ? d.l === "n" : (d.h ? "h" + d.h : d.l || d.q ? "" : "p") === t; }
+  function isType(l, t) { var d = l.dataset; return t === "cl" ? d.l === "c" : t === "qt" ? !!d.q : t === "ul" ? d.l === "b" : t === "ol" ? d.l === "n" : (d.h ? "h" + d.h : d.l || d.q ? "" : "p") === t; }
   var BLOCK = /^(p|h1|h2|ul|ol|qt)$/;
   function block(key) {
     var p = pos(); if (!p) return;
     checkpoint();
-    var ls = lines().slice(p.a[0], p.b[0] + 1), off = /^(ul|ol|qt)$/.test(key) && ls.every(function (l) { return isType(l, key); });
+    var ls = lines().slice(p.a[0], p.b[0] + 1), off = /^(ul|ol|qt|cl)$/.test(key) && ls.every(function (l) { return isType(l, key); });
     ls.forEach(function (l) {
       if (l.dataset.hr) return;
       if (!off) return setType(l, key);
-      if (key === "qt") l.removeAttribute("data-q"); else { l.removeAttribute("data-l"); l.removeAttribute("data-fa"); }
+      if (key === "qt") l.removeAttribute("data-q"); else { l.removeAttribute("data-l"); l.removeAttribute("data-fa"); l.removeAttribute("data-done"); l.removeAttribute("data-ck"); }
       if (l.dataset.was && !l.dataset.l && !l.dataset.q) { setLevel(l, +l.dataset.was); l.removeAttribute("data-was"); }
     });
     refresh(); select(p.a, p.b);
@@ -202,26 +203,28 @@
     return true;
   }
   /* "/" menu */
-  var MENU = [["Trade Template", "tpl", [["Persian", "tpl-fa"], ["English", "tpl-en"]]], ["Heading 1", "h1"], ["Heading 2", "h2"], ["Bullet list", "ul"], ["Numbered list", "ol"], ["Quote", "qt"], ["Divider", "hr"]];   // v214: first item has a submenu
+  var MENU = [["Trade Template", "tpl", [["Persian", "tpl-fa"], ["English", "tpl-en"]]], ["Heading 1", "h1"], ["Heading 2", "h2"], ["Bullet list", "ul"], ["Numbered list", "ol"], ["Checklist", "cl", []], ["Quote", "qt"], ["Divider", "hr"]];   // v214: first item has a submenu
   var sm = el("div"); sm.id = "jn-slash"; document.body.appendChild(sm);
   var items = [], at = 0, word = "", sub = -1;   // sub = highlighted submenu row (keyboard), -1 = closed
   function hideMenu() { sm.style.display = "none"; items = []; sub = -1; }
   function slash() {
     var p = pos(); if (!p || !p.c) return hideMenu();
     var m = /(^|\s)\/([A-Za-z0-9 ]{0,14})$/.exec(textOf(lines()[p.a[0]]).slice(0, p.a[1])); if (!m) return hideMenu();
-    word = m[2]; items = MENU.filter(function (x) { return x[0].toLowerCase().indexOf(word.toLowerCase()) >= 0; });
+    word = m[2]; ckMenu(); items = MENU.filter(function (x) { return x[0].toLowerCase().indexOf(word.toLowerCase()) >= 0; });
     if (!items.length) return hideMenu();
     at = 0; sub = -1; drawMenu();
     var r = sel.getRangeAt(0).getBoundingClientRect(); if (!r.height) r = lines()[p.a[0]].getBoundingClientRect();
     show(sm, r.left, r.bottom + 6, r.top - 6);
-    sm.classList.toggle("fl", sm.getBoundingClientRect().right + 140 > innerWidth);   // v214: no room on the right = submenu opens on the left
+    sm.classList.toggle("fl", sm.getBoundingClientRect().right + 230 > innerWidth);   // v214: no room on the right = submenu opens on the left
   }
   function drawMenu() {
     sm.innerHTML = items.map(function (x, i) {
       var b = '<button type="button" data-n="' + i + '"' + (i === at && sub < 0 ? ' class="on"' : "") + ">" + x[0] + (x[2] ? "<i>&rsaquo;</i>" : "") + "</button>";
       if (!x[2]) return b;
-      return '<div class="jn-it' + (i === at && sub >= 0 ? " open" : "") + '">' + b + '<div class="jn-sub">' + x[2].map(function (s, j) {
-        return '<button type="button" data-n="' + i + '" data-s="' + j + '"' + (i === at && j === sub ? ' class="on"' : "") + ">" + s[0] + "</button>";
+      return '<div class="jn-it' + (i === at && sub >= 0 ? " open" : "") + '">' + b + '<div class="jn-sub">' + x[2].map(function (s, j) {   // v244: the Checklist submenu = "New checklist" + one row per saved preset (with a trash icon)
+        var bt = '<button type="button" data-n="' + i + '" data-s="' + j + '"' + (i === at && j === sub ? ' class="on"' : "") + ' dir="auto">' + ckEsc(s[0]) + "</button>";
+        if (x[1] !== "cl" || !j) return bt;
+        return (j === 1 ? '<div class="jn-sep"></div>' : "") + '<div class="jn-rw">' + bt + '<u data-del="' + s[1].slice(1) + '" title="Delete preset">' + TRASH + "</u></div>";
       }).join("") + "</div></div>";
     }).join("");
   }
@@ -253,16 +256,159 @@
     checkpoint();
     select([p.a[0], p.a[1] - word.length - 1], p.a); deleteSel();
     var l = lines()[p.a[0]];
-    if (x[2]) return trade(x[2][s][1], l);
+    if (x[2]) return x[1] === "cl" ? checklist(x[2][s][1], l) : trade(x[2][s][1], l);
     if (x[1] !== "hr") return block(x[1]);
     var nl = el("div");
     if (lenOf(l)) { var hr = el("div"); hr.dataset.hr = "1"; l.after(hr, nl); } else { setType(l, "p"); l.dataset.hr = "1"; l.textContent = ""; l.after(nl); }
     refresh(); caret(nl, 0); emit();
   }
-  sm.addEventListener("mousedown", function (e) { e.preventDefault(); var b = e.target.closest("button"); if (b) pick(+b.dataset.n, b.dataset.s === undefined ? undefined : +b.dataset.s); });
+  sm.addEventListener("mousedown", function (e) { e.preventDefault(); var dl = e.target.closest("[data-del]"); if (dl) return ckDelete(+dl.dataset.del); var b = e.target.closest("button"); if (b) pick(+b.dataset.n, b.dataset.s === undefined ? undefined : +b.dataset.s); });
   document.addEventListener("mousedown", function (e) { if (!e.target.closest("#jn-slash")) hideMenu(); });
   ed.addEventListener("blur", hideMenu); scroller.addEventListener("scroll", hideMenu);
   ed.addEventListener("input", function (e) { if (items.length || e.data === "/") slash(); });
+  /* ===== v244: Checklist. A line with data-l="c" (data-done = ticked). A saved preset keeps text only; data-ck (preset id) on the first line of a checklist links it to its preset ===== */
+  var TRASH = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.500h10M6.500 4.500V3h3v1.500M4.500 4.500l.5 8.500h6l.5-8.500"/></svg>';
+  var BM = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M3.500 2.500h9v11L8 10.500 3.500 13.500z"/></svg>';
+  var CK = { next: 1, items: [] };
+  function ckClean(o) {
+    var out = { next: 1, items: [] }, seen = {};
+    if (!o || typeof o !== "object") return out;
+    (Array.isArray(o.items) ? o.items : []).slice(0, 100).forEach(function (p) {
+      if (!p || !Number.isInteger(p.id) || p.id < 1 || p.id > 999999999 || seen[p.id] || typeof p.n !== "string" || !Array.isArray(p.t)) return;
+      var t = p.t.filter(function (s) { return typeof s === "string" && s.trim(); }).slice(0, 200).map(function (s) { return s.slice(0, 500); }), n = p.n.trim().slice(0, 60);
+      if (!n || !t.length) return;
+      seen[p.id] = 1; out.items.push({ id: p.id, n: n, t: t });
+    });
+    out.next = Math.max(out.items.reduce(function (a, p) { return Math.max(a, p.id); }, 0) + 1, Number.isInteger(o.next) && o.next > 0 && o.next < 999999999 ? o.next : 1);
+    return out;
+  }
+  function ckGet(id) { for (var i = 0; i < CK.items.length; i++) if (CK.items[i].id === id) return CK.items[i]; return null; }
+  function ckSave() {
+    try { localStorage.setItem("jn-ck", JSON.stringify(CK)); } catch (e) { /* best-effort */ }
+    var a = api(); if (a && a.save_journal_checklists) { try { a.save_journal_checklists(CK); } catch (e) { /* best-effort */ } }
+  }
+  (function ckInit() {   // instant from localStorage, then the file Python saved
+    try { CK = ckClean(JSON.parse(localStorage.getItem("jn-ck") || "null")); } catch (e) { /* ignore */ }
+    function ask() {
+      var a = api(); if (!a || !a.get_journal_checklists) return false;
+      a.get_journal_checklists().then(function (o) { if (o && typeof o === "object") { CK = ckClean(o); paintSoon(); } }, function () { /* keep the local copy */ });
+      return true;
+    }
+    if (!ask()) window.addEventListener("pywebviewready", ask);
+  })();
+  function ckSub() { return [["+ New", "new"]].concat(CK.items.map(function (p) { return [p.n, "p" + p.id]; })); }
+  function ckEsc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function ckMenu() { MENU.forEach(function (x) { if (x[1] === "cl") x[2] = ckSub(); }); }
+  function ckDelete(id) {
+    CK.items = CK.items.filter(function (p) { return p.id !== id; }); ckSave();
+    var hit = Array.prototype.slice.call(ed.querySelectorAll('[data-ck="' + id + '"]'));
+    hit.forEach(function (n) { n.removeAttribute("data-ck"); });
+    ckMenu(); sub = -1; drawMenu(); paintSoon(); if (hit.length) emit();
+  }
+  function checklist(key, l) {   // "new" = an empty checklist, "p<id>" = a saved preset (always unticked)
+    var pr = key === "new" ? null : ckGet(+key.slice(1)); if (key !== "new" && !pr) { refresh(); return; }
+    var rows = [];
+    (pr ? pr.t : [""]).forEach(function (t) { String(t).split("\n").forEach(function (s, i) { var d = el("div"); d.dataset.l = i ? "x" : "c"; if (s) d.textContent = s; rows.push(d); }); });
+    var first = rows[0];
+    if (!lenOf(l)) {
+      ["data-h", "data-c", "data-l", "data-q", "data-fa", "data-was", "data-qc", "data-hr", "data-done", "data-ck"].forEach(function (k) { l.removeAttribute(k); });
+      l.dataset.l = "c"; l.textContent = first.textContent; rows[0] = first = l;
+    } else l.after(first);
+    if (pr) first.dataset.ck = String(pr.id);
+    var last = first; rows.slice(1).forEach(function (r) { last.after(r); last = r; });
+    refresh(); if (pr) caret(last, lenOf(last)); else caret(first, 0); emit();
+  }
+  function ckGroups(all) {   // a checklist = consecutive tick lines (+ their Shift+Enter lines)
+    var gs = [], g = null;
+    all.forEach(function (l) {
+      var t = l.dataset.l;
+      if (t === "c") { if (!g) gs.push(g = { first: l, ls: [], it: [] }); g.ls.push(l); g.it.push([l]); }
+      else if (t === "x" && g) { g.ls.push(l); g.it[g.it.length - 1].push(l); }
+      else g = null;
+    });
+    return gs;
+  }
+  function ckItems(g) {
+    return g.it.map(function (ls) { return ls.map(textOf).join("\n").replace(/\u00a0/g, " ").replace(/[ \t]+$/gm, "").trim(); }).filter(Boolean);
+  }
+  function ckState(g) {
+    var id = +g.first.dataset.ck, p = id ? ckGet(id) : null, a = p ? ckItems(g) : null;
+    return { p: p, tag: g.ls.some(function (l) { return l.querySelector(".jtg"); }), ed: !!p && (a.length !== p.t.length || a.some(function (s, i) { return s !== p.t[i]; })) };
+  }
+  var ckL = el("div"); ckL.id = "jn-ck"; scroller.insertBefore(ckL, ed);
+  var ckHov = null, ckOpen = null;   // first line of the hovered / name-box checklist
+  function ckMark() { Array.prototype.forEach.call(ckL.children, function (b) { b.classList.toggle("v", b._line === ckHov || b._line === ckOpen); }); }
+  function paintCk() {   // the Bookmark of every checklist: outline = not saved, gold = saved preset, blue = saved preset with changed text
+    if (!ed.isContentEditable || !ed.querySelector('[data-l="c"]')) { if (ckL.firstChild) ckL.textContent = ""; return; }
+    var gs = ckGroups(lines());
+    Array.prototype.forEach.call(ed.querySelectorAll("[data-ck]"), function (n) {   // the link lives on the first line only
+      var g = gs.find(function (x) { return x.ls.indexOf(n) >= 0; });
+      if (g && g.first !== n && !g.first.dataset.ck) g.first.dataset.ck = n.dataset.ck;
+      if (!g || g.first !== n) n.removeAttribute("data-ck");
+    });
+    ckL.textContent = "";
+    var sr = scroller.getBoundingClientRect(), dy = scroller.scrollTop - sr.top;
+    gs.forEach(function (g) {
+      if (g.first.dataset.hide) return;
+      var st = ckState(g), r = g.first.getBoundingClientRect(), lh = parseFloat(getComputedStyle(g.first).lineHeight) || fs * 1.9, rtl = edgesOf(g.first).rtl;
+      var b = el("button", (st.p ? "k" + (st.ed ? " ed" : "") : "") + (st.tag ? " off" : "") + (g.first === ckHov || g.first === ckOpen ? " v" : ""));
+      b.type = "button"; b.innerHTML = BM; b._line = g.first;
+      b.title = st.tag ? "A checklist with a tag can't be saved as a preset" : !st.p ? "Save as preset" : st.ed ? "Saved preset (text changed) - click to update it" : "Saved preset - click to rename or update it";
+      b.style.left = ((rtl ? r.left + 4 : r.right - 28) - sr.left + scroller.scrollLeft) + "px"; b.style.top = (r.top + (lh - 22) / 2 + dy) + "px";
+      ckL.appendChild(b);
+    });
+  }
+  var cp = el("div"); cp.id = "jn-ckp"; document.body.appendChild(cp);
+  cp.innerHTML = '<input type="text" dir="auto" maxlength="60" placeholder="Preset name"><button type="button" class="go">Save</button><button type="button" class="x">&times;</button>';
+  var cpIn = cp.firstChild;
+  function closeCk(refocus) { if (cp.style.display !== "block") return; cp.style.display = "none"; ckOpen = null; ckMark(); if (refocus) ed.focus({ preventScroll: true }); }
+  function openCk(first) {
+    var g = ckGroups(lines()).filter(function (x) { return x.first === first; })[0]; if (!g) return;
+    var st = ckState(g);
+    if (st.tag) return H.hint("A checklist with a tag can't be saved as a preset");
+    if (!ckItems(g).length) return H.hint("Write some text in the checklist first");
+    if (!st.p && CK.items.length >= 100) return H.hint("100 presets are saved - delete one first");
+    ckOpen = first; ckMark(); cpIn.value = st.p ? st.p.n : "";
+    var r = first.getBoundingClientRect(); show(cp, edgesOf(first).rtl ? r.right - 280 : r.left + 20, r.top + 26, r.top - 4);
+    cpIn.focus(); cpIn.select();
+  }
+  function saveCk() {
+    var first = ckOpen, name = cpIn.value.replace(/\s+/g, " ").trim().slice(0, 60);
+    if (!name) return cpIn.focus();
+    var g = ckGroups(lines()).filter(function (x) { return x.first === first; })[0], items = g ? ckItems(g) : [];
+    if (!items.length) return closeCk();
+    var p = ckState(g).p, link = false;
+    if (p) { p.n = name; p.t = items; }
+    else { checkpoint(); p = { id: CK.next++, n: name, t: items }; CK.items.push(p); first.dataset.ck = String(p.id); link = true; }
+    ckSave(); closeCk(true); paintSoon(); if (link) emit();
+  }
+  cp.addEventListener("keydown", function (e) {
+    e.stopPropagation();
+    if (e.key === "Enter") { e.preventDefault(); saveCk(); } else if (e.key === "Escape") { e.preventDefault(); closeCk(true); }
+  });
+  cp.addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; if (b.className === "go") saveCk(); else closeCk(true); });
+  document.addEventListener("mousedown", function (e) { if (!e.target.closest("#jn-ckp, #jn-ck")) closeCk(); });
+  scroller.addEventListener("scroll", function () { closeCk(); });
+  ckL.addEventListener("mousedown", function (e) { e.preventDefault(); });
+  ckL.addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) openCk(b._line); });
+  function boxHit(e, l) {   // the tick box (and a little around it) of the first visual line
+    var r = l.getBoundingClientRect(), dx = edgesOf(l).rtl ? r.right - e.clientX : e.clientX - r.left, base = l.dataset.q ? 10 : fs * 1.6;
+    return dx >= base && dx <= base + fs * 1.6 && e.clientY - r.top <= (parseFloat(getComputedStyle(l).lineHeight) || fs * 1.9);
+  }
+  ed.addEventListener("mousedown", function (e) {
+    if (e.button || !ed.isContentEditable) return;
+    var l = lineOf(e.target); if (!l || l.dataset.l !== "c" || !boxHit(e, l)) return;
+    e.preventDefault(); e.stopPropagation();
+    checkpoint(); flag(l, "data-done", l.dataset.done ? "" : "1"); paintSoon(); emit();
+  }, true);
+  ed.addEventListener("mousemove", function (e) {   // hovering a checklist shows its Bookmark; the pointer shows over a tick box
+    var l = lineOf(e.target), s = null;
+    if (l && /^[cx]$/.test(l.dataset.l || "")) { s = l; while (s.previousElementSibling && /^[cx]$/.test(s.previousElementSibling.dataset.l || "")) s = s.previousElementSibling; if (s.dataset.l !== "c") s = null; }
+    if (s !== ckHov) { ckHov = s; ckMark(); }
+    ed.classList.toggle("jn-ckh", !!l && l.dataset.l === "c" && ed.isContentEditable && boxHit(e, l));
+  });
+  ed.addEventListener("mouseleave", function (e) { if (e.relatedTarget && ckL.contains(e.relatedTarget)) return; ed.classList.remove("jn-ckh"); if (ckHov) { ckHov = null; ckMark(); } });
+  ckL.addEventListener("mouseleave", function (e) { if (e.relatedTarget && ed.contains(e.relatedTarget)) return; if (ckHov) { ckHov = null; ckMark(); } });
   var fl = el("div"); fl.id = "jn-fold"; scroller.insertBefore(fl, ed);
   var CHEV = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.500L10.500 8 6 12.500"/></svg>';
   function paintFold() {   // arrows and guide lines live in their own layer, so the text itself holds no extra nodes
@@ -512,7 +658,7 @@
     return { l: r.left + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0), r: r.right - (parseFloat(cs.borderRightWidth) || 0) - (parseFloat(cs.paddingRight) || 0), rtl: rtl };
   }
   var pT = 0;
-  function paintAll() { if (ed.querySelector("[data-qc]")) layout(); paintSel(); paintDeco(); paintFold(); paintMark(); sbUpdate(); }
+  function paintAll() { if (ed.querySelector("[data-qc]")) layout(); paintSel(); paintDeco(); paintFold(); paintMark(); paintCk(); sbUpdate(); }
   function clip(ln, t, b) {   // v178: nothing is painted below the visible part of a collapsed quote; null = fully hidden
     if (!ln || !ln.dataset.cut) return b;
     var end = ln.getBoundingClientRect().bottom;
@@ -552,7 +698,7 @@
     mkEl.style.cssText = "display:block;height:" + h + "px;top:" + Math.round(mid - h / 2 - sr.top + scroller.scrollTop) + "px;left:" + (scroller.clientWidth - 10 + scroller.scrollLeft) + "px";
   }
   scroller.addEventListener("mousedown", function (e) {   // left, right, any click (not the fold arrows / scroll thumb)
-    if (e.target.closest && e.target.closest("#jn-fold button, #jn-sb")) return;
+    if (e.target.closest && e.target.closest("#jn-fold button, #jn-sb, #jn-ck button")) return;
     setMark(e.clientX, e.clientY);
   }, true);
 
@@ -597,7 +743,7 @@
     var l = lines()[p.a[0]], nl = el("div"), now = performance.now();
     var quick = !soft && lastEnter.line === l && now - lastEnter.t < 400; lastEnter = { t: 0, line: null };
     var d = l.dataset, empty = !lenOf(l);
-    if (empty && !soft && d.l) { if (d.l === "x") { var q = l; while (q && q.dataset.l === "x") q = q.previousElementSibling; l.dataset.l = (q && q.dataset.l) || "b"; } else { l.removeAttribute("data-l"); l.removeAttribute("data-fa"); } refresh(); return caret(l); }
+    if (empty && !soft && d.l) { if (d.l === "x") { var q = l; while (q && q.dataset.l === "x") q = q.previousElementSibling; l.dataset.l = (q && q.dataset.l) || "b"; } else { l.removeAttribute("data-l"); l.removeAttribute("data-fa"); l.removeAttribute("data-done"); l.removeAttribute("data-ck"); } refresh(); return caret(l); }
     if (empty && !soft && d.q) { l.removeAttribute("data-q"); refresh(); return caret(l); }
     if (d.qc) { if (p.a[1] >= lenOf(l)) { var z = l; while (z.nextElementSibling && z.nextElementSibling.dataset.q) z = z.nextElementSibling; z.after(nl); refresh(); return caret(nl, 0); } l.removeAttribute("data-qc"); }
     if (quick && !d.h && !d.l && !d.q && openSection(l)) {
@@ -626,7 +772,7 @@
       if (p.a[1] > 0) return false;
       checkpoint();
       if (l.dataset.end) { l.removeAttribute("data-end"); refresh(); caret(l); return true; }   // v176: back inside the heading
-      if (l.dataset.l || l.dataset.q) { if (l.dataset.l) { l.removeAttribute("data-l"); l.removeAttribute("data-fa"); } else l.removeAttribute("data-q"); refresh(); caret(l); return true; }
+      if (l.dataset.l || l.dataset.q) { if (l.dataset.l) { l.removeAttribute("data-l"); l.removeAttribute("data-fa"); l.removeAttribute("data-done"); l.removeAttribute("data-ck"); } else l.removeAttribute("data-q"); refresh(); caret(l); return true; }
       var prev = all[p.a[0] - 1]; if (prev && prev.dataset.hr) { prev.remove(); refresh(); caret(l); return true; }
       if (!prev) { if (l.dataset.h) { setLevel(l, 0); refresh(); caret(l); } return true; }
       reveal(prev);
@@ -1126,7 +1272,7 @@
       html.appendChild(c);
       var x = c.cloneNode(true); Array.prototype.forEach.call(x.querySelectorAll(".jtx"), function (n) { n.remove(); });
       var d = c.dataset;
-      out.push(d.hr ? "---" : (d.q ? "> " : "") + (d.h ? (d.h === "1" ? "# " : "## ") : d.l === "n" ? (d.num || "1)") + " " : d.l === "b" ? "- " : "") + x.textContent);
+      out.push(d.hr ? "---" : (d.q ? "> " : "") + (d.h ? (d.h === "1" ? "# " : "## ") : d.l === "n" ? (d.num || "1)") + " " : d.l === "b" ? "- " : d.l === "c" ? (d.done ? "[x] " : "[ ] ") : "") + x.textContent);
     }
     e.clipboardData.setData("text/plain", out.join("\n"));
     e.clipboardData.setData("text/x-journal", html.innerHTML);

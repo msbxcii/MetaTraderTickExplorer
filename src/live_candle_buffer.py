@@ -155,6 +155,7 @@ class LiveTimeframeState:
         self._tfs = sorted(set(int(t) for t in timeframes))
         self._keep = max(2, int(keep))
         self._buffer = None
+        self.generation = 0  # v234: bumped on every seed (virtual timeframes reseed)
         self.reset()
 
     def reset(self):
@@ -183,6 +184,7 @@ class LiveTimeframeState:
                 one = pend
         self._last_1s = (one[-1][0], one[-1][5]) if one else None
         self._candles = cands
+        self.generation += 1
 
     def apply(self, live_buffer):
         """Fold newly touched 1s candles in. Returns False if a reseed is needed."""

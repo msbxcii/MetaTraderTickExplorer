@@ -751,6 +751,8 @@
   // v70.6: 86400s (1 day) is checked before the generic whole-hour case
   // so it reads as "1D" instead of "24h".
   function formatTfLabel(tf) {
+    if (tf === 604800) return "1w";  // v234
+    if (tf === 2592000) return "1M";  // v234
     if (tf === 86400) return "1D";
     if (tf % 3600 === 0) return (tf / 3600) + "h";
     if (tf % 60 === 0) return (tf / 60) + "m";
@@ -1144,6 +1146,16 @@
     dom.tfDropdownBtn.setAttribute("aria-expanded", "false");
   }
 
+  // v234: "+" row of virtual timeframes; rebuild this list when one is added/removed.
+  if (App.VirtualTf) {
+    App.VirtualTf.decorate(dom.tfDropdownEl, function () { return App.currentTf; });
+    App.VirtualTf.onChange(function () {
+      if (!App.TIMEFRAMES || !App.TIMEFRAMES.length) return;
+      buildTfDropdown();
+      updateTfDropdownUI();
+    });
+  }
+
   // clock icon inside the button (shared inline-SVG set)
   (function () {
     var ic = dom.tfDropdownBtn.querySelector(".tf-ic");
@@ -1351,7 +1363,7 @@
     updateStatusDot();
 
     window.pywebview.api.get_config().then(function (cfg) {
-      App.TIMEFRAMES = cfg.timeframes_seconds;
+      if (App.VirtualTf) App.VirtualTf.init(cfg); else App.TIMEFRAMES = cfg.timeframes_seconds;  // v234
       if (cfg.lazy_load_chunk) App.LAZY_LOAD_CHUNK = cfg.lazy_load_chunk;
       // v51: selected symbol comes from per-server persistent storage;
       // config.py SYMBOL is only the first-run default.
@@ -1376,6 +1388,7 @@
         // The sync process's own "reload" (window.onCacheReady) clears it as
         // soon as the first candles land.
         if (candles.length) dom.statusBanner.style.display = "none";
+        else if (!App.symbol) showStartupMessage("Select a symbol from the symbol list to show its chart.");  // v232
         else showStartupMessage("Waiting for market data from MetaTrader 5…");
       }).catch(function (err) {
         console.error("Initial history load failed:", err);
@@ -1391,6 +1404,7 @@
   // Cache refreshes are allowed to replace only the resident live slot.
   // Historical windows are intentionally untouched.
   window.onCacheReady = function () {
+    if (App.HistoryCache) App.HistoryCache.clear();  // v229: data may have changed
     // v40 Update 1/2: Bar Replay owns App.series/App.candlesByTf for the
     // whole duration of the active timeframe — a cache-ready reload here
     // would silently splice real live candles back in over the replayed

@@ -31,7 +31,7 @@
   var VALID_TYPES = ["hline", "vline", "trend", "rect", "fib", "fibext", "point"];  // v139: + point
   // v70.7 Update 1/2: the app's 9 fixed timeframe checkboxes, in seconds —
   // kept in lockstep with drawing-engine.js's own TF_SECONDS list.
-  var TF_SECONDS_LIST = [1, 5, 15, 60, 300, 900, 3600, 14400, 86400];
+  var TF_SECONDS_LIST = [1, 5, 15, 60, 180, 300, 600, 900, 1800, 3600, 7200, 10800, 14400, 21600, 28800, 43200, 86400, 604800, 2592000];  // v235: + virtual timeframes
 
   function sanitizeTimeframesMap(raw) {
     if (!raw || typeof raw !== "object") return undefined;

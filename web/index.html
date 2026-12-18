@@ -1680,7 +1680,7 @@
   #draw-context-menu.dcm-v2 .dcm-tf-qa { appearance: none; height: 24px; padding: 0 10px; border: 1px solid var(--tf-line); border-radius: 5px; background: var(--tf-label-bg); color: var(--tf-on-text); font: 500 11.5px "Inter", "Segoe UI", system-ui, sans-serif; cursor: pointer; }
   #draw-context-menu.dcm-v2 .dcm-tf-qa:hover { background: var(--tf-hover); border-color: var(--tf-on-text); }
   #draw-context-menu.dcm-v2 .dcm-tf-body { border: 1px solid var(--tf-line); border-radius: 6px; overflow: hidden; padding: 0; gap: 0; }
-  #draw-context-menu.dcm-v2 .dcm-tf-row { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 8px; height: 36px; padding: 0 8px 0 0; border: 0; background: none; }
+  #draw-context-menu.dcm-v2 .dcm-tf-row { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 8px; height: auto; min-height: 36px; flex: none; padding: 5px 8px 5px 0; border: 0; background: none; }
   #draw-context-menu.dcm-v2 .dcm-tf-row + .dcm-tf-row { border-top: 1px solid var(--tf-line); }
   #draw-context-menu.dcm-v2 .dcm-tf-row-check { display: flex; align-items: center; gap: 6px; align-self: stretch; padding: 0 0 0 9px; background: var(--tf-label-bg); border-right: 1px solid var(--tf-line); font-size: 11.5px; font-weight: 500; color: var(--text); cursor: pointer; }
   #draw-context-menu.dcm-v2 input.dcm-tf-group-checkbox { width: 12px; height: 12px; border-color: var(--tf-on-text); }
@@ -3766,6 +3766,34 @@
   #jn-slash .jn-it:hover > .jn-sub, #jn-slash .jn-it.open > .jn-sub { display: block; }
   #jn-slash.fl .jn-sub { left: auto; right: calc(100% + 6px); }
   #jn-slash.fl .jn-sub::before { left: auto; right: -8px; }
+  /* v244: Checklist - tick box, saved-preset Bookmark, preset rows of the "/" submenu */
+  #journal-text > div[data-l="c"] { padding-inline-end: calc(var(--fs, 14) * 1.6px + 1em); }
+  #journal-text > div[data-l="c"]::before { content: ""; position: absolute; inset-inline-start: calc(var(--fs, 14) * 1.6px + .25em); top: .43em; box-sizing: border-box; width: 1.05em; height: 1.05em; border: 1.5px solid var(--muted); border-radius: 4px; }
+  #journal-text > div[data-l="c"][data-done]::before { border-color: var(--accent, #c9a227); background: var(--accent, #c9a227) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.500l3 3 6-6.500' fill='none' stroke='%23111' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 85% no-repeat; }
+  #journal-text > div[data-l="c"][data-done] { color: var(--muted); text-decoration: line-through; }
+  #journal-text.jn-ckh { cursor: pointer; }
+  #jn-ck { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2; }
+  #jn-ck button { position: absolute; display: none; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--muted); cursor: pointer; }
+  #jn-ck button.v, #jn-ck button.k { display: flex; }
+  #jn-ck button:hover { color: var(--text); background: var(--ov8); }
+  #jn-ck button svg { width: 13px; height: 13px; }
+  #jn-ck button.k { color: var(--accent, #c9a227); border-color: var(--accent, #c9a227); background: rgba(201,162,39,.16); }
+  #jn-ck button.k svg { fill: currentColor; }
+  #jn-ck button.k.ed { color: #4aa3ff; border-color: #4aa3ff; background: rgba(74,163,255,.16); }
+  #jn-ck button.off { opacity: .45; cursor: not-allowed; }
+  #jn-ckp { display: none; position: fixed; z-index: 9000; padding: 6px; white-space: nowrap; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.45); direction: ltr; }
+  #jn-ckp input { width: 150px; box-sizing: border-box; padding: 4px 8px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--text); font: 13px Inter, sans-serif; outline: 0; }
+  #jn-ckp input:focus { border-color: var(--muted); }
+  #jn-ckp button { margin-inline-start: 6px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--text); font: 12.5px Inter, sans-serif; cursor: pointer; }
+  #jn-ckp button:hover { background: var(--ov8); }
+  #jn-ckp button.go { border-color: var(--muted); }
+  #jn-slash .jn-sep { margin: 4px 2px; border-top: 1px solid var(--border); }
+  #jn-slash .jn-rw { display: flex; align-items: center; border-radius: 6px; }
+  #jn-slash .jn-rw:hover { background: rgba(128,128,128,.2); }
+  #jn-slash .jn-sub { max-width: 280px; }
+  #jn-slash .jn-rw > button { flex: 1; min-width: 0; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #jn-slash .jn-rw > u { display: flex; padding: 5px 7px; border-radius: 5px; text-decoration: none; color: var(--muted); cursor: pointer; }
+  #jn-slash .jn-rw > u:hover { color: var(--down); }
   #journal-text .sc.b { font-weight: 700; }
   #journal-text .sc.s { opacity: .7; }
   #dechl { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 0; }
@@ -6179,6 +6207,43 @@
   .tf-dropdown.tfx.tf-dock > .tf-dropdown-list > button { height: 24px; min-width: 34px; padding: 0 8px; font-size: 13px; line-height: 24px; border-radius: 6px; }
   body.xyp #chart-container .tf-dock, body.xyp #chart-container .tf-dock *,
   body.jnh #chart-container .tf-dock, body.jnh #chart-container .tf-dock * { cursor: pointer !important; }
+  /* v235: gear at the end of the row opens a categorized panel (seconds /
+     minutes / hours / days+) anchored to the dock's top-left corner. Chips lit
+     = shown in the main row, dim = not shown. Same surface as the dock: panel
+     colour + hairline border, no shadow. */
+  .tf-dropdown.tfx.tf-dock { position: relative; }
+  .tf-dropdown.tfx.tf-dock > .tf-cat { display: none; }
+  /* The row wraps onto 2nd / 3rd line when the panel is narrow (3 side-by-side
+     panels, big canvas Scale); the clock stays on the first line. The gear is
+     the last item of the row. */
+  .tf-dropdown.tfx.tf-dock.open > .tf-dropdown-btn { align-self: flex-start; }
+  .tf-dropdown.tfx.tf-dock.open > .tf-dropdown-list {
+    flex-wrap: wrap; overflow: visible; row-gap: 2px; padding: 1.5px 0; align-self: flex-start;
+    max-width: max(150px, calc(100cqw - 36px));
+  }
+  .tf-dropdown.tfx.tf-dock > .tf-dropdown-list > .tf-gear {
+    display: flex; justify-content: center; align-items: center; flex: none;
+    width: 24px; min-width: 24px; height: 24px; margin: 0 4px 0 2px; padding: 0;
+    border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer;
+  }
+  .tf-dropdown.tfx.tf-dock > .tf-dropdown-list > .tf-gear svg { width: 14px; height: 14px; display: block; }
+  .tf-dropdown.tfx.tf-dock > .tf-dropdown-list > .tf-gear:hover { background: var(--ov8); color: var(--text); }
+  .tf-dropdown.tfx.tf-dock.vopen > .tf-dropdown-list > .tf-gear { background: var(--tfx-sel); color: var(--text); }
+  .tf-dropdown.tfx.tf-dock.open.vopen > .tf-cat {
+    display: block; position: absolute; top: 100%; left: 0; z-index: 5; width: max-content; max-width: 100cqw;
+    padding: 4px 6px 6px 4px; background: var(--panel); border: solid var(--border); border-width: 0 1px 1px 0;
+    border-radius: 0 0 8px 0; box-shadow: none; animation: tfxPop 0.16s ease both;
+  }
+  .tf-cat-row { display: flex; align-items: center; gap: 2px; padding: 2px 0; }
+  .tf-cat-row + .tf-cat-row { border-top: 1px solid var(--border); }
+  .tf-cat-name { flex: none; width: 66px; padding-left: 10px; color: var(--muted); font-size: 11px; font-weight: 600; }
+  .tf-cat-chips { display: flex; flex-wrap: wrap; gap: 2px; }
+  .tf-cat-chips > button {
+    flex: none; height: 24px; min-width: 36px; padding: 0 8px; border: 0; border-radius: 6px;
+    background: transparent; color: var(--muted); opacity: .5; font-size: 13px; line-height: 24px; white-space: nowrap; cursor: pointer;
+  }
+  .tf-cat-chips > button:hover { background: var(--ov8); color: var(--text); opacity: 1; }
+  .tf-cat-chips > button.added { background: var(--tfx-sel); color: var(--text); font-weight: 600; opacity: 1; }
 </style>
 </head>
 <body>
@@ -6991,6 +7056,10 @@
             <div class="appcfg-footer">
               <button type="button" class="appcfg-reset-btn" id="appcfg-reset-btn">Reset to Default</button>
               <span class="appcfg-saved-note" id="appcfg-saved-note"></span>
+              <!-- v223: shown only when an old-format database backup exists -->
+              <button type="button" class="appcfg-reset-btn" id="appcfg-backup-btn" style="display:none"></button>
+              <!-- v228: shown only when some database was set to "Don't ask again" -->
+              <button type="button" class="appcfg-reset-btn" id="appcfg-upgrade-btn" style="display:none">Show database upgrade at next start</button>
             </div>
           </div>
           <!-- v66.4: the tab's whole body is Markdown, read from web/About.md
@@ -7257,8 +7326,11 @@
           </label>
           <div class="dcm-tf-pills">
             <button type="button" class="dcm-tf-pill" data-tf="60">1m</button>
+            <button type="button" class="dcm-tf-pill" data-tf="180">3m</button>
             <button type="button" class="dcm-tf-pill" data-tf="300">5m</button>
+            <button type="button" class="dcm-tf-pill" data-tf="600">10m</button>
             <button type="button" class="dcm-tf-pill" data-tf="900">15m</button>
+            <button type="button" class="dcm-tf-pill" data-tf="1800">30m</button>
           </div>
         </div>
         <div class="dcm-tf-row" data-group="hours">
@@ -7268,8 +7340,23 @@
           </label>
           <div class="dcm-tf-pills">
             <button type="button" class="dcm-tf-pill" data-tf="3600">1h</button>
+            <button type="button" class="dcm-tf-pill" data-tf="7200">2h</button>
+            <button type="button" class="dcm-tf-pill" data-tf="10800">3h</button>
             <button type="button" class="dcm-tf-pill" data-tf="14400">4h</button>
+            <button type="button" class="dcm-tf-pill" data-tf="21600">6h</button>
+            <button type="button" class="dcm-tf-pill" data-tf="28800">8h</button>
+            <button type="button" class="dcm-tf-pill" data-tf="43200">12h</button>
+          </div>
+        </div>
+        <div class="dcm-tf-row" data-group="days">
+          <label class="dcm-tf-row-check">
+            <input type="checkbox" class="dcm-tf-group-checkbox" data-group="days" />
+            <span>Days+</span>
+          </label>
+          <div class="dcm-tf-pills">
             <button type="button" class="dcm-tf-pill" data-tf="86400">1D</button>
+            <button type="button" class="dcm-tf-pill" data-tf="604800">1w</button>
+            <button type="button" class="dcm-tf-pill" data-tf="2592000">1M</button>
           </div>
         </div>
       </div>
@@ -7288,6 +7375,7 @@
 <script src="js/icons.js"></script>
 <script src="js/coords.js"></script>
 <script src="js/sliding-window.js"></script>
+<script src="js/history-cache.js"></script>
 <script src="js/style-defaults.js"></script>
 <script src="js/color-picker.js"></script>
 <script src="js/drawing-context-menu.js"></script>
@@ -7296,6 +7384,7 @@
 <script src="js/object-panel.js"></script>
 <script src="js/trade-panel.js"></script>
 <script src="js/ui-toggles.js"></script>
+<script src="js/virtual-tf.js"></script>
 <script src="js/news.js"></script>
 <script src="js/journal-editor.js"></script>
 <script src="js/journal.js"></script>

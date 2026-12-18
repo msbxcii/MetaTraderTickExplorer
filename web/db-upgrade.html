@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>MetaTrader Tick Explorer - Database Upgrade</title>
+<style>
+  /* Fonts: same bundled Inter files the main window uses (web/vendor/fonts) */
+  @font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: block; src: url("vendor/fonts/inter-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-style: normal; font-weight: 500; font-display: block; src: url("vendor/fonts/inter-latin-500-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-style: normal; font-weight: 600; font-display: block; src: url("vendor/fonts/inter-latin-600-normal.woff2") format("woff2"); }
+
+  /* Theme: matches the splash artwork (indigo gradient + violet accent) */
+  :root {
+    --bg: #0f0b2c;
+    --bg-deep: #09071e;
+    --panel: rgba(255,255,255,.028);
+    --field: #120e35;
+    --border: #2a2560;
+    --line: #241f56;
+    --text: #ffffff;
+    --body: #b9b6e0;
+    --lede: #a9a6d6;
+    --muted: #8582b8;
+    --gold: #9490ff;              /* accent (name kept for the shared markup) */
+    --gold-soft: rgba(148,144,255,.14);
+    --gold-faint: rgba(148,144,255,.08);
+    --on-accent: #0f0b2c;
+    --up: #3fb68b;
+    --down: #e5484d;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    color: var(--text);
+    font: 14px/1.55 "Inter", "Segoe UI", system-ui, sans-serif;
+    display: flex; overflow: hidden; user-select: none;
+    background:
+      radial-gradient(90% 45% at 0% 0%, rgba(84,80,190,.8) 0%, rgba(52,46,140,.42) 32%, rgba(20,16,60,0) 70%),
+      linear-gradient(170deg, #14103a 0%, var(--bg) 55%, var(--bg-deep) 100%);
+  }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: #2f2a68; border-radius: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  /* ---------------- sidebar ---------------- */
+  #sidebar {
+    width: 300px; flex: 0 0 300px; background: var(--panel);
+    border-right: 1px solid var(--line);
+    padding: 28px 26px; display: flex; flex-direction: column;
+  }
+  #brand { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; margin-bottom: 40px; }
+  #brand img { width: 84px; height: 84px; filter: drop-shadow(0 8px 16px rgba(0,0,0,.45)); }
+  #brand span { font-size: 16px; font-weight: 600; letter-spacing: -.01em; color: #fff; }
+  .step { display: flex; gap: 14px; position: relative; padding-bottom: 26px; }
+  .step:last-child { padding-bottom: 0; }
+  .step::after {
+    content: ""; position: absolute; left: 17px; top: 36px; bottom: 4px;
+    width: 1px; background: var(--line);
+  }
+  .step:last-child::after { display: none; }
+  .step .dot {
+    width: 34px; height: 34px; flex: 0 0 34px; border-radius: 50%;
+    border: 1px solid #332d70; background: #17123f; color: var(--muted);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 600; z-index: 1; transition: .18s;
+  }
+  .step .label { font-size: 15px; color: var(--lede); }
+  .step .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .step.active .dot { background: var(--gold); border-color: var(--gold); color: var(--on-accent); box-shadow: 0 0 0 5px rgba(148,144,255,.16); }
+  .step.active .label { color: #fff; font-weight: 600; }
+  .step.done .dot { background: var(--gold-soft); border-color: var(--gold); color: var(--gold); }
+  .step.done::after { background: var(--gold); opacity: .5; }
+
+  /* ---------------- content ---------------- */
+  #content { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #topbar { height: 52px; display: flex; align-items: center; justify-content: flex-end; padding: 0 18px; }
+  #drag { flex: 1; height: 100%; }
+  #close {
+    width: 34px; height: 34px; border: 0; background: transparent; color: var(--muted);
+    font-size: 20px; line-height: 1; cursor: pointer; border-radius: 6px;
+  }
+  #close:hover { background: rgba(229,72,77,.18); color: #fff; }
+  #close:disabled { opacity: .3; cursor: default; background: transparent; color: var(--muted); }  /* v230 */
+  #pane { flex: 1; overflow: auto; padding: 8px 56px 16px 56px; }
+  .eyebrow { color: var(--gold); letter-spacing: 2px; font-size: 12px; font-weight: 600; }
+  h1 { font-size: 46px; line-height: 1.1; margin: 14px 0 0; font-weight: 600; letter-spacing: -.035em; color: #fff; }
+  h1 .accent { color: var(--gold); }
+  .lede { color: var(--lede); margin-top: 14px; font-size: 15px; }
+  h2 { font-size: 26px; margin: 10px 0 6px; font-weight: 600; letter-spacing: -.025em; color: #fff; }
+  p { margin: 10px 0; color: var(--body); }
+  p b, li b, .note b { color: #fff; font-weight: 600; }
+  ul { color: var(--body); margin: 10px 0; padding-left: 20px; }
+  li { margin: 6px 0; }
+  code { background: #1b1648; padding: 1px 6px; border-radius: 4px; color: #bdbaff; }
+  .note {
+    border-left: 3px solid var(--gold); background: var(--gold-faint);
+    padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 14px 0; color: #cfcdee;
+  }
+  .error { border-left-color: var(--down); background: rgba(229,72,77,.10); }
+  .ok { border-left-color: var(--up); background: rgba(63,182,139,.10); }
+
+  img#prepare-img {
+    display: block; width: 100%; max-width: 420px; height: auto;
+    border: 1px solid var(--border); border-radius: 10px; margin: 8px auto 0;
+  }
+
+  /* v72: Root Project Folder picker (Preparation step) */
+  #root-label { font-size: 15px; font-weight: 600; margin: 22px 0 2px; color: #fff; }
+  #root-sub { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  #root-row { display: flex; gap: 10px; }
+  #root-path {
+    flex: 1; padding: 11px 14px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--field); color: var(--text); font-size: 13px; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap;
+  }
+  #root-browse {
+    flex: 0 0 auto; width: 44px; border-radius: 8px; border: 1px solid var(--gold);
+    background: var(--gold-soft); color: var(--gold); font-size: 16px; cursor: pointer;
+  }
+  #root-browse:hover { background: rgba(148,144,255,.24); }
+  #root-browse:disabled { opacity: .5; cursor: default; }
+
+  /* symbol picker */
+  #symbol-search {
+    width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--field); color: var(--text); outline: none; margin: 12px 0 10px;
+    font: inherit;
+  }
+  #symbol-search::placeholder { color: var(--muted); }
+  #symbol-search:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(148,144,255,.16); }
+  #symbol-list {
+    max-height: 250px; overflow: auto; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--field);
+  }
+  .sym {
+    display: flex; gap: 12px; padding: 9px 14px; cursor: pointer; border-bottom: 1px solid #1c1745;
+  }
+  .sym:hover { background: rgba(255,255,255,.04); }
+  .sym.sel { background: rgba(148,144,255,.18); }
+  .sym .n { flex: 0 0 150px; font-weight: 600; color: #fff; }
+  .sym .d { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* ---------------- footer ---------------- */
+  #footer { display: flex; align-items: center; padding: 18px 56px 30px; gap: 16px; }
+  #dots { display: flex; gap: 9px; flex: 1; }
+  #dots i { width: 8px; height: 8px; border-radius: 50%; background: #302a68; display: block; }
+  #dots i.on { background: var(--gold); }
+  button.primary {
+    background: var(--gold); color: var(--on-accent); border: 0; border-radius: 8px;
+    padding: 13px 30px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 10px;
+    box-shadow: 0 6px 20px rgba(148,144,255,.22);
+  }
+  button.primary:hover { filter: brightness(1.08); }
+  button.primary:disabled { opacity: .5; cursor: default; filter: none; box-shadow: none; }
+  button.ghost {
+    background: transparent; color: var(--lede); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px 22px; font: inherit; font-size: 14px; cursor: pointer;
+  }
+  button.ghost:hover { background: rgba(255,255,255,.05); }
+  button.danger { background: var(--down); color: #fff; }
+  .spin {
+    width: 14px; height: 14px; border: 2px solid rgba(15,11,44,.35); border-top-color: var(--on-accent);
+    border-radius: 50%; animation: sp .7s linear infinite; display: inline-block;
+  }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  .hidden { display: none !important; }
+
+  #pane h1 { font-size: 36px; }
+  .group { margin: 16px 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
+  .db { border: 1px solid var(--border); border-radius: 10px; background: var(--field); padding: 11px 14px; margin-bottom: 8px; }
+  .db .row { display: flex; align-items: center; gap: 12px; }
+  .db .n { flex: 1; min-width: 0; }
+  .db .title { display: flex; align-items: center; gap: 8px; }  /* v230: format tag */
+  .db .tag { font-size: 11px; font-weight: 600; padding: 0 8px; border-radius: 10px; border: 1px solid; white-space: nowrap; }
+  .db .tag.new { color: var(--up); background: rgba(63,182,139,.12); }
+  .db .tag.old { color: var(--muted); }
+  .db button.on { border-color: var(--gold); background: rgba(148,144,255,.24); color: #fff; }
+  .db small { color: var(--muted); font-size: 12px; }
+  .db input { width: 16px; height: 16px; accent-color: var(--gold); }
+  .db button { padding: 6px 12px; font-size: 12px; }
+  .bar { height: 6px; background: #241f56; border-radius: 4px; margin-top: 9px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--gold); }
+  .msg { font-size: 12px; margin-top: 7px; color: var(--up); }
+  .msg.bad { color: var(--down); }
+  #tools { display: flex; gap: 10px; margin-top: 12px; }
+</style>
+</head>
+<body>
+  <div id="sidebar" class="drag-area">
+    <div id="brand"><img src="assets/logo.svg" alt="" /><span>MetaTrader Tick Explorer</span></div>
+    <div id="steps"></div>
+  </div>
+  <div id="content">
+    <div id="topbar" class="drag-area"><div id="drag"></div><button id="close" title="Exit">&times;</button></div>
+    <div id="pane"></div>
+    <div id="footer">
+      <div id="dots"></div>
+      <button class="ghost" id="btn-later">Set later</button>
+      <button class="primary" id="btn-primary"></button>
+    </div>
+  </div>
+<script>
+(function () {
+  "use strict";
+  var STEPS = [["Why upgrade", "What changes"], ["Your databases", "Convert and verify"], ["Finish", "Open the app"]];
+  var api = null, step = 0, rows = [], busy = false, last = "", picked = {}, armed = "";
+  var $ = function (id) { return document.getElementById(id); };
+  var pane = $("pane");
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+  function mb(n) { return Math.round(n / 1e6).toLocaleString() + " MB"; }
+  function day(ms) { return ms ? new Date(ms).toISOString().slice(0, 10) : "?"; }
+  function btn(act, name, label, cls) {
+    return '<button class="ghost ' + (cls || "") + '" data-act="' + act + '" data-name="' + esc(name) + '">' + label + "</button>";
+  }
+  function card(r) {
+    var job = r.job, running = r.active || r.queued;
+    var state = r.active ? " · Converting" : r.queued ? " · Waiting in queue" : "";
+    var tag = r.old ? '<span class="tag old">Old Format</span>' : '<span class="tag new">Upgraded</span>';  // v230
+    var h = '<div class="db"><div class="row">' +
+      (r.old && !running ? '<input type="checkbox" data-pick="' + esc(r.name) + '"' + (picked[r.name] ? " checked" : "") + ">" : "") +
+      '<div class="n"><div class="title"><b>' + esc(r.symbol) + "</b>" + tag + "</div><small>" + mb(r.size) + (r.first ? " · " + day(r.first) + " to " + day(r.last) : "") +
+      state + "</small></div>";
+    if (r.queued) h += btn("unqueue", r.name, "Remove");
+    else if (r.old && !r.active) h += btn("keep", r.name, "Don't ask again", r.keep ? "on" : "") + btn("one", r.name, "Upgrade");
+    if (r.backup) h += btn("delete", r.name, armed === r.name ? "Click again to delete" : "Delete old file (" + mb(r.backup) + ")", armed === r.name ? "danger" : "");
+    h += "</div>";
+    if (r.active && job) h += '<div class="bar"><i style="width:' + job.pct + '%"></i></div><small>' + job.pct + "% · " + esc(job.label) + "</small>";
+    else if (job && job.text) h += '<div class="msg' + (job.ok ? "" : " bad") + '">' + esc(job.text) + "</div>";
+    return h + "</div>";
+  }
+  function view() {
+    if (step === 0) {
+      return '<div class="eyebrow">DATABASE UPGRADE</div><h1>Smaller databases,<br><span class="accent">same data</span></h1>' +
+        "<p>Your price history is stored in the old, uncompressed format. The new format is usually about <b>90% smaller</b>.</p>" +
+        "<ul><li>Each database is copied into a new file, and every candle is compared with the original.</li>" +
+        "<li>The original is moved to <code>output/data/old</code>. It is deleted only if you ask.</li>" +
+        "<li>A large database can take several minutes. You can follow the progress on the next page.</li></ul>" +
+        '<div class="note">Older app versions cannot read the new format. You can also choose <b>Set later</b> and keep working as before.</div>';
+    }
+    var old = rows.filter(function (r) { return r.old; });
+    if (step === 1) {
+      var groups = {};
+      rows.forEach(function (r) { (groups[r.server] = groups[r.server] || []).push(r); });
+      var chosen = old.filter(function (r) { return picked[r.name] && !r.active && !r.queued; }).length;
+      var backups = rows.filter(function (r) { return r.backup; });
+      return "<h2>Your databases</h2><p>Upgrade them one by one, or tick several and they are converted in turn.</p>" +
+        '<div id="tools">' + btn("all", "", "Select all") + btn("selected", "", "Upgrade selected (" + chosen + ")") +
+        (backups.length > 1 ? btn("delete", "*", armed === "*" ? "Click again to delete all" : "Delete all old files", armed === "*" ? "danger" : "") : "") + "</div>" +
+        Object.keys(groups).sort().map(function (g) {
+          return '<div class="group">' + esc(g) + "</div>" + groups[g].map(card).join("");
+        }).join("");
+    }
+    var done = rows.length - old.length;
+    return '<div class="eyebrow">FINISH</div><h1>' + (old.length ? "Ready to <span class=\"accent\">continue</span>" : "All <span class=\"accent\">upgraded</span>") + "</h1>" +
+      "<p><b>" + done + "</b> database(s) use the new format, <b>" + old.length + "</b> still use the old one.</p>" +
+      (old.some(function (r) { return !r.keep; }) ? '<div class="note">This window opens again at the next start for the databases that are not upgraded. Choose <b>Don\'t ask again</b> on the previous page for any you want to leave as they are.</div>' : "");
+  }
+  function render() {
+    var top = pane.scrollTop;
+    pane.innerHTML = view();
+    pane.scrollTop = top;
+    $("steps").innerHTML = STEPS.map(function (s, i) {
+      return '<div class="step' + (i === step ? " active" : i < step ? " done" : "") + '"><div class="dot">' + (i + 1) +
+        '</div><div><div class="label">' + s[0] + '</div><div class="sub">' + s[1] + "</div></div></div>";
+    }).join("");
+    $("dots").innerHTML = STEPS.map(function (s, i) { return '<i class="' + (i === step ? "on" : "") + '"></i>'; }).join("");
+    $("btn-primary").textContent = step === 2 ? "Open app" : "Next";
+    $("btn-primary").disabled = busy && step > 0;
+    $("btn-later").classList.toggle("hidden", step === 2 || busy);
+    $("close").disabled = busy;  // v230: no exit while converting
+    $("close").title = busy ? "Please wait until the upgrade finishes" : "Exit";
+  }
+  function refresh(force) {
+    return api.get_state().then(function (s) {
+      var text = JSON.stringify(s);
+      rows = s.rows; busy = s.busy;
+      if (force || text !== last) { last = text; render(); }
+    });
+  }
+  function poll() { refresh(false).then(next, next); function next() { setTimeout(poll, busy ? 500 : 2000); } }
+  pane.addEventListener("change", function (e) {
+    var name = e.target.getAttribute("data-pick");
+    if (name) { picked[name] = e.target.checked; render(); }
+  });
+  pane.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-act]");
+    if (!b || !api) return;
+    var act = b.getAttribute("data-act"), name = b.getAttribute("data-name"), call = null;
+    var row = rows.filter(function (r) { return r.name === name; })[0];
+    if (act === "all") rows.forEach(function (r) { if (r.old && !r.keep) picked[r.name] = true; });
+    if (act === "one") call = api.start([name]);
+    if (act === "selected") {
+      var names = rows.filter(function (r) { return r.old && picked[r.name]; }).map(function (r) { return r.name; });
+      picked = {};
+      if (names.length) call = api.start(names);
+    }
+    if (act === "unqueue") call = api.unqueue(name);
+    if (act === "keep") call = api.set_keep(name, !row.keep);
+    if (act === "delete") {
+      if (armed !== name) { armed = name; setTimeout(function () { if (armed === name) { armed = ""; render(); } }, 4000); }
+      else {
+        armed = "";
+        call = api.delete_old(name === "*" ? rows.filter(function (r) { return r.backup; }).map(function (r) { return r.name; }) : [name]);
+      }
+    }
+    if (call) call.then(function () { refresh(true); }); else render();
+  });
+  $("btn-primary").addEventListener("click", function () {
+    if (step < 2) { step += 1; pane.scrollTop = 0; render(); } else if (api) api.continue_app();
+  });
+  $("btn-later").addEventListener("click", function () { if (api) api.continue_app(); });
+  $("close").addEventListener("click", function () { if (api && !busy) api.exit_app(); });
+  var dragging = false;
+  Array.prototype.forEach.call(document.querySelectorAll(".drag-area"), function (el) {
+    el.addEventListener("mousedown", function (e) {
+      if (e.button === 0 && api && !e.target.closest("button")) { dragging = true; api.drag_begin(); }
+    });
+  });
+  window.addEventListener("mouseup", function () { if (dragging) { dragging = false; api.drag_end(); } });
+  function init() { api = window.pywebview.api; poll(); }
+  render();
+  if (window.pywebview && window.pywebview.api) init(); else window.addEventListener("pywebviewready", init);
+})();
+</script>
+</body>
+</html>

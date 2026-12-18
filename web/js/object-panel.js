@@ -658,7 +658,7 @@
       return;
     }
     App.JumpTime.jumpToTimestamp(anchor).then(function (ok) {
-      if (!ok) App.DrawingEngine.showHint("Can't jump — outside the available data range");
+      if (ok === false) App.DrawingEngine.showHint("Can't jump — outside the available data range");
     });
     // v39: also jump every visible companion multi-chart panel to this
     // object's anchor time, same as Home/End/Jump Time (SPACE) — see
@@ -681,6 +681,16 @@
   });
   dom.objectsPanelList.addEventListener("mouseleave", function () { setHoverFlash(null); });
   dom.objectsPanelList.addEventListener("dragstart", function () { setHoverFlash(null); });
+  // v240: right-click on an object row opens its Style panel at the mouse position
+  dom.objectsPanelList.addEventListener("contextmenu", function (e) {
+    var r = e.target.closest ? e.target.closest(".obj-row[data-obj-id]") : null;
+    if (!r) return;
+    var id = +r.dataset.objId, o = null;
+    for (var i = 0; i < App.drawObjects.length; i++) if (App.drawObjects[i].id === id) { o = App.drawObjects[i]; break; }
+    if (!o || !App.DrawingContextMenu) return;
+    e.preventDefault();
+    App.DrawingContextMenu.open(o, e.clientX, e.clientY, null);
+  });
 
   function refresh() {
     if (App.hoverFlashId != null && !App.drawObjects.some(function (x) { return x.id === App.hoverFlashId; })) setHoverFlash(null);  // v145

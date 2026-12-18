@@ -8,11 +8,16 @@ import threading
 import time
 from datetime import datetime
 
+import numpy as np
 import webview
 
 from logger_setup import current_log_path, SessionLogBuffer
 import candle_aggregator
+import candle_blocks as cb  # v221: aggregates over hot + compressed candles
 import candle_cache
+import virtual_tf  # v234
+import migrate_to_blocks  # v223
+import db_upgrade  # v228
 import symbol_manager
 import tick_store
 import ui_scale  # v104
@@ -40,6 +45,13 @@ _LIVE_OVERLAY_MAX_PER_TF = 512
 _ABOUT_MD_PATH = os.path.join(_RESOURCE_ROOT, "web", "About.md")
 
 
+def _empty_connection():
+    """v232: empty in-RAM database used while no symbol is selected."""
+    conn = sqlite3.connect(":memory:", check_same_thread=False, isolation_level=None)
+    candle_cache.ensure_schema(conn)
+    return conn
+
+
 def _open_readonly_connection(db_path):
     """(v57 Update 2) Open the read-only connection ChartBridge uses for
     every query the frontend triggers, with a page cache and mmap window
@@ -54,6 +66,8 @@ def _open_readonly_connection(db_path):
         conn.execute("PRAGMA cache_size = -40000")  # ~40 MB page cache
         conn.execute("PRAGMA mmap_size = 268435456")  # 256 MB memory-mapped I/O
         conn.execute("PRAGMA temp_store = MEMORY")
+        conn.execute("PRAGMA schema_version").fetchone()  # v230: creates -wal/-shm
+        tick_store.hide_wal_sidecars(str(db_path))
     except Exception:
         pass
     return conn
@@ -72,6 +86,28 @@ def _candles_to_dicts(candles, limit):
         }
         for c in candles
     ]
+
+
+def _pack_window(window):
+    """v229: lossless integer deltas; returns the input unchanged if that is not exact."""
+    rows = window["before"] + window["after"]
+    if not rows:
+        return window
+    values = np.array([(c["open"], c["high"], c["low"], c["close"]) for c in rows], dtype=np.float64)
+    for digits in range(9):
+        scale = 10 ** digits
+        scaled = np.rint(values * scale)
+        if np.array_equal(scaled / scale, values):
+            break
+    else:
+        return window
+    q = scaled.astype(np.int64)
+    out = np.empty((len(rows), 5), dtype=np.int64)
+    out[:, 0] = np.diff(np.array([c["time"] for c in rows], dtype=np.int64), prepend=0)
+    out[:, 1] = q[:, 0] - np.concatenate(([0], q[:-1, 3]))
+    out[:, 2:] = q[:, 1:] - q[:, :1]
+    return {"p": out.ravel().tolist(), "s": scale, "n": len(window["before"]),
+            "target_time": window["target_time"]}
 
 
 # ----------------------------------------------------------------------
@@ -390,7 +426,7 @@ class ChartBridge:
         self._backfill_cmd_queue = backfill_cmd_queue
         self._news = None  # v110: Economic News service, created on first use
 
-        self._conn = _open_readonly_connection(db_path)
+        self._conn = _open_readonly_connection(db_path) if db_path else _empty_connection()  # v232
 
         # v61.1: tiny in-RAM overlay of the newest live candles per timeframe,
         # fed by app.py's live-queue consumer (ingest_live_candles). It has its
@@ -398,6 +434,7 @@ class ChartBridge:
         # holding self._lock. Layout: {tf_seconds: {time_seconds: candle_dict}}.
         self._live_overlay = {}
         self._live_overlay_lock = threading.Lock()
+        self._vtf_want = None  # v238: virtual timeframes the sync process is told to push (None = not told yet)
         # V64: newest live ASK (display-only, RAM only, never persisted).
         self._live_ask = None
 
@@ -412,6 +449,7 @@ class ChartBridge:
             "symbols": list(self._symbol_list),
             "cached_symbols": list(self.get_cached_symbols()),
             "timeframes_seconds": list(CHART_TIMEFRAMES_SECONDS),
+            "virtual_timeframes_seconds": list(virtual_tf.VIRTUAL_TIMEFRAMES),  # v234
             "initial_candles": self._n_initial(),
             "lazy_load_chunk": self._n_chunk(),
         }
@@ -455,7 +493,7 @@ class ChartBridge:
         """
         with self._lock:
             self._conn.close()
-            self._conn = _open_readonly_connection(db_path)
+            self._conn = _open_readonly_connection(db_path) if db_path else _empty_connection()  # v232
             self._db_path = db_path
             self._server = server
             self._symbol = symbol
@@ -497,7 +535,7 @@ class ChartBridge:
 
     def get_market_profile(self, start, end, lo=None, hi=None, levels=8):
         """v131: TPO counts for [start, end) seconds, split into `levels` equal price bands lo..hi (index 0 = lowest).
-        A 1s candle counts once in every band its low..high touches. Counted in SQL (no row transfer); only the live
+        A 1s candle counts once in every band its low..high touches. v221: counted by candle_blocks (hot + compressed); only the live
         tail not yet flushed (overlay) is counted in Python.
         v132: up to 100 bands (was 32); counted with per-candle first/last band + grouped SQL (cost no longer grows
         with the band count); lo/hi = None -> the range's own Low/High (Ruler profile), returned as "lo"/"hi"."""
@@ -517,19 +555,17 @@ class ChartBridge:
         db_end_ms = end * 1000 if ov_ms is None else ov_ms
         tail = []
         try:
-            with self._lock:
+            # v221: one read snapshot, so the tail, Low/High and counts all see the same candles.
+            with self._lock, cb.snapshot(self._conn):
                 if ov_ms is not None:
-                    rows = {b // 1000: (l, h) for b, l, h in self._conn.execute(
-                        "SELECT bucket_start_ms, low, high FROM candles_1s WHERE bucket_start_ms >= ? AND bucket_start_ms < ?",
-                        (ov_ms, end * 1000))}
+                    rows = {c.bucket_start_ms // 1000: (c.low, c.high)
+                            for c in cb.read_range(self._conn, 1, ov_ms, end * 1000 - 1)}
                     rows.update(ov)
                     tail = list(rows.values())
                 if lo is None or hi is None:  # v132: Ruler range -> its own Low/High
                     mn = mx = None
                     if db_end_ms > start * 1000:
-                        mn, mx = self._conn.execute(
-                            "SELECT MIN(low), MAX(high) FROM candles_1s WHERE bucket_start_ms >= ? AND bucket_start_ms < ?",
-                            (start * 1000, db_end_ms)).fetchone()
+                        mn, mx = cb.range_high_low(self._conn, start * 1000, db_end_ms)
                     for l, h in tail:
                         mn = l if mn is None else min(mn, l)
                         mx = h if mx is None else max(mx, h)
@@ -542,19 +578,11 @@ class ChartBridge:
                 if step <= 0:  # flat range: every candle touching lo counts in every band
                     cnt = 0
                     if db_end_ms > start * 1000:
-                        cnt = self._conn.execute(
-                            "SELECT COUNT(*) FROM candles_1s WHERE bucket_start_ms >= ? AND bucket_start_ms < ? AND low <= ? AND high >= ?",
-                            (start * 1000, db_end_ms, lo, lo)).fetchone()[0] or 0
+                        cnt = cb.profile_flat_count(self._conn, start * 1000, db_end_ms, lo)
                     cnt += sum(1 for l, h in tail if l <= lo <= h)
                     return {"c": [int(cnt)] * n, "lo": lo, "hi": hi}
                 if db_end_ms > start * 1000:
-                    q = ("SELECT MAX(0, CAST(a AS INT) + (a > CAST(a AS INT)) - 1) AS i0, "
-                         "MAX(0, MIN(?, CAST(b AS INT))) AS i1, COUNT(*) FROM "
-                         "(SELECT (low - ?) / ? - 1e-9 AS a, (high - ?) / ? + 1e-9 AS b FROM candles_1s "
-                         "WHERE bucket_start_ms >= ? AND bucket_start_ms < ?) GROUP BY i0, i1")
-                    for i0, i1, c in self._conn.execute(q, (n - 1, lo, step, lo, step, start * 1000, db_end_ms)):
-                        first[min(int(i0), n - 1)] += c
-                        last[int(i1)] += c
+                    first, last = cb.profile_first_last(self._conn, start * 1000, db_end_ms, lo, step, n)
                 for l, h in tail:
                     a = (l - lo) / step - 1e-9; b = (h - lo) / step + 1e-9  # 1e-9: edge ties count in both bands
                     i0 = max(0, int(a) + (1 if a > int(a) else 0) - 1)
@@ -587,9 +615,7 @@ class ChartBridge:
             ov = [(c["low"], c["high"]) for t, c in per_tf.items() if start <= t <= end] if per_tf else []
         try:
             with self._lock:
-                mn, mx = self._conn.execute(
-                    "SELECT MIN(low), MAX(high) FROM candles_1s WHERE bucket_start_ms >= ? AND bucket_start_ms < ?",
-                    (start * 1000, (end + 1) * 1000)).fetchone()
+                mn, mx = cb.range_high_low(self._conn, start * 1000, (end + 1) * 1000)  # v221
         except Exception as e:
             self._logger.warning(f"get_range_hl: failed: {e}")
             return None
@@ -619,25 +645,9 @@ class ChartBridge:
         best = None  # (rank, second); smaller rank wins, ties -> earlier second
         try:
             with self._lock:
-                q = self._conn.execute
-                if mode == "hi":
-                    r = q("SELECT bucket_start_ms, high FROM candles_1s WHERE bucket_start_ms >= ? AND bucket_start_ms < ? "
-                          "ORDER BY high DESC, bucket_start_ms LIMIT 1", (a, b)).fetchone()
-                    if r: best = (-r[1], r[0] // 1000)
-                elif mode == "lo":
-                    r = q("SELECT bucket_start_ms, low FROM candles_1s WHERE bucket_start_ms >= ? AND bucket_start_ms < ? "
-                          "ORDER BY low, bucket_start_ms LIMIT 1", (a, b)).fetchone()
-                    if r: best = (r[1], r[0] // 1000)
-                else:
-                    r = q("SELECT bucket_start_ms FROM candles_1s WHERE bucket_start_ms >= ? AND bucket_start_ms < ? "
-                          "AND low <= ? AND high >= ? ORDER BY bucket_start_ms LIMIT 1",
-                          (a, b, price + eps, price - eps)).fetchone()
-                    if r: best = (0.0, r[0] // 1000)
-                    else:
-                        r = q("SELECT bucket_start_ms, CASE WHEN low > ? THEN low - ? ELSE ? - high END AS d FROM candles_1s "
-                              "WHERE bucket_start_ms >= ? AND bucket_start_ms < ? ORDER BY d, bucket_start_ms LIMIT 1",
-                              (price, price, price, a, b)).fetchone()
-                        if r: best = (r[1], r[0] // 1000)
+                r = cb.find_point(self._conn, a, b, price, mode, eps)  # v221: (rank, bucket_ms)
+                if r:
+                    best = (r[0], r[1] // 1000)
         except Exception as e:
             self._logger.warning(f"find_point_time: failed: {e}")
             return None
@@ -725,6 +735,8 @@ class ChartBridge:
                         continue
                     if not candles:
                         continue
+                    if self._vtf_want is not None and tf in virtual_tf.VIRTUAL_BASE and tf not in self._vtf_want:
+                        continue  # v238: late push of a timeframe nobody shows any more
                     per_tf = self._live_overlay.setdefault(tf, {})
                     for c in candles:
                         per_tf[int(c["time"])] = c
@@ -775,7 +787,7 @@ class ChartBridge:
     # v113: News tab filters survive restarts (small JSON file next to the other app settings)
     def _news_filters_file(self):
         p = getattr(self, "_news_filters_path", None)
-        return p or os.path.join(os.path.dirname(os.path.abspath(self._db_path)), "news_filters.json")
+        return p or os.path.join((os.path.dirname(os.path.abspath(self._db_path)) if self._db_path else os.path.abspath(OUTPUT_DIR)), "news_filters.json")
 
     def get_news_filters(self):
         try:
@@ -930,30 +942,16 @@ class ChartBridge:
                             self._conn, tf, self._n_initial()
                         )
                     else:
-                        lower_ms = (int(after_time) + tf) * 1000
-                        if candle_cache.has_direct_table(tf):
-                            candles = candle_cache.load_cached_candles_direct(
-                                self._conn, tf, time_from_ms=lower_ms
-                            ) or []
-                        else:
-                            last_cached = candle_cache.get_last_cached_bucket_start_ms(self._conn)
-                            if last_cached is None or lower_ms > last_cached:
-                                candles = []
-                            else:
-                                base_1s = candle_cache.load_cached_1s_candles(
-                                    self._conn, time_from_ms=lower_ms, time_to_ms=last_cached
-                                )
-                                candles = (
-                                    base_1s if tf == 1
-                                    else candle_aggregator.merge_candles(
-                                        base_1s, base_bucket_ms=1000, factor=tf
-                                    )
-                                )
-                                candles = [c for c in candles if c.bucket_start_ms >= lower_ms]
+                        lower_ms = virtual_tf.bend_ms(tf, int(after_time) * 1000)  # v234 (== (after+tf)*1000 for fixed tf)
+                        # v234: stored timeframes read their table; any other one
+                        # (virtual) is merged from its base inside candle_blocks.
+                        candles = candle_cache.build_candles_from_cache(
+                            self._conn, tf, time_from_ms=lower_ms
+                        )
                 except Exception as e:
                     self._logger.warning(f"get_candles_after: failed to build {tf}s candles: {e}")
                     candles = []
-                min_time = None if after_time is None else int(after_time) + tf
+                min_time = None if after_time is None else virtual_tf.bend_ms(tf, int(after_time) * 1000) // 1000
                 result[str(tf)] = self._merge_live_overlay(
                     tf, _candles_to_dicts(candles, None),
                     limit=self._n_initial() if after_time is None else None,
@@ -1021,11 +1019,12 @@ class ChartBridge:
         # overlay (seconds not yet flushed to SQLite, up to ~5s); otherwise
         # the next live push only carries 2 candles and 1s shows a 2-4s gap.
         try:
-            last_cached_ms = candle_cache.get_last_cached_bucket_start_ms(self._conn)
+            with self._lock:  # v221: never share another thread's read snapshot
+                last_cached_ms = candle_cache.get_last_cached_bucket_start_ms(self._conn)
             tf_ms = timeframe_seconds * 1000
             edge = before + after
             if edge and (last_cached_ms is None or
-                         edge[-1]["time"] * 1000 >= (last_cached_ms // tf_ms) * tf_ms):
+                         edge[-1]["time"] * 1000 >= virtual_tf.bstart_ms(timeframe_seconds, last_cached_ms)):
                 merged = self._merge_live_overlay(timeframe_seconds, edge)
                 if merged is not edge and target is not None:
                     target_s = int(target) // 1000  # target_time is ms
@@ -1034,6 +1033,10 @@ class ChartBridge:
         except Exception as e:
             self._logger.debug(f"get_history_window: live overlay merge skipped: {e}")
         return {"before": before, "after": after, "target_time": target}
+
+    def get_history_window_packed(self, timeframe_seconds, target_time, limit=None):
+        """v229: get_history_window() as compact integers (pywebview eval()s every reply)."""
+        return _pack_window(self.get_history_window(timeframe_seconds, target_time, limit))
 
     def get_history_page_after(self, timeframe_seconds, after_time, limit=None):
         """Return up to ``limit`` candles strictly newer than ``after_time``.
@@ -1074,7 +1077,7 @@ class ChartBridge:
             if last_cached_ms is None:
                 is_latest = not payload
             else:
-                latest_bucket_ms = (last_cached_ms // (timeframe_seconds * 1000)) * (timeframe_seconds * 1000)
+                latest_bucket_ms = virtual_tf.bstart_ms(timeframe_seconds, last_cached_ms)
                 is_latest = bool(payload) and payload[-1]["time"] * 1000 >= latest_bucket_ms
         # V78: same live-overlay seam fix as get_history_window().
         if is_latest or not payload:
@@ -1118,7 +1121,7 @@ class ChartBridge:
                 is_oldest = not payload
             else:
                 bucket_ms = timeframe_seconds * 1000
-                first_output_ms = (first_cached_ms // bucket_ms) * bucket_ms
+                first_output_ms = virtual_tf.bstart_ms(timeframe_seconds, first_cached_ms)
                 is_oldest = payload[0]["time"] * 1000 <= first_output_ms
         return {"candles": payload, "is_oldest": is_oldest}
 
@@ -1372,6 +1375,26 @@ class ChartBridge:
             return self._canvas_settings_store.save_journal_text_size(size)
         except Exception as e:
             self._logger.warning(f"save_journal_text_size: failed: {e}")
+            return False
+
+    # ---- v244: Journal checklist presets ----
+    def get_journal_checklists(self):
+        """Saved checklist presets ({"next", "items"}) or None."""
+        if self._canvas_settings_store is None:
+            return None
+        try:
+            return self._canvas_settings_store.load_journal_checklists()
+        except Exception as e:
+            self._logger.warning(f"get_journal_checklists: failed: {e}")
+            return None
+
+    def save_journal_checklists(self, data):
+        if self._canvas_settings_store is None:
+            return False
+        try:
+            return self._canvas_settings_store.save_journal_checklists(data)
+        except Exception as e:
+            self._logger.warning(f"save_journal_checklists: failed: {e}")
             return False
 
     # ---- v104: interface scale (native WebView2 zoom) ----------------------
@@ -1759,6 +1782,22 @@ class ChartBridge:
             return None
 
     # ---- v38.1: Market Data Overview modal ---------------------------------
+    def get_legacy_backups(self):
+        """v223: size of the old-format backups left by the conversion."""
+        files = migrate_to_blocks.list_backups(OUTPUT_DIR)
+        return {"count": len(files), "bytes": sum(size for _, size in files),
+                "kept": len(db_upgrade.load_keep(OUTPUT_DIR))}  # v228
+
+    def reset_db_upgrade_reminder(self):
+        """v228: ask about the databases kept in the old format again."""
+        db_upgrade.save_keep(OUTPUT_DIR, [])
+        return True
+
+    def delete_legacy_backups(self):
+        """v223: only called after the user's confirming click."""
+        count, freed = migrate_to_blocks.delete_backups(OUTPUT_DIR, self._logger)
+        return {"count": count, "bytes": freed}
+
     def get_db_overview(self):
         """Return the oldest and newest available 1-second candle times for
         Market Data Overview (the frontend derives the "days of history"
@@ -1770,7 +1809,8 @@ class ChartBridge:
         indexed MIN(bucket_start_ms) lookup.
         """
         try:
-            oldest_time, newest_time = candle_cache.get_history_bounds_from_cache(self._conn, 1)
+            with self._lock:  # v221
+                oldest_time, newest_time = candle_cache.get_history_bounds_from_cache(self._conn, 1)
         except Exception as e:
             self._logger.warning(f"get_db_overview: failed to read oldest/newest bucket: {e}")
             oldest_time, newest_time = None, None
@@ -1866,7 +1906,7 @@ class ChartBridge:
         Returns {"ok": True} once the request is queued, or
         {"ok": False} if there's no command queue to send it on (e.g. an
         embedder that didn't wire one up) or the days list is empty."""
-        if self._backfill_cmd_queue is None:
+        if self._backfill_cmd_queue is None or not self._symbol:  # v232: nothing may be queued without a symbol
             self._logger.warning("start_backfill: no backfill command queue is configured; ignoring request.")
             return {"ok": False}
         try:
@@ -1896,7 +1936,7 @@ class ChartBridge:
             def push(js):
                 if self._window is not None:
                     self._window.evaluate_js(js)
-            self._news = NewsService(os.path.dirname(os.path.abspath(self._db_path)), self._logger, push)
+            self._news = NewsService((os.path.dirname(os.path.abspath(self._db_path)) if self._db_path else os.path.abspath(OUTPUT_DIR)), self._logger, push)
         return self._news
 
     def get_news_overview(self, year=0):
@@ -2032,12 +2072,24 @@ class ChartBridge:
             cmd.setdefault("symbol", self._symbol)
         return self._enqueue_trade_cmd(cmd)
 
+    def set_live_virtual_timeframes(self, tfs):
+        """v235: tell the sync process which virtual timeframes are on screen, so it only folds those live."""
+        try:
+            want = sorted({int(t) for t in (tfs or []) if int(t) in virtual_tf.VIRTUAL_BASE})
+        except (TypeError, ValueError):
+            return {"ok": False}
+        with self._live_overlay_lock:  # v238: an unfed overlay goes stale and would beat fresher cache rows when shown again
+            self._vtf_want = set(want)
+            for vtf in [t for t in self._live_overlay if t in virtual_tf.VIRTUAL_BASE and t not in want]:
+                del self._live_overlay[vtf]
+        return self._enqueue_trade_cmd({"type": "vtf_live", "tfs": want})
+
     def request_trade_history(self, period="week"):
         period = period if period in ("today", "week", "month") else "week"
         return self._enqueue_trade_cmd({"type": "trade_history_request", "period": period})
 
     def _enqueue_trade_cmd(self, cmd):
-        if self._backfill_cmd_queue is None:
+        if self._backfill_cmd_queue is None or not self._symbol:  # v232: nothing may be queued without a symbol
             return {"ok": False}
         try:
             self._backfill_cmd_queue.put_nowait(cmd)
@@ -2062,7 +2114,7 @@ class ChartBridge:
         well-formed "YYYY-MM-DD" string, or it isn't strictly older than
         the currently cached oldest data (mirrors the frontend's own check
         mark visibility rule, so a stale/tampered call can't slip through)."""
-        if self._backfill_cmd_queue is None:
+        if self._backfill_cmd_queue is None or not self._symbol:  # v232: nothing may be queued without a symbol
             self._logger.warning("start_extend: no backfill command queue is configured; ignoring request.")
             return {"ok": False}
         try:

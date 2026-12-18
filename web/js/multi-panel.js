@@ -112,6 +112,9 @@
   // "1m"/"5m"/"15m"/"1h" style labels for the new minute/hour timeframes,
   // and the same plain "Ns" labels for the sub-minute ones as before.
   function formatTfLabel(tf) {
+    if (tf === 604800) return "1w";  // v234
+    if (tf === 2592000) return "1M";  // v234
+    if (tf === 86400) return "1D";
     if (tf % 3600 === 0) return (tf / 3600) + "h";
     if (tf % 60 === 0) return (tf / 60) + "m";
     return tf + "s";
@@ -481,6 +484,15 @@
     }
     panel.updateTfUI = updateTfUI;
     panel.buildTfList = buildTfList;
+    // v234: "+" row of virtual timeframes for this panel's picker
+    if (App.VirtualTf) {
+      App.VirtualTf.decorate(tfWrap, function () { return panel.tf; });
+      App.VirtualTf.onChange(function () {
+        if (!tfWrap.isConnected || !App.TIMEFRAMES || !App.TIMEFRAMES.length) return;
+        buildTfList();
+      }, tfWrap);
+      panel._tfWrap = tfWrap;  // v238: released in destroyCompanionPanel
+    }
 
     // App.TIMEFRAMES is filled asynchronously (get_config()) and may not be
     // populated yet the moment a panel is first created. Poll briefly
@@ -670,6 +682,7 @@
     panel.tf = tf;
     saveTf(panel.index, tf);  // v151
     panel.updateTfUI();
+    if (App.VirtualTf && App.VirtualTf.refresh) App.VirtualTf.refresh();  // v235: its timeframe must stay in the shared row
     panel.replayBuilding = null;
     if (!App.replayActive) {
       panel.window = null;
@@ -991,7 +1004,7 @@
   function feedCompanionReplayCandle(panel, c) {
     if (panel.tf === null || !panel.series) return;
     var tf = panel.tf;
-    var bucket = Math.floor(c.time / tf) * tf;
+    var bucket = App.tfBucket(c.time, tf);
 
     // The replay aggregate is global to the panel, not to the currently
     // visible partition. This lets playback continue while the user inspects
@@ -1185,8 +1198,22 @@
       if (!bounds || bounds.first_time === null || bounds.last_time === null) return;
       var clamped = ts === null ? Number(bounds.last_time) : Math.max(Number(bounds.first_time), Math.min(Number(bounds.last_time), ts));
       if (App.replayActive && App.ReplayBar) { var rcp = Number(App.ReplayBar.getReplayPointTime()); if (isFinite(rcp)) clamped = Math.min(clamped, rcp); }  // v133
-      var target = Math.floor(clamped / tf) * tf;
-      return window.pywebview.api.get_history_window(tf, target, App.LAZY_LOAD_CHUNK).then(function (payload) {
+      var target = App.tfBucket(clamped, tf);
+      // v229: target already on the panel -> only move the view.
+      var reuseKey = tf + ":" + App.HistoryCache.epoch();
+      if (!place && !App.replayActive && panel.reuseKey === reuseKey) {
+        var shown = panel.chart.timeScale().getVisibleLogicalRange();
+        var width = bars > 0 ? bars : (shown ? shown.to - shown.from : 0);
+        var at = App.HistoryCache.loadedIndex(panel.candles, panel.window, target, width);
+        if (at >= 0) {
+          panel.loadingDirection = null;
+          if (panel.setAutoFit) panel.setAutoFit(true);
+          var left = Math.max(0, at - width / 2);
+          panel.chart.timeScale().setVisibleLogicalRange({ from: left, to: left + width });
+          return;
+        }
+      }
+      return App.HistoryCache.load(panel, tf, target, App.LAZY_LOAD_CHUNK, bounds.last_time).then(function (payload) {
         // v133: in Replay the window is clipped to the playhead first.
         var pb = payload && Array.isArray(payload.before) ? payload.before : [], pa = payload && Array.isArray(payload.after) ? payload.after : [];
         if (!App.replayActive || !App.ReplayBar || !App.ReplayBar.clipJump) return { before: pb, after: pa, rp: null };
@@ -1202,6 +1229,7 @@
         });
         if (pr.rp) { panel.window.rightIsLive = false; panel.window.rightIsReplay = !!pr.rp.reached; panel.replayCutoff = pr.rp.cp; }  // v133
         panel.candles = App.SlidingWindow.combineRender(panel.window);
+        panel.reuseKey = App.replayActive ? null : reuseKey;  // v229
         panel.edgeLoadArmed.older = true;
         panel.edgeLoadArmed.newer = true;
         panel.loadingDirection = null;
@@ -1489,6 +1517,8 @@
     if (panel._onDocumentClickCloseList) {
       document.removeEventListener("click", panel._onDocumentClickCloseList);
     }
+    if (panel._tfWrap && App.VirtualTf && App.VirtualTf.release) App.VirtualTf.release(panel._tfWrap);  // v238
+    panel._tfWrap = null;
     if (panel.chart && panel.chart.remove) {
       try { panel.chart.remove(); } catch (e) { /* already torn down */ }
     }

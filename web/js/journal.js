@@ -19,6 +19,10 @@
   if (!JE) return;
 
   var journals = [], curId = null, nextId = 1, loaded = false, loadedSymbol = "";
+  // v241: gen changes on every exit (late answers of an earlier session are ignored); ioChain = saves still running (a re-entry reads only after they finish)
+  var gen = 0, ioChain = Promise.resolve();
+  function trackIO(p) { if (p && typeof p.then === "function") ioChain = ioChain.then(function () { return p; }).then(null, function () { /* ignore */ }); }
+  function afterIO(fn) { ioChain.then(fn); }
   var scratch = [];            // objects drawn while no journal is selected -> become a new journal
   var known = {};              // object ids of the current journal (to spot new / deleted ones)
   var flashKey = null, flashTimer = null;
@@ -89,15 +93,18 @@
     clearTimeout(saveTimer);
     if (!loaded || !window.pywebview || !window.pywebview.api || !window.pywebview.api.save_journals) return;
     syncHtml();
-    try { window.pywebview.api.save_journals(payload(), loadedSymbol); } catch (e) { /* ignore */ }
+    try { trackIO(window.pywebview.api.save_journals(payload(), loadedSymbol)); } catch (e) { /* ignore */ }   // v241: tracked
   }
   var rewho = null;   // v141: the author list that was open before a symbol switch (page reload)
   window.addEventListener("beforeunload", function () { if (App.journalMode) { flush(); try { sessionStorage.setItem("jnWho", who); } catch (e) { /* ignore */ } } });
   function load(cb) {
     if (loaded) { cb(); return; }
+    var g = gen;   // v241
     function go() {
+      if (g !== gen) return;
       loadedSymbol = symbolNow();
       window.pywebview.api.get_journals().then(function (r) {
+        if (g !== gen) return;   // v241: closed meanwhile
         var P = App.DrawingPersistence;
         journals = ((r && r.journals) || []).map(function (j) {
           if (j && j.fm === 2) return fromStored(j, P);   // v211
@@ -106,9 +113,9 @@
         });
         journals.forEach(function (j) { if (j.id >= nextId) nextId = j.id + 1; bumpObjectIds(j); });
         loaded = true; cb();
-      }).catch(function () { loaded = true; cb(); });
+      }).catch(function () { if (g !== gen) return; loaded = true; cb(); });
     }
-    if (window.pywebview && window.pywebview.api && window.pywebview.api.get_journals) go();
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.get_journals) afterIO(go);
     else { loaded = true; cb(); }
   }
   function fromStored(j, P) {   // v211: stored model -> runtime journal (the editor still gets its HTML)
@@ -175,6 +182,7 @@
     toCursor(); resetSelection(); ptLinesClear();
     App.drawObjects = App.journalStash; App.journalStash = null; App.journalMode = false;
     scratch = [];
+    release();   // v241
     document.body.classList.remove("jm", "jn-rom");
     toggle.classList.remove("active");
     panel.classList.remove("open");
@@ -235,12 +243,14 @@
   function loadOthers(cb) {   // v141: journals of the other symbols (read once per Journal Mode entry)
     var api = window.pywebview && window.pywebview.api;
     if (!api || !api.get_other_journals) return;
-    api.get_other_journals().then(function (r) {
+    var g = gen;   // v241
+    afterIO(function () { if (g === gen) api.get_other_journals().then(function (r) {
+      if (g !== gen) return;
       otherMine = ((r && r.others) || []).filter(function (o) { return o && typeof o.s === "string" && Array.isArray(o.t) && o.t.length; })
         .map(function (o) { return { s: o.s, t: o.t.slice().sort(function (a, b) { return b - a; }) }; })
         .sort(function (a, b) { return a.s.toLowerCase() < b.s.toLowerCase() ? -1 : 1; });
       cb();
-    }).catch(function () { /* ignore */ });
+    }).catch(function () { /* ignore */ }); });
   }
   function authorCount(aid) { var n = 0; SH.list.forEach(function (e) { if (e.author === aid) n++; }); return n; }
   function authorLabel(aid) { return aid === "mine" ? "Mine" : authorName(aid); }
@@ -1120,7 +1130,7 @@
     var api = window.pywebview && window.pywebview.api, jid = curId;
     if (!api || !api.find_point_time || !(tf > 1) || !c) return;
     var mode = price >= c.high ? "hi" : price <= c.low ? "lo" : "mid", q = xyOf(key);
-    api.find_point_time(c.time, c.time + tf - 1, price, mode).then(function (t) {
+    api.find_point_time(c.time, (App.tfNext ? App.tfNext(c.time, tf) : c.time + tf) - 1, price, mode).then(function (t) {
       var j = cur(); if (!t || t === q.ts || curId !== jid || !j || j.pts.indexOf(key) < 0) return;   // moved / deleted meanwhile
       var f = key.split(":"), nk = mkKey(t, price, f[3], f[4] || 0);
       movePt(key, nk);
@@ -1252,6 +1262,24 @@
   // ---------------------------------------------------------------- trade history
   // v193: Trade History is a per-journal-view option: always off in the journal list; inside a journal it keeps the user's choice
   // (remembered per mode, default: on in Replay, off otherwise)
+  // v241: nothing of Journal Mode stays in RAM after it is closed. Everything is written to disk FIRST (own journals by flush() above,
+  // imported list / authors / read marks at once instead of after their 400 ms delay); the data is dropped only if the save API exists.
+  function release() {
+    var api = window.pywebview && window.pywebview.api;
+    var canDrop = !loaded || !!(api && api.save_journals);   // own journals can only be dropped if flush() could really save them
+    if (impTimer !== null) impSaveNow();
+    if (readTimer !== null) readSaveNow();
+    gen++;   // late answers (load / share / import / trades) of this session are ignored from now on
+    if (!canDrop) return;   // nothing could be saved -> keep the data
+    clearTimeout(tradeDebounce); tradeDebounce = null; clearTimeout(saveTimer); saveTimer = null; clearTimeout(backT); clearTimeout(foldT); clearInterval(flashTimer); flashTimer = null;
+    journals = []; curId = null; loaded = false; loadedSymbol = ""; known = {}; scratch = [];
+    trades = {}; tradeRanges = []; tradePending = {}; openLive = []; txSet = {}; entMemo = null;
+    SH.author = ""; SH.authors = {}; SH.list = []; SH.read = {}; SH.ready = false;
+    impRT = {}; impVer++; idxM = {}; idxV = -1; lineC = null; otherMine = []; impStat = null; pendingOld = null; pendingCont = null; impDirtyL = false;
+    ptKeys = []; lastR = null; hoverP = null; dragP = null; selPts = {}; armedId = null; backId = null; hlSig = "";
+    JE.load(null);   // empties the editor and its undo history
+    treeEl.textContent = ""; menuEl.textContent = ""; menuOpen = false; panel.classList.remove("reading");
+  }
   var trPref = { real: null, replay: null };
   function trWant() { return !!App.journalMode && panel.classList.contains("reading") && (trPref[App.replayActive ? "replay" : "real"] !== null ? trPref[App.replayActive ? "replay" : "real"] : !!App.replayActive); }
   function applyTrades() {
@@ -1281,7 +1309,7 @@
     }, 350);
   }
   window.onJournalTrades = function (d) {
-    if (!d) return;
+    if (!d || !App.journalMode) return;   // v241: an answer that arrives after the mode was closed is dropped
     if (d.open) {   // v138: open trades; one that vanished has closed -> reload the closed trades of the view
       var was = {}, ch = d.open.length !== openLive.length;
       openLive.forEach(function (t) { was[t.position_id] = 1; });
@@ -1435,7 +1463,7 @@
     }
     var out = { author: r.author, uid: r.uid, ver: ver, exp: exp, sym: r.sym, ts: ts, text: text, pts: pts, tr: tr, objs: objs };
     if (r.ln !== undefined) {   // v176: [line, heading level, section end]
-      if (!Array.isArray(r.ln) || r.ln.length > 4000 || !r.ln.every(function (a) { return Array.isArray(a) && (a.length === 3 || (a.length === 4 && typeof a[3] === "string" && /^[bnx]?q?f?d?(w[12])?$/.test(a[3]))) && vI(a[0], 0, 200000) !== null && vI(a[1], 0, 2) !== null && vI(a[2], 0, 2) !== null; })) return null;
+      if (!Array.isArray(r.ln) || r.ln.length > 4000 || !r.ln.every(function (a) { return Array.isArray(a) && (a.length === 3 || (a.length >= 4 && a.length <= 14 && typeof a[3] === "string" && /^[A-Za-z0-9]{0,16}$/.test(a[3]))) && vI(a[0], 0, 200000) !== null && vI(a[1], 0, 2) !== null && vI(a[2], 0, 2) !== null; })) return null;
       out.ln = r.ln;
     }
     return out;
@@ -1447,7 +1475,9 @@
     if (SH.ready) { cb(); return; }
     var api = window.pywebview && window.pywebview.api;
     if (!api || !api.get_journal_share) { cb(); return; }
-    api.get_journal_share().then(function (r) {
+    var g = gen;   // v241
+    afterIO(function () { if (g === gen) api.get_journal_share().then(function (r) {
+      if (g !== gen) return;
       SH.author = r && typeof r.author === "string" && RE_ID8.test(r.author) ? r.author : "";
       var im = r && isO(r.imported) ? r.imported : {}, seen = {};
       SH.authors = {}; SH.list = []; SH.read = {};
@@ -1464,26 +1494,29 @@
         if (!SH.authors[b.author]) SH.authors[b.author] = { name: "", hide: false, map: {} };
       });
       SH.ready = true; impVer++; cb();
-    }).catch(function () { cb(); });
+    }).catch(function () { if (g === gen) cb(); }); });
   }
   function saveImp(listToo) {   // v210: names / hide / symbol map (authors.json, tiny) are saved apart from the journal list (listToo); a failed save is reported
     impVer++; if (listToo) impDirtyL = true;
     clearTimeout(impTimer);
-    impTimer = setTimeout(function () {
-      var api = window.pywebview && window.pywebview.api, L = impDirtyL; impDirtyL = false;
-      if (!SH.ready || !api) return;
-      function bad() { setHint("Could not save the imported journals - they may be lost after a restart."); }
-      try {
-        if (L && api.save_journal_imported) api.save_journal_imported({ version: 1, list: SH.list }).then(function (r) { if (r === false) bad(); }, bad);
-        if (api.save_journal_authors) api.save_journal_authors(SH.authors).then(function (r) { if (r === false) bad(); }, bad);
-      } catch (e) { bad(); }
-    }, 400);
+    impTimer = setTimeout(impSaveNow, 400);
+  }
+  function impSaveNow() {   // v241: also run at once on exit
+    clearTimeout(impTimer); impTimer = null;
+    var api = window.pywebview && window.pywebview.api, L = impDirtyL; impDirtyL = false;
+    if (!SH.ready || !api) return;
+    function bad() { setHint("Could not save the imported journals - they may be lost after a restart."); }
+    try {
+      if (L && api.save_journal_imported) trackIO(api.save_journal_imported({ version: 1, list: SH.list }).then(function (r) { if (r === false) bad(); }, bad));
+      if (api.save_journal_authors) trackIO(api.save_journal_authors(SH.authors).then(function (r) { if (r === false) bad(); }, bad));
+    } catch (e) { bad(); }
   }
   function impKey(e) { return "i:" + e.author + ":" + e.uid; }
   // v141: unread dot - an imported journal (or a newer version of one) the user has not opened yet. State = last opened version per journal, tiny file.
   var readTimer = null;
   function isUnread(e) { return (SH.read[impKey(e)] || 0) < e.ver; }
-  function markReadSave() { clearTimeout(readTimer); readTimer = setTimeout(function () { var api = window.pywebview && window.pywebview.api; if (SH.ready && api && api.save_journal_read) { try { api.save_journal_read(SH.read); } catch (x) { /* ignore */ } } }, 400); }
+  function markReadSave() { clearTimeout(readTimer); readTimer = setTimeout(readSaveNow, 400); }
+  function readSaveNow() { clearTimeout(readTimer); readTimer = null; var api = window.pywebview && window.pywebview.api; if (SH.ready && api && api.save_journal_read) { try { trackIO(api.save_journal_read(SH.read)); } catch (x) { /* ignore */ } } }   // v241: also run at once on exit
   function markRead(key) {
     var e = entByKey(key); if (!e || !isUnread(e)) return;
     SH.read[key] = e.ver;
@@ -1634,7 +1667,7 @@
     var text = toSegs(d, ptIx, objIx, trIx);
     d.querySelectorAll(":scope > div").forEach(function (e, i) {   // v176: line attributes
       var h = +e.getAttribute("data-h") || 0, en = +e.getAttribute("data-end") || 0, g = function (k) { return e.getAttribute("data-" + k); };
-      var x = (g("l") || "") + (g("q") ? "q" : "") + (g("fa") ? "f" : "") + (g("hr") ? "d" : "") + (g("was") ? "w" + g("was") : "");
+      var x = (g("l") || "") + (g("q") ? "q" : "") + (g("fa") ? "f" : "") + (g("hr") ? "d" : "") + (g("done") ? "k" : "") + (g("was") ? "w" + g("was") : "");
       if (x) ln.push([i, h, en, x]); else if (h || en) ln.push([i, h, en]);
     });
     return { text: text, ln: ln };
@@ -1650,7 +1683,8 @@
     });
     var at = [];   // v176: line attributes
     lnA.forEach(function (a) { while (ls.length <= a[0] && ls.length < 4000) ls.push(""); at[a[0]] = (a[1] ? ' data-h="' + a[1] + '"' : "") + (a[2] ? ' data-end="' + a[2] + '"' : "");
-      var m = /^([bnx]?)(q?)(f?)(d?)(?:w([12]))?$/.exec(a[3] || "") || []; at[a[0]] += (m[1] ? ' data-l="' + m[1] + '"' : "") + (m[2] ? ' data-q="1"' : "") + (m[3] ? ' data-fa="1"' : "") + (m[4] ? ' data-hr="1"' : "") + (m[5] ? ' data-was="' + m[5] + '"' : ""); });
+      var cd = String(a[3] || ""), w2 = /w([12])/.exec(cd), rs = cd.replace(/w\d?/, ""), lt = /[bnxc]/.exec(rs), m = [0, lt ? lt[0] : "", rs.indexOf("q") >= 0 ? "q" : "", rs.indexOf("f") >= 0 ? "f" : "", rs.indexOf("d") >= 0 ? "d" : "", rs.indexOf("k") >= 0 ? "k" : "", w2 ? w2[1] : ""]; at[a[0]] +=   // v244: unknown letters are skipped
+      (m[1] ? ' data-l="' + m[1] + '"' : "") + (m[2] ? ' data-q="1"' : "") + (m[3] ? ' data-fa="1"' : "") + (m[4] ? ' data-hr="1"' : "") + (m[5] ? ' data-done="1"' : "") + (m[6] ? ' data-was="' + m[6] + '"' : ""); });
     return ls.length === 1 && !ls[0] && !at.length ? "" : ls.map(function (l, i) { return "<div" + (at[i] || "") + ">" + (l || "<br>") + "</div>"; }).join("");
   }
   function ptsToModel(j, T, own) {   // v211: the Points of a journal -> [{ t, p, n, c?, a?, tf? }] (tf = the own timeframe visibility; never exported)
@@ -1840,7 +1874,9 @@
     var list = Array.prototype.slice.call(files || [], 0, 20);
     if (!list.length) return;
     pendingOld = null; pendingCont = null;   // v210: an unanswered older-version question never blocks a new import
+    var ig = gen;   // v241
     shareLoad(function () {
+      if (ig !== gen) return;
       if (!SH.author) { setHint("Importing is not available right now."); return; }
       var batch = { asked: {}, declined: {} }, st = impStat = {};
       function fin() {   // v210: several files -> one summary line
@@ -1851,13 +1887,16 @@
         if (p.length) setHint(list.length + " files: " + p.join(", ") + ".");
       }
       (function next(i) {
+        if (ig !== gen) return;   // v241: Journal Mode was closed
         if (i >= list.length) { fin(); return; }
         var f = list[i];
         if (f.size > FILE_MAX) { stat("err"); setHint("\u201c" + f.name + "\u201d is too large to be a journal file."); next(i + 1); return; }
         f.text().then(function (t) {
+          if (ig !== gen) return;
           var r = parseFile(t);
           if (r.err) { stat("err"); setHint(r.err); next(i + 1); return; }
           askWriterName(r.b, batch, function (ok) {   // v140: first import from a writer -> ask what to call them
+            if (ig !== gen) return;
             if (ok && applyImport(r.b)) pendingCont = function () { next(i + 1); }; else next(i + 1);
           });
         }).catch(function () { stat("err"); setHint("Could not read the file."); next(i + 1); });

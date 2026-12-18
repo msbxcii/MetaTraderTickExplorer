@@ -40,7 +40,7 @@
   }
 
   function floorToTimeframe(ts, tf) {
-    return Math.floor(Number(ts) / tf) * tf;
+    return App.tfBucket(ts, tf);  // v234: weekly/monthly aware
   }
 
   // ---- v47.2 Update 2: Select-Date-style calendar (same UI/behavior as
@@ -253,7 +253,25 @@
       }
     }
 
-    return window.pywebview.api.get_history_window(tf, target, App.LAZY_LOAD_CHUNK).then(function (payload) {
+    // v229: target already on the chart -> only move the view (no fetch, no setData).
+    var reuseKey = tf + ":" + App.HistoryCache.epoch();
+    if (autoFit && !place && !App.replayActive && App.reuseKeyPrimary === reuseKey) {
+      var shown = App.chart.timeScale().getVisibleLogicalRange();
+      var width = bars > 0 ? bars : (shown ? shown.to - shown.from : 0);
+      var at = App.HistoryCache.loadedIndex(App.candlesByTf[tf], App.windowByTf[tf], target, width);
+      if (at >= 0) {
+        releaseJumpLock();
+        App.jumpTransactionActive = true;
+        if (App.ChartCore && App.ChartCore.setAutoFit) App.ChartCore.setAutoFit(true);
+        var left = Math.max(0, at - width / 2);
+        App.chart.timeScale().setVisibleLogicalRange({ from: left, to: left + width });
+        if (App.DrawingEngine && App.DrawingEngine.requestRender) App.DrawingEngine.requestRender();
+        requestAnimationFrame(function () { App.jumpTransactionActive = false; });
+        return Promise.resolve(true);
+      }
+    }
+
+    return App.HistoryCache.load("primary", tf, target, App.LAZY_LOAD_CHUNK, bounds.last_time).then(function (payload) {
       // v133: in Replay the window is clipped to the playhead first.
       if (!App.replayActive || !App.ReplayBar || !App.ReplayBar.clipJump || !payload) return [payload, null];
       var pb = Array.isArray(payload.before) ? payload.before : [], pa = Array.isArray(payload.after) ? payload.after : [];
@@ -264,7 +282,7 @@
       var payload = pr[0], rp = pr[1];
       if (requestGeneration !== App.historyGeneration || jumpGeneration !== App.jumpTimeRequestGeneration || App.currentTf !== tf) {
         releaseJumpLock();
-        return false;
+        return null;  // v229: superseded
       }
 
       var before = payload && Array.isArray(payload.before) ? payload.before : [];
@@ -283,6 +301,7 @@
       });
       if (rp) { w.rightIsLive = false; w.rightIsReplay = !!rp.reached; }  // v133
       App.windowByTf[tf] = w;
+      App.reuseKeyPrimary = App.replayActive ? null : reuseKey;  // v229
       App.candlesByTf[tf] = combinePartsForJump(tf);
       App.edgeLoadArmed.older = true;
       App.edgeLoadArmed.newer = true;
@@ -406,6 +425,7 @@
   // happens to be. Left as a named constant (rather than removing the
   // offset mechanism) in case a small look-ahead is ever wanted again.
   var JUMP_OFFSET_CANDLES = 0;
+  var jumpSeq = 0;  // v229
 
   // v33: jump straight to an arbitrary timestamp with no dialog involved —
   // used by the Object Tree panel to jump to a drawn object's anchor time
@@ -419,14 +439,16 @@
       return Promise.resolve(false);
     }
     var tf = App.currentTf;
+    var seq = ++jumpSeq;  // v229: a late bounds reply must not override a newer click
     return window.pywebview.api.get_history_bounds(tf).then(function (bounds) {
+      if (seq !== jumpSeq) return null;
       if (!bounds || bounds.first_time === null || bounds.last_time === null) return false;
       // The offset is applied here, once bounds for the CURRENT timeframe
       // are known, so it's always computed in the timeframe actually on
       // screen at jump time — not whatever timeframe the object's anchor
       // time was originally drawn on (objects store real, timeframe-
       // independent time; see drawing-engine.js's v14/v21 notes).
-      var offsetTs = ts + JUMP_OFFSET_CANDLES * tf;
+      var offsetTs = Math.floor(App.tfAdd(ts, JUMP_OFFSET_CANDLES, tf));   // v235
       // If the offset target overshoots the newest available data, clamp
       // to the last available time instead of silently failing the whole
       // jump — still lands as close to the intended spot as the data

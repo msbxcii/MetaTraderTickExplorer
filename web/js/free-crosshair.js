@@ -166,8 +166,8 @@
         if (arr[m].time <= t) { i = m; lo = m + 1; } else hi = m - 1;
       }
       var logical;
-      if (i < 0) logical = (t - arr[0].time) / tf;
-      else if (i >= n - 1) logical = (n - 1) + (t - arr[n - 1].time) / tf;
+      if (i < 0) logical = App.tfBars(arr[0].time, t, tf);   // v235
+      else if (i >= n - 1) logical = (n - 1) + App.tfBars(arr[n - 1].time, t, tf);
       else logical = i + (t - arr[i].time) / (arr[i + 1].time - arr[i].time);
       // v127: logicalToCoordinate() is only exact for whole indexes (a
       // fractional one gave null/snap -> line flickered); interpolate.
@@ -187,8 +187,8 @@
       if (!arr || !arr.length || !tf || !(srcTf < tf)) return t;
       var lo = 0, hi = arr.length - 1, i = -1;
       while (lo <= hi) { var m = (lo + hi) >> 1; if (arr[m].time <= t) { i = m; lo = m + 1; } else hi = m - 1; }
-      if (i < 0) return arr[0].time + Math.floor((t - arr[0].time) / tf) * tf;  // v129: before first bar
-      if (i === arr.length - 1) return arr[i].time + Math.floor((t - arr[i].time) / tf) * tf;  // v129: past live candle
+      if (i < 0) return App.tfAdd(arr[0].time, Math.floor(App.tfBars(arr[0].time, t, tf)), tf);  // v129: before first bar
+      if (i === arr.length - 1) return App.tfAdd(arr[i].time, Math.floor(App.tfBars(arr[i].time, t, tf)), tf);  // v129: past live candle
       return arr[i].time;
     }
 
@@ -282,7 +282,7 @@
     function nearestOpen(lg, arr, tf) {
       if (lg === null || !arr || !arr.length || !tf) return null;
       var j = Math.round(lg), n = arr.length;
-      return j < 0 ? arr[0].time + j * tf : j > n - 1 ? arr[n - 1].time + (j - (n - 1)) * tf : arr[j].time;
+      return j < 0 ? App.tfAdd(arr[0].time, j, tf) : j > n - 1 ? App.tfAdd(arr[n - 1].time, j - (n - 1), tf) : arr[j].time;
     }
     function broadcast(t, price, op, pf) {
       var stf = 0;
@@ -313,8 +313,8 @@
       lastLog = logical;  // v130
       var n = arr.length, i = Math.floor(logical), frac = logical - i;
       var t;
-      if (i < 0) t = arr[0].time + logical * tf;
-      else if (i >= n - 1) t = arr[n - 1].time + (logical - (n - 1)) * tf;
+      if (i < 0) t = App.tfAdd(arr[0].time, logical, tf);
+      else if (i >= n - 1) t = App.tfAdd(arr[n - 1].time, logical - (n - 1), tf);
       else {
         // interpolate inside the real gap to the next bar (handles
         // market-closed gaps without inventing times).
@@ -422,6 +422,11 @@
     function setNoCursor(on) { container.classList.toggle("fc-nocursor", !!on); }
     var offJ = false;   // v181: the mouse is over the Journal panel (it sits inside the chart container, so "pointerleave" never fires) -> no crosshair
     container.addEventListener("pointermove", function (e) {
+      var cd = getData && getData();  // v232: no candles loaded -> plain mouse pointer
+      if (!cd || !cd.candles || !cd.candles.length) {
+        if (pending) { pending = null; setNoCursor(false); hide(); if (mp) mp.hide(); clearHorz(); container._fcWasMagnet = false; broadcast(null); }
+        return;
+      }
       if (e.target.closest && e.target.closest(".jn-panel")) {
         if (!offJ) { offJ = true; pending = null; setNoCursor(false); hide(); if (mp) mp.hide(); clearHorz(); container._fcWasMagnet = false; broadcast(null); }
         return;

@@ -5,7 +5,9 @@ import time
 
 import numpy as np
 
+import candle_blocks  # v221
 import candle_cache
+import broker_guard  # v233
 from datetime import datetime, timezone
 
 from config import (
@@ -386,6 +388,7 @@ def _wait_for_hole_sync(mt5, symbol, holes, stop_event, quiet_seconds=None,
     was_offline = False
 
     while True:
+        broker_guard.check(mt5, False)  # v233
         if not _terminal_connected(mt5):
             if not was_offline:
                 was_offline = True
@@ -511,6 +514,7 @@ def catch_up_forward(mt5, logger, start_ms, symbol=None, on_new_ticks=None, on_s
     while True:
         if stop_event is not None and stop_event.is_set():
             return last_msc
+        broker_guard.check(mt5, False)  # v233
         if on_idle is not None:
             try:
                 on_idle()
@@ -550,6 +554,7 @@ def catch_up_forward(mt5, logger, start_ms, symbol=None, on_new_ticks=None, on_s
         else:
             span_ms = min(span_ms * 2, _MAX_CHUNK_MS)
 
+        broker_guard.check(mt5)  # v233: before saving
         if on_status is not None:
             on_status("online" if is_last else "syncing")
         if on_new_ticks is not None:
@@ -630,9 +635,7 @@ def backfill_ranges(mt5, conn, logger, ranges, on_range=None, symbol=None):
             and tail_bucket >= int(range_from_ms)
             and (len(ticks) == 0 or int(ticks["time_msc"][-1]) < tail_bucket)
             and conn is not None
-            and conn.execute(
-                "SELECT 1 FROM candles_1s WHERE bucket_start_ms = ?", (tail_bucket,)
-            ).fetchone() is not None
+            and candle_blocks.bucket_exists(conn, 1, tail_bucket)  # v221
         ):
             cache_covers = _RESCUE["t"] is not None and _RESCUE["lo"] <= tail_bucket - 1 and _RESCUE["hi"] >= tail_bucket + 1000
             extra = _ticks_of_hidden_second(mt5, sym, tail_bucket, logger, allow_read=cache_covers or reads_left > 0)
@@ -654,6 +657,7 @@ def backfill_ranges(mt5, conn, logger, ranges, on_range=None, symbol=None):
             )
             continue
 
+        broker_guard.check(mt5)  # v233: before saving
         fetched_count = len(ticks)
         recovered = on_range(range_from_ms, range_to_ms, ticks["time_msc"], ticks["bid"]) if on_range else 0
         total_recovered += int(recovered or 0)
@@ -765,6 +769,7 @@ def sync_ticks_forward(mt5, conn, logger, on_new_ticks=None, on_status=None, sto
                 logger.info("Stop requested; exiting the sync loop.")
                 break
 
+            broker_guard.check(mt5, False)  # v233
             # (v44) Cheap, non-blocking check for a pending Backfill
             # request, serviced right here on this same MT5-owning thread
             # (one iteration between live-sync polls) instead of on a
@@ -818,6 +823,7 @@ def sync_ticks_forward(mt5, conn, logger, on_new_ticks=None, on_status=None, sto
                 time.sleep(POLL_INTERVAL_SECONDS)
                 continue
 
+            broker_guard.check(mt5)  # v233: before saving
             caught_up_announced = False
 
             new_msc = ticks["time_msc"]

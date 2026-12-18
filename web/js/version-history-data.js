@@ -3,6 +3,145 @@
 // The Persian bullet list may be shorter than the English one (some lines are merged).
 window.VERSION_HISTORY = [
   {
+    v: "6.1.0",
+    updates: [
+      { t: "Much smaller candle database (compressed storage)", b: [
+        "The 1s, 5s and 15s candles are now stored in compressed blocks, so a symbol database becomes about 90% smaller",
+        "Nothing is lost: a comparison is made before the new file replaces the old one",
+        "Candles of the last 2 days stay in the normal tables, so live recording is not slowed down; older candles are packed in the background",
+        "An old database is converted only after you agree, then the old file is kept as a backup and is deleted only with the delete button in Setting / Configuration",
+        "If the conversion fails or the disk space is not enough, the old database keeps working unchanged",
+        "New versions of the app read the old database, but older versions of the app do not recognise the new database",
+      ], fa: { t: "کاهش چشمگیر حجم دیتابیس کندل ها (ذخیره سازی فشرده)", b: [
+        "کندل های 1s و 5s و 15s اکنون در بلوک های فشرده ذخیره می شوند و حجم دیتابیس هر نماد حدود ۹۰ درصد کمتر می شود",
+        "هیچ چیزی از دست نمی رود: پیش از جایگزین شدن فایل جدید با فایل قدیمی مقایسه انجام میشود",
+        "کندل های ۲ روز اخیر در جدول های معمولی می مانند تا ثبت زنده کند نشود و کندل های قدیمی تر در پس زمینه فشرده می شوند",
+        "دیتابیس قدیمی فقط پس از موافقت شما تبدیل می شود سپس فایل قدیمی به عنوان پشتیبان می ماند و فقط با دکمه حذف در Setting / Configuration پاک می شود",
+        "اگر تبدیل شکست بخورد یا فضای دیسک کافی نباشد ، دیتابیس قدیمی بدون تغییر به کار خود ادامه می دهد",
+        "نسخه های جدید ، دیتابیس قدیمی را میخوانند اما نسخه های قدیمی دیتابیس جدید را نمیشناسند",
+      ] } },
+      { t: "Add a Database Upgrade window", b: [
+        "A new window opens before the app starts when an old-format database is found; it has 3 steps: Why upgrade, Your databases and Finish",
+        "Each database is shown with its symbol, size, date range and a tag (Old Format or Upgraded); you can upgrade one database, or tick several and they are converted one after another",
+        "The progress of the running conversion is shown, and the window cannot be closed until the conversion ends",
+        "Set later keeps working with the old format; Don't ask again stops the window for a database you want to leave as it is",
+        "After the conversion, the old database file is moved to output/data/old and is deleted only when you ask and confirm",
+        "In Setting / Configuration, the Delete old database backup button removes the backups",
+        "If you stopped the upgrade with Don't ask again, you can go to Setting / Configuration and use Show database upgrade at next start to see the Database Upgrade window again at the next start",
+      ], fa: { t: "افزودن پنجره ارتقاء دیتابیس (Database Upgrade)", b: [
+        "اگر دیتابیس با فرمت قدیمی پیدا شود ، پیش از اجرای برنامه یک پنجره جدید با ۳ مرحله (Why upgrade ، Your databases ، Finish) باز می‌شود",
+        "هر دیتابیس با نماد ، حجم ، بازه تاریخ و برچسب (Old Format یا Upgraded) نمایش داده می‌شود ؛ می‌توانید یک دیتابیس را ارتقاء دهید یا چند دیتابیس را تیک بزنید تا به ترتیب تبدیل شوند",
+        "پیشرفت تبدیل در حال اجرا نمایش داده می‌شود و تا پایان تبدیل امکان بستن پنجره وجود ندارد",
+        "گزینه Set later با فرمت قدیمی به کار ادامه می‌دهد ؛ گزینه Don't ask again برای دیتابیسی که می‌خواهید همان‌طور بماند پنجره را دیگر نمایش نمی‌دهد",
+        "پس از تبدیل ، فایل دیتابیس قدیمی به پوشه output/data/old منتقل می‌شود و فقط با درخواست و تایید شما پاک می‌شود",
+        "در Setting / Configuration دکمه Delete old database backup پشتیبان‌ها را پاک می‌کند",
+        "در صورتیکه با گزینه Don't ask again ارتقاء را متوقف کرده باشید ، با رفتن به Setting / Configuration با گزینه  Show database upgrade at next start میتوانید پنجره ارتقاء دیتابیس را مجدد در استارت بعدی مشاهده کنید",
+      ] } },
+      { t: "Add virtual timeframes and a timeframe visibility panel", b: [
+        "New timeframes 3m, 10m, 30m, 2h, 3h, 6h, 8h, 12h, 1w and 1M were added; they take no extra disk space and are built on demand from the stored timeframes",
+        "A gear button at the end of the timeframe row opens a panel grouped by Seconds, Minutes, Hours and Days+, where every timeframe (stored or virtual) can be shown in or hidden from the main row",
+        "The live candle of a virtual timeframe is built only while a panel is showing it, so unused timeframes use no system resources",
+        "Moving the Replay playhead on 1w, 1M and the hour timeframes is now much lighter and still exact to the second",
+      ], fa: { t: "افزودن تایم‌فریم‌های مجازی و پنل نمایش تایم‌فریم‌ها", b: [
+        "تایم‌فریم‌های جدید 3m ، 10m ، 30m ، 2h ، 3h ، 6h ، 8h ، 12h ، 1w و 1M اضافه شد ؛ این تایم‌فریم‌ها فضای دیسک اضافه نمی‌گیرند و هنگام نیاز از تایم‌فریم‌های ذخیره شده ساخته می‌شوند",
+        "یک دکمه چرخ‌دنده در انتهای ردیف تایم‌فریم ، پنلی با دسته‌بندی Seconds ، Minutes ، Hours و Days+ باز می‌کند که در آن هر تایم‌فریم (ذخیره شده یا مجازی) را می‌توان در ردیف اصلی نمایش داد یا مخفی کرد",
+        "کندل زنده تایم‌فریم مجازی فقط وقتی ساخته می‌شود که پنلی آن را نمایش دهد ، بنابراین تایم‌فریم‌های استفاده نشده مصرف منابع سیستمی ندارند",
+        "جابجایی نشانگر Replay روی 1w ، 1M و تایم‌فریم‌های ساعتی بسیار سبک‌تر شد و همچنان با دقت ثانیه کار می‌کند",
+      ] } },
+      { t: "Faster Jump to Time and chart loading", b: [
+        "The history around the target time is now sent in a compact lossless form, so jumping is faster and uses less memory",
+        "Recently loaded windows are kept in a small cache for 10 minutes; the cache is cleared when the data may have changed",
+        "If the target time is already loaded on the chart or panel, the view only moves and nothing is loaded again",
+      ], fa: { t: "سریع‌تر شدن Jump to Time و بارگذاری چارت", b: [
+        "تاریخچه اطراف زمان مقصد اکنون به شکل فشرده و بدون هیچ کاهش دقتی ارسال می‌شود ، بنابراین پرش سریع‌تر است و حافظه کمتری مصرف می‌کند",
+        "پنجره‌های اخیراً بارگذاری شده تا ۱۰ دقیقه در یک حافظه کوچک نگه داشته می‌شوند ؛ با احتمال تغییر داده‌ها این حافظه پاک می‌شود",
+        "اگر زمان مقصد از قبل روی چارت یا پنل بارگذاری شده باشد ، فقط نما جابجا می‌شود و دوباره بارگذاری انجام نمی‌شود",
+      ] } },
+      { t: "Handle a broker change in MetaTrader 5", b: [
+        "If MT5 switches to a different broker while the app is running, the app stops and shows \"Broker changed. Please restart the application\", so the data of one broker is never saved into another broker's database",
+        "The broker is checked about once per second and again before every save",
+        "If MT5 shows a different broker that is not logged in yet, nothing is saved or switched and the app keeps waiting",
+      ], fa: { t: "مدیریت تغییر بروکر در متاتریدر ۵", b: [
+        "اگر هنگام اجرای برنامه ، MT5 به بروکر دیگری تغییر کند ، برنامه متوقف می‌شود و پیام \"Broker changed. Please restart the application\" را نشان می‌دهد ، بنابراین داده‌های یک بروکر هرگز در دیتابیس بروکر دیگر ذخیره نمی‌شود",
+        "بروکر تقریباً هر ثانیه یک بار و پیش از هر ذخیره‌سازی بررسی می‌شود",
+        "اگر MT5 بروکر دیگری را نشان دهد که هنوز لاگین نشده است ، چیزی ذخیره یا عوض نمی‌شود و برنامه منتظر می‌ماند",
+      ] } },
+      { t: "Start the app without a selected symbol", b: [
+        "When no symbol is selected (for example a new broker), the app opens with an empty chart and the message \"Select a symbol from the symbol list to show its chart\"",
+        "No database file is created until you pick a symbol, and live recording starts after the pick",
+        "With no candles loaded, the mouse pointer on the chart is the plain pointer",
+        "Fixed the bug of a symbol saved as \"None\" in the last session",
+      ], fa: { t: "شروع برنامه بدون نماد انتخاب شده", b: [
+        "وقتی هیچ نمادی انتخاب نشده باشد (مثلا برای بروکر جدید) ، برنامه با چارت خالی و پیام \"Select a symbol from the symbol list to show its chart\" باز می‌شود",
+        "تا وقتی نمادی انتخاب نکنید فایل دیتابیس ساخته نمی‌شود و ثبت زنده پس از انتخاب نماد آغاز می‌شود",
+        "وقتی کندلی بارگذاری نشده باشد ، نشانگر ماوس روی چارت به شکل ساده است",
+        "رفع باگ ذخیره شدن نماد به صورت \"None\" در آخرین نشست",
+      ] } },
+      { t: "Hide line and rectangle text when it does not fit", b: [
+        "The text of a trend line or rectangle, and the \"+ Add text\" button of a selected line or rectangle, are now shown only when they fit inside the drawn line or rectangle",
+        "When you zoom out or switch to a higher timeframe and the start and end of the object come close together, the text is hidden for the moment and shown again as soon as there is room",
+        "The text is never deleted; it is only not drawn, and the line is drawn without a gap while its text is hidden",
+      ], fa: { t: "مخفی شدن متن خط و مستطیل در صورت نبودن جا", b: [
+        "متن خط ترند یا مستطیل و همچنین دکمه \"+ Add text\" خط یا مستطیل انتخاب شده ، اکنون فقط وقتی نمایش داده می‌شوند که داخل خط یا مستطیل ترسیم شده جا شوند",
+        "وقتی نمودار را کوچک‌نمایی می‌کنید یا به تایم‌فریم بالاتر می‌روید و ابتدا و انتهای آبجکت به هم نزدیک می‌شود ، متن موقتا دیده نمی‌شود و به محض فراهم شدن جا دوباره نمایش داده می‌شود",
+        "متن هرگز حذف نمی‌شود و فقط رسم نمی‌شود ؛ تا وقتی متن مخفی است خط بدون فاصله کشیده می‌شود",
+      ] } },
+      { t: "Hide overlapping Fibonacci descriptions", b: [
+        "When the Fib Retracement or Fib Expansion lines come close together vertically (after a scale change or a higher timeframe), the descriptions of all levels are hidden together for the moment",
+        "They are shown again as soon as the lines have enough space",
+      ], fa: { t: "مخفی شدن توضیحات روی‌هم‌افتاده فیبوناچی", b: [
+        "وقتی خطوط Fib Retracement یا Fib Expansion از نظر عمودی به هم نزدیک می‌شوند (با تغییر Scale یا تایم‌فریم بالاتر) ، توضیحات همه سطوح با هم موقتا دیده نمی‌شوند",
+        "به محض اینکه فاصله خطوط کافی شود ، توضیحات دوباره نمایش داده می‌شوند",
+      ] } },
+      { t: "Improve the Object Tree", b: [
+        "An object that you hover in the Object Tree now blinks on every timeframe, even a timeframe where the object is set to hidden",
+        "A right click on an object row opens the Style panel of that object at the mouse position",
+      ], fa: { t: "بهبود Object Tree", b: [
+        "آبجکتی که روی نام آن در Object Tree هاور می‌کنید ، اکنون در همه تایم‌فریم‌ها چشمک می‌زند ، حتی تایم‌فریمی که آبجکت در آن مخفی تنظیم شده است",
+        "کلیک راست روی ردیف یک آبجکت ، پنل Style همان آبجکت را در موقعیت ماوس باز می‌کند",
+      ] } },
+      { t: "Free the Journal memory when Journal Mode is closed", b: [
+        "When you close Journal Mode, the journals, the imported journals, the trade history, the editor text and its undo history are removed from memory, so nothing of it stays in RAM",
+        "Everything is saved to disk first, so text typed just before closing is never lost; the imported list, the authors and the read marks are saved at once instead of after a short delay",
+        "Answers that arrive after the mode was closed are ignored, and opening Journal Mode again right away waits for the running save and then reads the saved data",
+      ], fa: { t: "آزاد شدن حافظه ژورنال هنگام بستن Journal Mode", b: [
+        "با بستن Journal Mode ، ژورنال‌ها ، ژورنال‌های Import شده ، تاریخچه معاملات ، متن ادیتور و تاریخچه Undo آن از حافظه پاک می‌شوند ، بنابراین چیزی از آن در RAM باقی نمی‌ماند",
+        "پیش از پاک شدن همه‌چیز روی دیسک ذخیره می‌شود ، بنابراین متنی که درست پیش از بستن تایپ شده هرگز از دست نمی‌رود ؛ فهرست Import شده ، نویسنده‌ها و علامت‌های خوانده شده بدون تاخیر و بلافاصله ذخیره می‌شوند",
+        "پاسخ‌هایی که پس از بسته شدن حالت برسند نادیده گرفته می‌شوند و اگر بلافاصله دوباره Journal Mode را باز کنید ، برنامه تا پایان ذخیره‌سازی در حال اجرا صبر می‌کند و بعد داده ذخیره شده را می‌خواند",
+      ] } },
+      { t: "Add a Checklist to the Journal", b: [
+        "The \"/\" structure menu has a new Checklist item; hovering the mouse over it shows + New (an empty checklist) and the list of your saved presets",
+        "Each checklist line has a tick box: click the box to tick or untick the line; a ticked line is dimmed and struck through",
+        "The tick state is saved with the journal and kept in a shared journal; it is also written as [ ] and [x] when the text is copied",
+        "Save as preset: a Bookmark button appears at the end of the first line when the mouse is over a checklist; click it, type a name and press Save or Enter to keep the checklist text as a preset (unticked)",
+        "The Bookmark is an outline when the checklist is not saved, gold when it is a saved preset and blue when its text was changed after saving; clicking a gold or blue Bookmark renames the preset or updates it with the new text",
+        "Choosing a preset from the Checklist submenu writes all its lines unticked; the trash icon beside a preset deletes it, and the checklists already written in journals stay as they are",
+        "A checklist that has a tag cannot be saved as a preset, an empty checklist cannot be saved, and up to 100 presets can be kept",
+        "Presets are saved on your system in a separate file and are not included in a shared journal or in Export / Import",
+        "Pressing Enter on an empty checklist line (or Backspace at its start) turns it back into a normal line",
+      ], fa: { t: "افزودن چک‌لیست (Checklist) به ژورنال", b: [
+        "منوی ساختار بندی \"/\" یک گزینه جدید Checklist دارد ؛ با رفتن ماوس روی آن ، گزینه + New (چک‌لیست خالی) و فهرست پریست‌های ذخیره شده شما نمایش داده می‌شود",
+        "هر خط چک‌لیست یک مربع تیک دارد : با کلیک روی مربع ، تیک آن زده یا برداشته می‌شود",
+        "وضعیت تیک‌ها همراه ژورنال ذخیره می‌شود و در ژورنال اشتراکی نیز حفظ می‌شود",
+        "ذخیره به عنوان پریست : وقتی ماوس روی یک چک‌لیست است ، یک دکمه Bookmark در انتهای خط اول ظاهر می‌شود ؛ روی آن کلیک کنید ، یک نام بنویسید و Save یا Enter را بزنید تا متن چک‌لیست به عنوان پریست ذخیره شود",
+        "دکمه Bookmark وقتی چک‌لیست ذخیره نشده باشد توخالی ، وقتی پریست ذخیره شده باشد طلایی و وقتی متن آن پس از ذخیره تغییر کرده باشد آبی است ؛ کلیک روی Bookmark طلایی یا آبی ، نام پریست را تغییر می‌دهد یا آن را با متن جدید به‌روز می‌کند",
+        "انتخاب یک پریست از زیرمنوی Checklist همه خطوط آن را بدون تیک می‌نویسد ؛ آیکن سطل زباله کنار هر پریست آن را حذف می‌کند و چک‌لیست‌هایی که پیش‌تر در ژورنال‌ها نوشته شده‌اند بدون تغییر می‌مانند",
+        "چک‌لیستی که تگ دارد را نمی‌توان به عنوان پریست ذخیره کرد ، چک‌لیست خالی هم ذخیره نمی‌شود و تا ۱۰۰ پریست قابل نگهداری است",
+        "پریست‌ها روی سیستم شما در یک فایل جداگانه ذخیره می‌شوند و در ژورنال اشتراکی و Export / Import قرار نمی‌گیرند",
+        "زدن Enter روی یک خط خالی چک‌لیست (یا Backspace در ابتدای آن) آن را به خط معمولی برمی‌گرداند",
+      ] } },
+      { t: "Minor changes", b: [
+        "The hidden -wal / -shm files of the databases are tidied at startup, and leftover files of converted databases are removed",
+        "A failure while building a virtual timeframe live candle no longer stops the live data of the stored timeframes",
+        "Closing a Multi-Chart companion panel now frees its timeframe row from memory",
+      ], fa: { t: "تغییرات جزئی", b: [
+        "فایل‌های مخفی -wal / -shm دیتابیس‌ها هنگام شروع مرتب می‌شوند و فایل‌های باقی‌مانده دیتابیس‌های تبدیل شده پاک می‌شوند",
+        "خطا در ساخت کندل زنده تایم‌فریم مجازی دیگر داده زنده تایم‌فریم‌های ذخیره شده را متوقف نمی‌کند",
+        "بستن پنل همراه (Companion) در Multi-Chart اکنون ردیف تایم‌فریم آن را از حافظه آزاد می‌کند",
+      ] } },
+    ],
+  },
+  {
     v: "6.0.2",
     updates: [
       { t: "Upgrade the broker clock rule detection in Sessions and Timezone", b: [

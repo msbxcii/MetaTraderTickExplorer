@@ -28,19 +28,25 @@ import traceback
 from datetime import datetime, timedelta, timezone
 
 import candle_aggregator as ca
+import candle_blocks  # v222
 import candle_cache
+import broker_guard  # v233
+import version as app_version  # v222
 import mt5_connector
 import symbol_manager
 import tick_explorer
 import trade_engine  # V84
 import tick_store
 from live_candle_buffer import LiveCandleBuffer, LiveTimeframeState
+from virtual_tf import VirtualLiveState  # v234
 from tick_explorer import _msc_to_datetime_utc  # (v46.2) was used below but
 # never imported - every Extend request crashed with a NameError on its very
 # first day, silently swallowed by sync_ticks_forward's on_idle try/except
 # (tick_explorer.py), so Extend appeared to do nothing / behave inconsistently.
 from logger_setup import setup_logger, register_sensitive_values, current_log_path
 from config import (
+    COMPACT_EXISTING_DB,  # v222
+    COMPACT_TIME_BUDGET_SECONDS,  # v222
     CHART_TIMEFRAMES_SECONDS,
     LIVE_TAIL_LOOKBACK_SECONDS,
     CANDLE_CACHE_REFRESH_INTERVAL_SECONDS,
@@ -372,6 +378,7 @@ def _process_extend_request(mt5, conn, logger, live_queue, cmd, symbol=None):
 
     cursor_dt = walk_start
     while cursor_dt >= target_dt:
+        broker_guard.check(mt5, False)  # v233
         # (v57 Update 3) Walk in EXTEND_CHUNK_DAYS-sized chunks instead of
         # one calendar day at a time: `cursor_dt` is the newest day of this
         # chunk, `chunk_oldest_dt` its oldest (clamped so the very last
@@ -408,6 +415,7 @@ def _process_extend_request(mt5, conn, logger, live_queue, cmd, symbol=None):
 
         got_ticks = ticks is not None and len(ticks) > 0
         if got_ticks:
+            broker_guard.check(mt5)  # v233: before saving
             recovered_seconds = candle_cache.refresh_range_from_tick_arrays(
                 conn, chunk_start_ms, chunk_end_ms, ticks["time_msc"], ticks["bid"], logger=logger
             )
@@ -700,26 +708,58 @@ def run(db_path, live_queue, stop_event, backfill_cmd_queue=None, symbol=None, e
         except Exception as e:
             logger.debug(f"live_queue.put_nowait (status) failed: {e}")
 
+    identity = {"server": None}  # v233: the server this session was matched to
+    changed = False  # v233
+
+    def logged_in_stable(candidate, name):
+        # v233: logged in = connected, and the same name in two reads a few seconds apart
+        try:
+            ti = candidate.terminal_info()
+            if ti is None or not ti.connected:
+                return False
+            if stop_event.wait(3.0):
+                return False
+            again = mt5_connector.get_server_name(candidate)
+            ti = candidate.terminal_info()
+            return bool(again) and symbol_manager.same_server(again, name) and ti is not None and bool(ti.connected)
+        except Exception:
+            return False
+
     def confirm_identity(candidate):
         """Ask the connected terminal which server this is (v62).
 
         Returns True when syncing can go on with the database the window
         already opened. Returns False when the account belongs to a
         DIFFERENT server than the window assumed: the app is told via an
-        "identity" message and this process parks (MT5 released) until the
+        \"identity\" message and this process parks (MT5 released) until the
         app stops it and starts a fresh one for the right database.
+        v233: returns None = a different broker that is not logged in (yet):
+        nothing is saved or switched, the caller keeps waiting.
         """
         real_server = mt5_connector.get_server_name(candidate)
         if not real_server:
+            identity["server"] = expected_server
             return True  # login not finished yet: keep the startup identity
         same = expected_server is None or symbol_manager.same_server(real_server, expected_server)
-        had_list = symbol_manager.load_symbol_list(SYMBOL_LIST_DIR, real_server) is not None
+        had_list = bool(symbol_manager.load_symbol_list(SYMBOL_LIST_DIR, real_server))  # v233: empty list is rebuilt
+        saved_srv, saved_sym = symbol_manager.load_last_session(OUTPUT_DIR)  # v233
+        if same and had_list and saved_srv and symbol_manager.same_server(saved_srv, real_server) \
+                and (not symbol or saved_sym == symbol):
+            identity["server"] = real_server
+            return True  # v233: nothing to save
+        if not logged_in_stable(candidate, real_server):  # v233
+            if not same:
+                logger.warning("MT5 shows a different broker that is not logged in; keeping the saved one and waiting.")
+                return None
+            identity["server"] = real_server
+            return True  # same broker, offline: cache only, nothing saved
+        identity["server"] = real_server
         symbols = None
         try:
             symbols = symbol_manager.discover_and_save_symbol_list(candidate, SYMBOL_LIST_DIR, real_server, logger)
         except Exception as e:
             logger.warning(f"Symbol list discovery failed: {e}")
-        if same:
+        if same and symbol:  # v232
             symbol_manager.save_last_session(OUTPUT_DIR, real_server, symbol, logger)
         if same and had_list:
             return True
@@ -742,13 +782,23 @@ def run(db_path, live_queue, stop_event, backfill_cmd_queue=None, symbol=None, e
         while not stop_event.is_set():
             candidate = mt5_connector.connect(logger)
 
-            if candidate is not None and not confirm_identity(candidate):
+            verdict = confirm_identity(candidate) if candidate is not None else True
+            if verdict is None:  # v233: different broker, not logged in
+                mt5_connector.shutdown(candidate, logger)
+                candidate = None
+            elif candidate is not None and not verdict:
                 logger.info(
                     "The MT5 account belongs to a different broker server than the window "
                     "started with; waiting for the app to switch to the right database."
                 )
                 mt5_connector.shutdown(candidate, logger)
                 stop_event.wait()  # the app stops this process and spawns a new one
+                return
+
+            if candidate is not None and not symbol:  # v232: server confirmed, nothing to sync
+                mt5_connector.shutdown(candidate, logger)
+                send_status("live")
+                stop_event.wait()  # replaced when the user picks a symbol
                 return
 
             if candidate is not None and not mt5_connector.check_symbol(candidate, symbol, logger):
@@ -758,6 +808,7 @@ def run(db_path, live_queue, stop_event, backfill_cmd_queue=None, symbol=None, e
 
             if candidate is not None:
                 mt5 = candidate
+                broker_guard.arm(identity["server"] if identity["server"] != symbol_manager.UNKNOWN_SERVER else None)  # v233
                 break
 
             send_status("offline")
@@ -856,6 +907,7 @@ def run(db_path, live_queue, stop_event, backfill_cmd_queue=None, symbol=None, e
         live_buffer = LiveCandleBuffer(conn, logger=logger)
         # V76: in-RAM current candle per timeframe (seeded once, then O(1)/tick).
         tf_state = LiveTimeframeState(CHART_TIMEFRAMES_SECONDS)
+        virtual_state = VirtualLiveState()  # v234: live candle of the virtual timeframes
 
         # V64: live ASK line. The ASK is display-only: it is never aggregated,
         # never stored in SQLite and never enters a candle. Only its newest value
@@ -1076,6 +1128,12 @@ def run(db_path, live_queue, stop_event, backfill_cmd_queue=None, symbol=None, e
                     for tf, candles in candle_set.items():
                         if candles:
                             last_sent_bucket_ms[tf] = candles[-1].bucket_start_ms
+                    # v234: virtual timeframes, folded from the stored ones above
+                    try:  # v238: a failure here must not drop the stored-timeframe push or flood the log
+                        for vtf, vcands in virtual_state.update(conn, tf_state).items():
+                            payload[str(vtf)] = [_candle_dict(c) for c in vcands]
+                    except Exception as e:
+                        logger.debug(f"virtual timeframe live update failed: {e}")
                 except Exception as e:
                     logger.warning(f"push_live_tick: failed to rebuild the live tail from SQLite: {e}")
 
@@ -1176,6 +1234,8 @@ def run(db_path, live_queue, stop_event, backfill_cmd_queue=None, symbol=None, e
                     cmd_type = cmd.get("type")
                     if cmd_type in ("trade_open", "trade_modify", "trade_close", "trade_riskfree", "trade_pending", "trade_cancel"):
                         run_trade_cmd(cmd)
+                    elif cmd_type == "vtf_live":  # v235: which virtual timeframes the panels show
+                        virtual_state.set_wanted(cmd.get("tfs"))
                     elif cmd_type == "trade_feed":
                         trade_state["active"] = bool(cmd.get("active"))
                         trade_state["lines"] = bool(cmd.get("lines", trade_state["lines"]))
@@ -1245,11 +1305,54 @@ def run(db_path, live_queue, stop_event, backfill_cmd_queue=None, symbol=None, e
                 push_msg({"type": "tz_price_result", "data": rep})
             # v57 Update 4 note (memo drop after backfill) kept below.
 
+        # v222: background compaction, in this (only writer) process.
+        try:
+            broker_digits = _trade_digits(mt5, symbol) if mt5.symbol_info(symbol) is not None else None
+        except Exception:
+            broker_digits = None
+        stored_digits = candle_blocks.get_price_digits(conn)  # v223
+        if broker_digits is not None and stored_digits is not None and broker_digits != stored_digits:
+            logger.warning(f"Broker price digits ({broker_digits}) differ from the database ({stored_digits})",
+                           extra={"category": "DATABASE"})
+        compactor = candle_blocks.Compactor(
+            conn, logger, COMPACT_TIME_BUDGET_SECONDS, digits=broker_digits,
+            convert_existing=COMPACT_EXISTING_DB, created_by_version=app_version.VERSION)
+
+        def on_idle():
+            check_backfill_queue()
+            compactor.tick()
+
         tick_explorer.sync_ticks_forward(
             mt5, conn, logger, on_new_ticks=push_live_tick, on_status=send_status,
-            stop_event=stop_event, on_idle=check_backfill_queue, symbol=symbol,
+            stop_event=stop_event, on_idle=on_idle, symbol=symbol,
         )
 
+    except broker_guard.BrokerChanged as e:
+        # v233: final for this run. Nothing more is saved; unsaved data and queued requests are dropped.
+        changed = True
+        logger.error(f"MT5 broker changed during the session (now: {e}). Syncing stopped; restart required.")
+        live_buffer = None
+        try:
+            pending_cmds.clear()
+        except Exception:
+            pass
+        try:
+            while backfill_cmd_queue is not None:
+                backfill_cmd_queue.get_nowait()
+        except Exception:
+            pass  # queue empty
+        send_status("offline")
+        try:
+            live_queue.put_nowait({"type": "broker_changed"})
+        except Exception as ex:
+            logger.warning(f"live_queue.put_nowait (broker_changed) failed: {ex}")
+        if conn is not None:
+            tick_store.close_database(conn, logger)
+            conn = None
+        if mt5 is not None:
+            mt5_connector.shutdown(mt5, logger)
+            mt5 = None
+        stop_event.wait()  # parked until the app closes
     except Exception:
         logger.error("Unexpected error in the MT5 sync process:")
         for line in traceback.format_exc().splitlines():

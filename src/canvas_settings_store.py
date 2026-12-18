@@ -29,6 +29,7 @@ import ui_scale
 _FILENAME = "canvas_settings.json"
 _UI_SCALE_FILENAME = "ui_scale.json"  # v104: interface scale prefs (not part of presets)
 _UI_TOGGLES_FILENAME = "ui_toggles.json"  # v166: titlebar On/Off switches (News line, Sessions)
+_JOURNAL_CHECKLIST_FILENAME = "journal_checklists.json"  # v244: saved Journal checklist presets (own file, never exported)
 _JOURNAL_TEXT_FILENAME = "journal_text_size.json"  # v175: personal Journal text size (Ctrl + wheel), never exported
 
 
@@ -177,6 +178,63 @@ class CanvasSettingsStore:
             except Exception as e:
                 if self._logger:
                     self._logger.warning(f"CanvasSettingsStore.save_ui_toggle: {e}")
+                return False
+            finally:
+                if tmp_path is not None:
+                    try:
+                        os.remove(tmp_path)
+                    except OSError:
+                        pass
+
+    # ---- v244: Journal checklist presets (own file, never part of a canvas preset / export) ----
+    @staticmethod
+    def _clean_checklists(o):
+        out = {"next": 1, "items": []}
+        if not isinstance(o, dict):
+            return out
+        seen = set()
+        raw = o.get("items") if isinstance(o.get("items"), list) else []
+        for p in raw[:100]:
+            if not isinstance(p, dict):
+                continue
+            i, n, t = p.get("id"), p.get("n"), p.get("t")
+            if isinstance(i, bool) or not isinstance(i, int) or not 1 <= i <= 999999999 or i in seen:
+                continue
+            if not isinstance(n, str) or not isinstance(t, list):
+                continue
+            n = n.strip()[:60]
+            t = [x[:500] for x in t if isinstance(x, str) and x.strip()][:200]
+            if n and t:
+                seen.add(i)
+                out["items"].append({"id": i, "n": n, "t": t})
+        nx = o.get("next")
+        nx = nx if isinstance(nx, int) and not isinstance(nx, bool) and 0 < nx < 999999999 else 1
+        out["next"] = max(nx, max(seen, default=0) + 1)
+        return out
+
+    def load_journal_checklists(self):
+        """{"next": int, "items": [{"id", "n", "t": [text, ...]}]} or None when never saved."""
+        with self._lock:
+            try:
+                with open(os.path.join(self._dir, _JOURNAL_CHECKLIST_FILENAME), "r", encoding="utf-8") as f:
+                    return self._clean_checklists(json.load(f))
+            except Exception:
+                return None
+
+    def save_journal_checklists(self, data):
+        data = self._clean_checklists(data)
+        with self._lock:
+            tmp_path = None
+            try:
+                fd, tmp_path = tempfile.mkstemp(prefix=".jn-ck-", suffix=".tmp", dir=self._dir)
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+                os.replace(tmp_path, os.path.join(self._dir, _JOURNAL_CHECKLIST_FILENAME))
+                tmp_path = None
+                return True
+            except Exception as e:
+                if self._logger:
+                    self._logger.warning(f"CanvasSettingsStore.save_journal_checklists: {e}")
                 return False
             finally:
                 if tmp_path is not None:

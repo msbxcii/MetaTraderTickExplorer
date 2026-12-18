@@ -453,15 +453,27 @@
   // v124: the candle containing the playhead must hold only 1s data up to
   // `ts`. Rebuilds that last candle (as a NEW object) from <=tf 1s rows.
   function fitTailToPlayhead(tf, candles, ts) {
-    var target = Math.floor(ts / tf) * tf;
+    var target = App.tfBucket(ts, tf);
     var api = window.pywebview && window.pywebview.api;
     var last = candles.length ? candles[candles.length - 1] : null;
     if (tf <= 1 || !last || last.time !== target || !api || !api.get_history_page_after) {
       return Promise.resolve(candles);
     }
-    return api.get_history_page_after(1, target - 1, Math.min(tf, ts - target + 1)).then(function (payload) {
-      var cs = Array.isArray(payload) ? payload : ((payload && payload.candles) || []);
-      cs = cs.filter(function (c) { return c.time >= target && c.time <= ts; });
+    // v235: 1w / 1M (and 12h..1D) used to read up to 600 000 - 2.6 M one-second rows here. Whole
+    // stored `mid` candles (5m, or 1h for 1w/1M) cover the bulk; only the playhead's own
+    // partial `mid` candle is read from 1s rows, so the playhead is still exact to the second.
+    var mid = tf > 86400 ? 3600 : tf > 3600 ? 300 : 1;
+    function rows(p) { return Array.isArray(p) ? p : ((p && p.candles) || []); }
+    var midEnd = mid > 1 ? Math.floor(ts / mid) * mid : target;   // start of the playhead's partial `mid` candle
+    var part1 = mid > 1 && midEnd > target
+      ? api.get_history_page_after(mid, target - 1, Math.ceil((midEnd - target) / mid) + 1)
+          .then(function (p) { return rows(p).filter(function (c) { return c.time >= target && c.time < midEnd; }); })
+      : Promise.resolve([]);
+    var from1 = mid > 1 ? midEnd : target;
+    var part2 = api.get_history_page_after(1, from1 - 1, Math.min(mid > 1 ? mid : tf, ts - from1 + 1))
+      .then(function (p) { return rows(p).filter(function (c) { return c.time >= from1 && c.time <= ts; }); });
+    return Promise.all([part1, part2]).then(function (parts) {
+      var cs = parts[0].concat(parts[1]);
       var out = candles.slice(0, -1);
       if (cs.length) {
         var n = { time: target, open: cs[0].open, high: cs[0].high, low: cs[0].low, close: cs[cs.length - 1].close };
@@ -484,7 +496,7 @@
     var b = before.filter(function (c) { return Number(c.time) <= cp; });
     var a = after.filter(function (c) { return Number(c.time) <= cp; });
     var all = a.length ? a : b, last = all[all.length - 1];
-    var reached = !!last && Number(last.time) >= Math.floor(cp / tf) * tf;
+    var reached = !!last && Number(last.time) >= App.tfBucket(cp, tf);
     if (!reached) return Promise.resolve({ before: b, after: a, reached: false, cp: cp });
     return fitTailToPlayhead(tf, all, cp).then(function (fit) {
       return a.length ? { before: b, after: fit, reached: true, cp: cp } : { before: fit, after: a, reached: true, cp: cp };
@@ -503,7 +515,7 @@
     if (tf === null || !api || !api.get_history_page) return;
     stopPlayback();
 
-    var target = Math.floor(ts / tf) * tf;
+    var target = App.tfBucket(ts, tf);
     var reqGen = ++App.historyGeneration;          // cancels in-flight history loads / jumps
     ++App.jumpTimeRequestGeneration;
     var token = (App.ChartCore && App.ChartCore.acquireLoadingLock)
@@ -599,7 +611,7 @@
     var tf = App.replayTf;
     if (tf !== null) {
       if (!App.replayCutoffByTf) App.replayCutoffByTf = {};
-      App.replayCutoffByTf[tf] = Math.floor(c.time / tf) * tf;
+      App.replayCutoffByTf[tf] = App.tfBucket(c.time, tf);
     }
 
     // v41 perf: the overlay's render loop repaints every frame while
@@ -615,7 +627,7 @@
     // right slot is currently the Replay edge, exactly like Live stops
     // mutating a user-panned historical window. When the user returns right,
     // syncPrimaryWindow() catches the resident window up to this playhead.
-    var bucket = tf === null ? null : Math.floor(c.time / tf) * tf;
+    var bucket = tf === null ? null : App.tfBucket(c.time, tf);
     if (tf !== null) {
       if (!building || building.time !== bucket) {
         building = { time: bucket, open: c.open, high: c.high, low: c.low, close: c.close };
@@ -840,7 +852,7 @@
       if (App.replayCutoffByTf) App.replayCutoffByTf[newTf] = cutoff;
       candles = App.candlesByTf[newTf];
       if (App.series) App.series.setData(candles);
-      var bucketStart = Math.floor(cutoff / newTf) * newTf;
+      var bucketStart = App.tfBucket(cutoff, newTf);   // v235: weekly / monthly aware
       building = (candles.length && candles[candles.length - 1].time === bucketStart)
         ? cloneC(candles[candles.length - 1]) : null;
       if (candles.length) {

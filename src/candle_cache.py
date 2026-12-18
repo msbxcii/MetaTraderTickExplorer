@@ -2,6 +2,7 @@
 import time
 
 from candle_aggregator import Candle, iter_candles, ticks_to_candles, merge_candles
+import candle_blocks as cb  # v220: hot/cold (compressed block) storage layer
 
 # v34: candles_1s used to be the only persisted candle table - the 5s and
 # 15s timeframes were always re-derived from it (merge_candles()) on every
@@ -33,6 +34,7 @@ _TF_TABLES = {
 }
 
 _TABLE_COLUMNS = "bucket_start_ms, open, high, low, close, tick_count"
+_TABLE_TF = {name: tf for tf, name in _TF_TABLES.items()}  # v220
 
 
 def _direct_table(timeframe_seconds):
@@ -59,11 +61,23 @@ def ensure_schema(conn):
     # candles_15s), all with the identical shape candles_1s already had.
     for table_name in _TF_TABLES.values():
         conn.execute(_table_schema(table_name))
+    # v220: meta + (empty) blocks_1s/5s/15s for the compressed-block layer.
+    # This NEVER marks the file as v2: only a freshly created v2 file or a
+    # migrated one carries meta.schema_version == "2" (BLOCKS_AUDIT decision 1).
+    # A file without that marker keeps behaving exactly like v218.
+    cb.ensure_blocks_schema(conn)
+
+
+def _tf_of_table(table_name):
+    tf = _TABLE_TF.get(table_name)
+    if tf is None:
+        raise ValueError(f"unknown candle table: {table_name!r}")
+    return tf
 
 
 def _last_cached_bucket_start_ms(conn, table_name="candles_1s"):
-    row = conn.execute(f"SELECT MAX(bucket_start_ms) FROM {table_name}").fetchone()
-    return row[0] if row and row[0] is not None else None
+    # v220: hot + cold (candle_blocks); identical to MAX(bucket_start_ms) on an old file.
+    return cb.last_bucket(conn, _tf_of_table(table_name))
 
 
 def _last_close_before(conn, before_bucket_start_ms=None, table_name="candles_1s"):
@@ -72,19 +86,11 @@ def _last_close_before(conn, before_bucket_start_ms=None, table_name="candles_1s
     open-continuity (Open[n] == Close[n-1]) whenever we resume building
     candles - on every live tail-refresh() and on every bounded
     refresh_range() backfill - so continuity holds across calls, not just
-    within a single batch of fresh ticks. One indexed lookup (PRIMARY KEY
-    on bucket_start_ms), negligible cost."""
-    if before_bucket_start_ms is None:
-        row = conn.execute(
-            f"SELECT close FROM {table_name} ORDER BY bucket_start_ms DESC LIMIT 1"
-        ).fetchone()
-    else:
-        row = conn.execute(
-            f"SELECT close FROM {table_name} WHERE bucket_start_ms < ? "
-            "ORDER BY bucket_start_ms DESC LIMIT 1",
-            (before_bucket_start_ms,),
-        ).fetchone()
-    return row[0] if row is not None else None
+    within a single batch of fresh ticks.
+
+    v220: looks in the hot table AND the compressed blocks (a seed for an
+    old backfill range lives in a cold block)."""
+    return cb.last_close_before(conn, _tf_of_table(table_name), before_bucket_start_ms)
 
 
 def get_last_cached_bucket_start_ms(conn):
@@ -117,8 +123,7 @@ def get_last_close_before(conn, before_bucket_start_ms=None, table_name="candles
 
 def get_first_cached_bucket_start_ms(conn):
     """Return the earliest raw cached 1-second bucket, or None when empty."""
-    row = conn.execute("SELECT MIN(bucket_start_ms) FROM candles_1s").fetchone()
-    return row[0] if row and row[0] is not None else None
+    return cb.first_bucket(conn, 1)
 
 
 def align_down_ms(ms_value, bucket_ms):
@@ -146,18 +151,19 @@ def _refresh_derived_table(conn, timeframe_seconds, fresh_1s_candles):
     this cheap on every incremental refresh: we start from the aligned-down
     boundary of the tf-bucket that the earliest fresh 1s candle falls into
     - the one tf-bucket that could have been left incomplete by a previous
-    refresh - and re-merge everything in candles_1s from that boundary
-    onward (old rows already committed earlier + the fresh rows from this
-    same transaction; SQLite sees both from the same connection before
-    COMMIT). INSERT OR REPLACE then overwrites any previously-stored
-    partial bucket with its now-complete version, exactly like candles_1s
-    already does for its own rows - no change to the merge_candles()
-    aggregation logic itself, only to where its output is stored.
+    refresh - and re-merge everything from that boundary onward (old rows
+    already committed earlier + the fresh rows from this same transaction;
+    SQLite sees both from the same connection before COMMIT). The rewrite
+    replaces any previously-stored partial bucket with its now-complete
+    version - no change to the merge_candles() aggregation logic itself.
+
+    v220: the child is read through candle_blocks (hot + cold) and the result
+    goes through the write router (hot table, or a cold block for 5s/15s when
+    the tail were ever below the cold boundary).
     """
     if not fresh_1s_candles:
         return 0
 
-    table_name = _TF_TABLES[timeframe_seconds]
     bucket_ms = timeframe_seconds * 1000
     boundary_ms = _align_down(fresh_1s_candles[0].bucket_start_ms, bucket_ms)
 
@@ -165,20 +171,13 @@ def _refresh_derived_table(conn, timeframe_seconds, fresh_1s_candles):
     # transaction) instead of every 1s row since the bucket start - e.g. 1D
     # reads <=6 4h rows, not up to 86,400 1s rows. Same result (pure merge).
     child_tf = _child_tf(timeframe_seconds)
-    base = _load_candles_from_table(conn, _TF_TABLES[child_tf], time_from_ms=boundary_ms)
+    base = cb.read_range(conn, child_tf, boundary_ms, None)
     derived_candles = merge_candles(base, base_bucket_ms=child_tf * 1000,
                                     factor=timeframe_seconds // child_tf)
     if not derived_candles:
         return 0
 
-    conn.executemany(
-        f"INSERT OR REPLACE INTO {table_name} ({_TABLE_COLUMNS}) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        (
-            (c.bucket_start_ms, c.open, c.high, c.low, c.close, c.tick_count)
-            for c in derived_candles
-        ),
-    )
+    cb.write_candles(conn, timeframe_seconds, derived_candles)
     return len(derived_candles)
 
 
@@ -187,20 +186,17 @@ def _write_1s_and_derived(conn, fresh_1s_candles):
 
     The input is deliberately candle state, not raw ticks. This is the core
     v61 storage boundary: SQLite only sees 1-second-and-higher candles.
+
+    v220: every write goes through candle_blocks.write_candles (the router).
+    On a file that is not v2 that is a plain INSERT OR REPLACE into the hot
+    table, exactly as before.
     """
     if not fresh_1s_candles:
         return 0
 
     conn.execute("BEGIN")
     try:
-        conn.executemany(
-            f"INSERT OR REPLACE INTO candles_1s ({_TABLE_COLUMNS}) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (
-                (c.bucket_start_ms, c.open, c.high, c.low, c.close, c.tick_count)
-                for c in fresh_1s_candles
-            ),
-        )
+        cb.write_candles(conn, 1, fresh_1s_candles)
 
         for tf in sorted(_TF_TABLES):  # V76: ascending, children first
             if tf == 1:
@@ -250,31 +246,13 @@ def refresh(conn, logger=None):
     return 0
 
 def _load_candles_from_table(conn, table_name, time_from_ms=None, time_to_ms=None):
-    """Read already-built candles straight from ``table_name`` (no raw
-    ticks and no merge_candles() involved), ascending by bucket_start_ms."""
-    if time_from_ms is not None and time_to_ms is not None:
-        cur = conn.execute(
-            f"SELECT {_TABLE_COLUMNS} FROM {table_name} "
-            "WHERE bucket_start_ms BETWEEN ? AND ? ORDER BY bucket_start_ms ASC",
-            (time_from_ms, time_to_ms),
-        )
-    elif time_from_ms is not None:
-        cur = conn.execute(
-            f"SELECT {_TABLE_COLUMNS} FROM {table_name} "
-            "WHERE bucket_start_ms >= ? ORDER BY bucket_start_ms ASC",
-            (time_from_ms,),
-        )
-    elif time_to_ms is not None:
-        cur = conn.execute(
-            f"SELECT {_TABLE_COLUMNS} FROM {table_name} "
-            "WHERE bucket_start_ms <= ? ORDER BY bucket_start_ms ASC",
-            (time_to_ms,),
-        )
-    else:
-        cur = conn.execute(
-            f"SELECT {_TABLE_COLUMNS} FROM {table_name} ORDER BY bucket_start_ms ASC"
-        )
-    return [Candle(*row) for row in cur]
+    """Read already-built candles of ``table_name``'s timeframe (no raw
+    ticks and no merge_candles() involved), ascending by bucket_start_ms,
+    inclusive bounds.
+
+    v220: reads the hot table AND the compressed cold blocks as one
+    sequence (the hot copy wins if a bucket exists in both)."""
+    return cb.read_range(conn, _tf_of_table(table_name), time_from_ms, time_to_ms)
 
 
 def load_cached_1s_candles(conn, time_from_ms=None, time_to_ms=None):
@@ -288,17 +266,13 @@ def load_cached_1s_candles(conn, time_from_ms=None, time_to_ms=None):
 def build_candle_set_from_cache(conn, timeframe_seconds_list, time_from_ms=None, time_to_ms=None):
 
     result = {}
-    for tf in sorted(set(int(t) for t in timeframe_seconds_list)):
-        if tf < 1:
-            raise ValueError("timeframe_seconds must be a positive whole number of seconds")
-        table_name = _direct_table(tf)
-        if table_name is not None:
-            # v34: 1s/5s/15s all have their own table now - read it
-            # directly, same as candles_1s always did.
-            result[tf] = _load_candles_from_table(conn, table_name, time_from_ms, time_to_ms)
-        else:
-            base_candles = load_cached_1s_candles(conn, time_from_ms, time_to_ms)
-            result[tf] = merge_candles(base_candles, base_bucket_ms=1000, factor=tf)
+    with cb.snapshot(conn):  # v220: one consistent read transaction for all timeframes
+        for tf in sorted(set(int(t) for t in timeframe_seconds_list)):
+            if tf < 1:
+                raise ValueError("timeframe_seconds must be a positive whole number of seconds")
+            # v34: 1s/5s/15s all have their own table now - read it directly.
+            # A timeframe without a table is merged from 1s (inside candle_blocks).
+            result[tf] = cb.read_range(conn, tf, time_from_ms, time_to_ms)
     return result
 
 
@@ -349,84 +323,21 @@ def build_recent_candles_from_cache(conn, timeframe_seconds, limit):
     A wall-clock window returns fewer than ``limit`` candles whenever the
     market had a closure inside it (Gold: the daily 1h break, the weekend),
     so the resident live slot came out shorter than a history page and the
-    Sliding Window geometry no longer matched. It is also cheaper: the direct
-    tables are read with one indexed ``ORDER BY ... DESC LIMIT`` instead of
-    loading a time span and trimming it in Python.
+    Sliding Window geometry no longer matched.
+
+    v220: implemented by candle_blocks.recent (hot + cold, same semantics).
     """
-    timeframe_seconds = int(timeframe_seconds)
-    if timeframe_seconds < 1:
-        raise ValueError("timeframe_seconds must be a positive whole number of seconds")
-    limit = max(1, int(limit))
-    bucket_ms = timeframe_seconds * 1000
-    table_name = _direct_table(timeframe_seconds)
-
-    if table_name is not None:
-        cur = conn.execute(
-            f"SELECT {_TABLE_COLUMNS} FROM {table_name} "
-            "ORDER BY bucket_start_ms DESC LIMIT ?",
-            (limit,),
-        )
-        return [Candle(*row) for row in reversed(cur.fetchall())]
-
-    last_bucket = _last_cached_bucket_start_ms(conn, "candles_1s")
-    if last_bucket is None:
-        return []
-    # Everything up to and including the newest bucket: the page builder
-    # (strictly-before) with an upper bound one bucket past the newest 1s row.
-    return build_candles_page_from_cache(
-        conn, timeframe_seconds, last_bucket + bucket_ms, limit
-    )
+    return cb.recent(conn, int(timeframe_seconds), limit)
 
 
 def count_candles_in_cache(conn, timeframe_seconds):
     """Count non-empty output candles without materializing candle data."""
-    timeframe_seconds = int(timeframe_seconds)
-    if timeframe_seconds < 1:
-        raise ValueError("timeframe_seconds must be a positive whole number of seconds")
-    table_name = _direct_table(timeframe_seconds)
-    if table_name is not None:
-        row = conn.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()
-    else:
-        bucket_ms = timeframe_seconds * 1000
-        row = conn.execute(
-            "SELECT COUNT(DISTINCT (bucket_start_ms / ?)) FROM candles_1s",
-            (bucket_ms,),
-        ).fetchone()
-    return int(row[0] or 0)
+    return cb.count_candles(conn, int(timeframe_seconds))
 
 
 def build_oldest_candles_from_cache(conn, timeframe_seconds, limit):
     """Build the first bounded candle page from the beginning of the cache."""
-    timeframe_seconds = int(timeframe_seconds)
-    limit = max(1, int(limit))
-    if timeframe_seconds < 1:
-        raise ValueError("timeframe_seconds must be a positive whole number of seconds")
-
-    table_name = _direct_table(timeframe_seconds)
-    if table_name is not None:
-        cur = conn.execute(
-            f"SELECT {_TABLE_COLUMNS} FROM {table_name} "
-            "ORDER BY bucket_start_ms ASC LIMIT ?",
-            (limit,),
-        )
-        return [Candle(*row) for row in cur]
-
-    bucket_ms = timeframe_seconds * 1000
-    keys = conn.execute(
-        "SELECT (bucket_start_ms / ?) AS bucket_id "
-        "FROM candles_1s GROUP BY bucket_id ORDER BY bucket_id ASC LIMIT ?",
-        (bucket_ms, limit),
-    ).fetchall()
-    if not keys:
-        return []
-
-    first_bucket_ms = int(keys[0][0]) * bucket_ms
-    last_bucket_ms = (int(keys[-1][0]) + 1) * bucket_ms - 1
-    base = load_cached_1s_candles(
-        conn, time_from_ms=first_bucket_ms, time_to_ms=last_bucket_ms
-    )
-    candles = merge_candles(base, base_bucket_ms=1000, factor=timeframe_seconds)
-    return candles[:limit]
+    return cb.oldest(conn, int(timeframe_seconds), limit)
 
 
 def build_candles_page_after_from_cache(conn, timeframe_seconds, after_time_ms, limit):
@@ -437,52 +348,10 @@ def build_candles_page_after_from_cache(conn, timeframe_seconds, after_time_ms, 
     a sparse market can otherwise make a valid middle page look prematurely
     exhausted simply because fewer than ``limit`` buckets exist in the first
     time slice we happened to inspect.
+
+    v220: implemented by candle_blocks.page_after (hot + cold).
     """
-    timeframe_seconds = int(timeframe_seconds)
-    if timeframe_seconds < 1:
-        raise ValueError("timeframe_seconds must be a positive whole number of seconds")
-    limit = max(1, int(limit))
-    after_time_ms = int(after_time_ms)
-
-    bucket_ms = timeframe_seconds * 1000
-    table_name = _direct_table(timeframe_seconds)
-    if table_name is not None:
-        cur = conn.execute(
-            f"SELECT {_TABLE_COLUMNS} FROM {table_name} "
-            "WHERE bucket_start_ms > ? "
-            "ORDER BY bucket_start_ms ASC LIMIT ?",
-            (after_time_ms, limit),
-        )
-        return [Candle(*row) for row in cur]
-
-    # For aggregated timeframes with no dedicated table, select the first
-    # `limit` non-empty output buckets directly. Using a candle-count limit
-    # on the 1s rows is not sufficient when large gaps exist between
-    # available seconds.
-    start_bucket_id = after_time_ms // bucket_ms
-    keys = conn.execute(
-        "SELECT (bucket_start_ms / ?) AS bucket_id "
-        "FROM candles_1s "
-        "WHERE bucket_start_ms >= ? "
-        "GROUP BY bucket_id "
-        "ORDER BY bucket_id ASC LIMIT ?",
-        (bucket_ms, (start_bucket_id + 1) * bucket_ms, limit),
-    ).fetchall()
-    if not keys:
-        return []
-
-    first_bucket_id = int(keys[0][0])
-    last_bucket_id = int(keys[-1][0])
-    first_bucket_ms = first_bucket_id * bucket_ms
-    last_bucket_end_ms = (last_bucket_id + 1) * bucket_ms - 1
-    base = load_cached_1s_candles(
-        conn, time_from_ms=first_bucket_ms, time_to_ms=last_bucket_end_ms
-    )
-    candles = merge_candles(base, base_bucket_ms=1000, factor=timeframe_seconds)
-    candles = [c for c in candles if c.bucket_start_ms > after_time_ms]
-    if len(candles) > limit:
-        candles = candles[:limit]
-    return candles
+    return cb.page_after(conn, int(timeframe_seconds), after_time_ms, limit)
 
 
 def build_candle_window_from_cache(conn, timeframe_seconds, target_time_ms, before_limit, after_limit):
@@ -492,199 +361,35 @@ def build_candle_window_from_cache(conn, timeframe_seconds, target_time_ms, befo
     last item, while ``after`` contains strictly newer candles. Both sides are
     bounded by output-candle count, so gaps in the cache never force a wide
     wall-clock scan.
+
+    v220: implemented by candle_blocks.window (hot + cold).
     """
-    timeframe_seconds = int(timeframe_seconds)
-    if timeframe_seconds < 1:
-        raise ValueError("timeframe_seconds must be a positive whole number of seconds")
-    before_limit = max(1, int(before_limit))
-    after_limit = max(0, int(after_limit))
-    target_time_ms = int(target_time_ms)
-
-    bucket_ms = timeframe_seconds * 1000
-    target_bucket_ms = _align_down(target_time_ms, bucket_ms)
-    table_name = _direct_table(timeframe_seconds)
-
-    if table_name is not None:
-        row = conn.execute(
-            f"SELECT {_TABLE_COLUMNS} FROM {table_name} WHERE bucket_start_ms <= ? "
-            "ORDER BY bucket_start_ms DESC LIMIT 1",
-            (target_bucket_ms,),
-        ).fetchone()
-        if row is None:
-            row = conn.execute(
-                f"SELECT {_TABLE_COLUMNS} FROM {table_name} "
-                "ORDER BY bucket_start_ms ASC LIMIT 1"
-            ).fetchone()
-            if row is None:
-                return {"before": [], "after": [], "target_time": None}
-
-        target_ms = int(row[0])
-        before_rows = conn.execute(
-            f"SELECT {_TABLE_COLUMNS} FROM {table_name} WHERE bucket_start_ms <= ? "
-            "ORDER BY bucket_start_ms DESC LIMIT ?",
-            (target_ms, before_limit),
-        ).fetchall()
-        before_rows.reverse()
-        after_rows = []
-        if after_limit:
-            after_rows = conn.execute(
-                f"SELECT {_TABLE_COLUMNS} FROM {table_name} WHERE bucket_start_ms > ? "
-                "ORDER BY bucket_start_ms ASC LIMIT ?",
-                (target_ms, after_limit),
-            ).fetchall()
-        return {
-            "before": [Candle(*row) for row in before_rows],
-            "after": [Candle(*row) for row in after_rows],
-            "target_time": target_ms,
-        }
-    else:
-        target_bucket_id = target_bucket_ms // bucket_ms
-        row = conn.execute(
-            "SELECT (bucket_start_ms / ?) AS bucket_id "
-            "FROM candles_1s WHERE (bucket_start_ms / ?) <= ? "
-            "GROUP BY bucket_id ORDER BY bucket_id DESC LIMIT 1",
-            (bucket_ms, bucket_ms, target_bucket_id),
-        ).fetchone()
-        if row is None:
-            row = conn.execute(
-                "SELECT (bucket_start_ms / ?) AS bucket_id "
-                "FROM candles_1s GROUP BY bucket_id ORDER BY bucket_id ASC LIMIT 1",
-                (bucket_ms,),
-            ).fetchone()
-            if row is None:
-                return {"before": [], "after": [], "target_time": None}
-
-        target_bucket_id = int(row[0])
-        target_ms = target_bucket_id * bucket_ms
-
-        before_keys = conn.execute(
-            "SELECT (bucket_start_ms / ?) AS bucket_id "
-            "FROM candles_1s WHERE (bucket_start_ms / ?) <= ? "
-            "GROUP BY bucket_id ORDER BY bucket_id DESC LIMIT ?",
-            (bucket_ms, bucket_ms, target_bucket_id, before_limit),
-        ).fetchall()
-        before_keys = [int(r[0]) for r in reversed(before_keys)]
-
-        after_keys = []
-        if after_limit:
-            after_rows_raw = conn.execute(
-                "SELECT (bucket_start_ms / ?) AS bucket_id "
-                "FROM candles_1s WHERE (bucket_start_ms / ?) > ? "
-                "GROUP BY bucket_id ORDER BY bucket_id ASC LIMIT ?",
-                (bucket_ms, bucket_ms, target_bucket_id, after_limit),
-            ).fetchall()
-            after_keys = [int(r[0]) for r in after_rows_raw]
-
-        if not before_keys:
-            return {"before": [], "after": [], "target_time": None}
-
-        first_bucket_ms = before_keys[0] * bucket_ms
-        last_bucket_ms = (before_keys[-1] + 1) * bucket_ms - 1
-        base_before = load_cached_1s_candles(
-            conn, time_from_ms=first_bucket_ms, time_to_ms=last_bucket_ms
-        )
-        before_candles = merge_candles(base_before, base_bucket_ms=1000, factor=timeframe_seconds)
-        before_candles = [c for c in before_candles if c.bucket_start_ms <= target_ms]
-        if len(before_candles) > before_limit:
-            before_candles = before_candles[-before_limit:]
-
-        after_candles = []
-        if after_keys:
-            first_after_ms = after_keys[0] * bucket_ms
-            last_after_ms = (after_keys[-1] + 1) * bucket_ms - 1
-            base_after = load_cached_1s_candles(
-                conn, time_from_ms=first_after_ms, time_to_ms=last_after_ms
-            )
-            after_candles = merge_candles(base_after, base_bucket_ms=1000, factor=timeframe_seconds)
-            after_candles = [c for c in after_candles if c.bucket_start_ms > target_ms]
-            if len(after_candles) > after_limit:
-                after_candles = after_candles[:after_limit]
-
-        return {
-            "before": before_candles,
-            "after": after_candles,
-            "target_time": target_ms,
-        }
+    return cb.window(conn, int(timeframe_seconds), target_time_ms, before_limit, after_limit)
 
 
 def get_daily_candle_counts(conn, timeframe_seconds, year, month):
     """Return a list of per-day candle counts for one calendar month (UTC),
     one entry per day of that month in order, for the dedicated table of
-    ``timeframe_seconds`` (see _TF_TABLES) — used by the Market Data
-    Overview modal's per-day histogram (v38.1).
+    ``timeframe_seconds`` (see _TF_TABLES) - used by the Market Data
+    Overview modal's per-day histogram (v38.1). [] for a timeframe with no
+    table.
 
-    Each day's count is simply how many of that timeframe's own candle
-    rows fall inside the day's UTC millisecond range — a plain indexed
-    COUNT(*) BETWEEN query against the already-materialized table, not a
-    re-aggregation, so this stays cheap even for a whole month at once.
-
-    v41 perf note: V41-Optimization_Ideas_2.md proposed collapsing this
-    into one GROUP BY query over a computed day-index expression. Measured
-    against this schema (bucket_start_ms INTEGER PRIMARY KEY, WAL mode, on
-    disk) that rewrite was actually SLOWER, not faster: 31 small BETWEEN
-    range scans each hit the PRIMARY KEY index directly and return fast,
-    while the GROUP BY version has to evaluate an expression per row and
-    can no longer use that index the same way, so it scans the whole
-    month's rows unconditionally. Benchmarked here at roughly 4x slower
-    than the original loop, the reverse of the doc's synthetic result — so
-    the per-day loop is kept as-is.
+    v220: hot rows are counted with SQL, cold blocks by their header counts
+    (a block that also has hot rows inside is decoded so nothing is counted
+    twice); see candle_blocks.daily_counts.
     """
-    import calendar
-    from datetime import datetime, timezone
-
-    timeframe_seconds = int(timeframe_seconds)
-    table_name = _TF_TABLES.get(timeframe_seconds)
-    if table_name is None:
-        return []
-
-    year = int(year)
-    month = int(month)
-    days_in_month = calendar.monthrange(year, month)[1]
-
-    counts = []
-    for day in range(1, days_in_month + 1):
-        day_start_ms = int(datetime(year, month, day, tzinfo=timezone.utc).timestamp() * 1000)
-        day_end_ms = day_start_ms + 24 * 3600 * 1000 - 1
-        row = conn.execute(
-            f"SELECT COUNT(*) FROM {table_name} WHERE bucket_start_ms BETWEEN ? AND ?",
-            (day_start_ms, day_end_ms),
-        ).fetchone()
-        counts.append(row[0] if row else 0)
-    return counts
+    return cb.daily_counts(conn, int(timeframe_seconds), year, month)
 
 
 
 
 def get_history_bounds_from_cache(conn, timeframe_seconds):
     """Return the true available output-candle time range, in whole output
-    seconds, for ``timeframe_seconds``.
+    seconds, for ``timeframe_seconds`` as (first_s, last_s), or (None, None).
 
-    v34: for a directly-cached timeframe (1s/5s/15s) this is now a plain
-    MIN/MAX over that table's own bucket_start_ms - no division/grouping
-    needed, since every row already sits on a tf-aligned boundary. Falls
-    back to the original bucket_start_ms/bucket_ms grouping against
-    candles_1s for any timeframe without its own table.
+    v220: implemented by candle_blocks.history_bounds (hot + cold).
     """
-    timeframe_seconds = int(timeframe_seconds)
-    table_name = _direct_table(timeframe_seconds)
-    if table_name is not None:
-        row = conn.execute(
-            f"SELECT MIN(bucket_start_ms), MAX(bucket_start_ms) FROM {table_name}"
-        ).fetchone()
-        if not row or row[0] is None or row[1] is None:
-            return None, None
-        return int(row[0]) // 1000, int(row[1]) // 1000
-
-    bucket_ms = timeframe_seconds * 1000
-    row = conn.execute(
-        "SELECT MIN(bucket_start_ms / ?), MAX(bucket_start_ms / ?) FROM candles_1s",
-        (bucket_ms, bucket_ms),
-    ).fetchone()
-    if not row or row[0] is None or row[1] is None:
-        return None, None
-    first_ms = int(row[0]) * bucket_ms
-    last_ms = int(row[1]) * bucket_ms
-    return first_ms // 1000, last_ms // 1000
+    return cb.history_bounds(conn, int(timeframe_seconds))
 
 
 def build_candles_page_from_cache(conn, timeframe_seconds, before_time_ms, limit):
@@ -693,51 +398,10 @@ def build_candles_page_from_cache(conn, timeframe_seconds, before_time_ms, limit
     Like the forward page builder, this is bounded by the number of output
     candles rather than a fixed wall-clock interval, so gaps do not produce
     unnecessarily short history pages.
+
+    v220: implemented by candle_blocks.page_before (hot + cold).
     """
-    timeframe_seconds = int(timeframe_seconds)
-    if timeframe_seconds < 1:
-        raise ValueError("timeframe_seconds must be a positive whole number of seconds")
-    limit = max(1, int(limit))
-    before_time_ms = int(before_time_ms)
-
-    bucket_ms = timeframe_seconds * 1000
-    table_name = _direct_table(timeframe_seconds)
-    if table_name is not None:
-        cur = conn.execute(
-            f"SELECT {_TABLE_COLUMNS} FROM {table_name} WHERE bucket_start_ms < ? "
-            "ORDER BY bucket_start_ms DESC LIMIT ?",
-            (before_time_ms, limit),
-        )
-        return [Candle(*row) for row in reversed(cur.fetchall())]
-
-    last_bucket_id = (before_time_ms - 1) // bucket_ms
-    if last_bucket_id < 0:
-        return []
-
-    keys = conn.execute(
-        "SELECT (bucket_start_ms / ?) AS bucket_id "
-        "FROM candles_1s "
-        "WHERE bucket_start_ms <= ? "
-        "GROUP BY bucket_id "
-        "ORDER BY bucket_id DESC LIMIT ?",
-        (bucket_ms, (last_bucket_id + 1) * bucket_ms - 1, limit),
-    ).fetchall()
-    if not keys:
-        return []
-
-    first_bucket_id = int(keys[-1][0])
-    last_bucket_id = int(keys[0][0])
-    first_bucket_ms = first_bucket_id * bucket_ms
-    last_bucket_end_ms = (last_bucket_id + 1) * bucket_ms - 1
-    base = load_cached_1s_candles(
-        conn, time_from_ms=first_bucket_ms, time_to_ms=last_bucket_end_ms
-    )
-    candles = merge_candles(base, base_bucket_ms=1000, factor=timeframe_seconds)
-    candles = [c for c in candles if c.bucket_start_ms < before_time_ms]
-    candles.sort(key=lambda c: c.bucket_start_ms)
-    if len(candles) > limit:
-        candles = candles[-limit:]
-    return candles
+    return cb.page_before(conn, int(timeframe_seconds), before_time_ms, limit)
 
 
 # =============================================================================
@@ -797,13 +461,11 @@ def refresh_range_from_tick_arrays(conn, time_from_ms, time_to_ms, time_msc_valu
     # V62.3: the stored values of the candles that already exist in this range,
     # so a candle that is CORRECTED (e.g. the spike after a filled gap) counts as
     # recovered, while a candle re-written with identical values still does not.
+    # v220: read through candle_blocks (hot + cold); values of a cold block are
+    # decoded EXACTLY (lossless), so the == comparison below is still exact.
     existing = {
-        row[0]: row[1:]
-        for row in conn.execute(
-            "SELECT bucket_start_ms, open, high, low, close, tick_count FROM candles_1s "
-            "WHERE bucket_start_ms BETWEEN ? AND ?",
-            (int(time_from_ms), int(time_to_ms)),
-        )
+        c.bucket_start_ms: tuple(c[1:])
+        for c in cb.read_range(conn, 1, int(time_from_ms), int(time_to_ms))
     }
 
     t0 = time.monotonic()
@@ -821,24 +483,13 @@ def refresh_range_from_tick_arrays(conn, time_from_ms, time_to_ms, time_msc_valu
             elif before != tuple(candle[1:]):
                 corrected += 1
             if len(pending) >= 50_000:
-                conn.executemany(
-                    f"INSERT OR REPLACE INTO candles_1s ({_TABLE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)",
-                    (
-                        (c.bucket_start_ms, c.open, c.high, c.low, c.close, c.tick_count)
-                        for c in pending
-                    ),
-                )
+                # v220: router - hot table or (old range) straight into the cold block
+                cb.write_candles(conn, 1, pending)
                 written += len(pending)
                 pending.clear()
 
         if pending:
-            conn.executemany(
-                f"INSERT OR REPLACE INTO candles_1s ({_TABLE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)",
-                (
-                    (c.bucket_start_ms, c.open, c.high, c.low, c.close, c.tick_count)
-                    for c in pending
-                ),
-            )
+            cb.write_candles(conn, 1, pending)
             written += len(pending)
 
         for tf in _TF_TABLES:
@@ -914,6 +565,9 @@ def migrate_legacy_ticks(conn, logger=None, batch_size=200_000):
     then the derived timeframe tables are rebuilt from the compact 1s cache.
 
     Returns True when a legacy tick table was found and removed.
+
+    v220: this is a pre-v2 migration. It deliberately keeps writing straight
+    into the plain (hot) tables - a V60 file is never a v2 (hot/cold) file.
     """
     if not any(
         row[0] == "ticks"
@@ -1034,6 +688,14 @@ def find_missing_ranges(conn, day_start_ms, day_end_ms, merge_gap_ms=55_000, buf
 
     Returns an empty list when there is nothing to repair.
     """
+    # v220: one read transaction for every lookup below (a cold block can be
+    # moved between hot and cold by the writer process while we look).
+    with cb.snapshot(conn):
+        return _find_missing_ranges(conn, day_start_ms, day_end_ms, merge_gap_ms, buffer_ms,
+                                    max_chain_repairs)
+
+
+def _find_missing_ranges(conn, day_start_ms, day_end_ms, merge_gap_ms, buffer_ms, max_chain_repairs):
     global_first = get_first_cached_bucket_start_ms(conn)
     global_last = _last_cached_bucket_start_ms(conn, "candles_1s")
     if global_first is None or global_last is None:
@@ -1047,11 +709,11 @@ def find_missing_ranges(conn, day_start_ms, day_end_ms, merge_gap_ms=55_000, buf
     bucket_ms = 1000
     hi_b = (hi // bucket_ms) * bucket_ms  # start of the last whole second of the day
     # One read: the day plus the first candle after it (chain check / post-gap check).
-    rows = conn.execute(
-        "SELECT bucket_start_ms, open, close FROM candles_1s WHERE bucket_start_ms BETWEEN ? AND ? "
-        "ORDER BY bucket_start_ms ASC",
-        (lo, hi_b + bucket_ms),
-    ).fetchall()
+    # v220: (bucket, open, close) over hot + cold as ONE ascending sequence, so the
+    # chain check (Open == previous Close) also covers every border between two
+    # cold blocks, and the seed below (last close before ``lo``) comes from the
+    # previous block when the day starts exactly on a block border.
+    rows = cb.read_open_close(conn, 1, lo, hi_b + bucket_ms)
     present = {r[0] for r in rows}
     existing = [r[0] for r in rows if r[0] <= hi_b]
 
@@ -1126,7 +788,6 @@ def _refresh_derived_table_range(conn, timeframe_seconds, time_from_ms, time_to_
     (rounded out to that timeframe's own bucket boundaries), never touching
     anything outside that span. Safe to call for an arbitrarily old range
     without reading or rewriting the rows in between it and "now"."""
-    table_name = _TF_TABLES[timeframe_seconds]
     bucket_ms = timeframe_seconds * 1000
     boundary_start = _align_down(time_from_ms, bucket_ms)
     boundary_end = _align_down(time_to_ms, bucket_ms) + bucket_ms - 1
@@ -1136,15 +797,27 @@ def _refresh_derived_table_range(conn, timeframe_seconds, time_from_ms, time_to_
     if not derived_candles:
         return 0
 
-    conn.executemany(
-        f"INSERT OR REPLACE INTO {table_name} ({_TABLE_COLUMNS}) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        (
-            (c.bucket_start_ms, c.open, c.high, c.low, c.close, c.tick_count)
-            for c in derived_candles
-        ),
-    )
+    # v220: the 1s source is read hot + cold; the result goes through the router
+    # (cold block for 5s/15s below the boundary, hot table otherwise).
+    cb.write_candles(conn, timeframe_seconds, derived_candles)
     return len(derived_candles)
+
+
+def clear_timeframe(conn, timeframe_seconds):
+    """v220: delete EVERY stored candle of one timeframe - the hot table and,
+    for 1s/5s/15s, the compressed blocks too. Only for rebuild tools that
+    regenerate the whole timeframe right afterwards; the caller owns the
+    transaction. (Lives here so no raw SQL on candle tables is needed outside
+    candle_cache / candle_blocks.)"""
+    import sqlite3
+    tf = int(timeframe_seconds)
+    conn.execute(f"DELETE FROM {_TF_TABLES[tf]}")
+    if tf in cb.BLOCK_TIMEFRAMES:
+        try:
+            conn.execute(f"DELETE FROM blocks_{tf}s")
+        except sqlite3.OperationalError:
+            pass  # no blocks table (file never had one)
+    cb.clear_block_cache()
 
 
 def refresh_range(conn, time_from_ms, time_to_ms, logger=None):

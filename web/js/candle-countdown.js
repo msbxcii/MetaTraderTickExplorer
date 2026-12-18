@@ -140,9 +140,8 @@
       if (!off && Number.isFinite(t.price) && t.tf) {
         var time = "";
         if (t.tf >= MIN_TF_FOR_COUNTDOWN) {
-          var tfMs = t.tf * 1000;
-          // Same bucketing as the backend aggregator: floor(time / tf).
-          var closeMsc = Math.floor(now / tfMs) * tfMs + tfMs;
+          // Same bucketing as the backend aggregator (v234: weekly/monthly aware).
+          var closeMsc = App.tfNext(now / 1000, t.tf) * 1000;
           time = fmt(Math.max(1, Math.ceil((closeMsc - now) / 1000)));
         }
         state = { getPrice: t.getPrice, time: time };

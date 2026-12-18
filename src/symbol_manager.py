@@ -135,11 +135,9 @@ def discover_and_save_symbol_list(mt5, symbol_list_dir, server, logger):
     if os.path.exists(path):
         logger.info(f"Using existing symbol list for MT5 server '{server}': {os.path.abspath(path)}")
         loaded = load_symbol_list(symbol_list_dir, server)
-        if loaded is not None:
+        if loaded:  # v233: an empty saved list is rebuilt below
             return loaded
-        # The file exists, so V53 does not rebuild it.
-        logger.warning(f"Could not read existing symbol list '{path}'. No MT5 rediscovery will be attempted.")
-        return []
+        logger.warning(f"Saved symbol list '{path}' is empty or unreadable; rebuilding it.")
 
     logger.info(f"No saved symbol list found for MT5 server '{server}'. Requesting all symbols and descriptions from MT5 ...")
     try:
@@ -163,6 +161,8 @@ def discover_and_save_symbol_list(mt5, symbol_list_dir, server, logger):
         items.append({"symbol": name, "description": description})
     items.sort(key=lambda x: x["symbol"].casefold())
 
+    if not items:  # v233: never save an empty list
+        return []
     try:
         _atomic_write(path, items)
         logger.info(f"Saved {len(items):,} symbols with descriptions to {os.path.abspath(path)}")
@@ -181,7 +181,8 @@ def load_selected_symbol(output_dir, server):
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
         value = data.get("symbol") if isinstance(data, dict) else data
-        return str(value).strip() if value else None
+        value = str(value).strip() if value else ""
+        return value if value not in ("", "None") else None  # v232: v231 saved "None"
     except FileNotFoundError:
         return None
     except Exception:
@@ -238,7 +239,7 @@ def load_last_session(output_dir):
         server = str(data.get("server") or "").strip()
         symbol = str(data.get("symbol") or "").strip()
         if server and symbol:
-            return server, symbol
+            return server, (None if symbol == "None" else symbol)  # v232
     except Exception:
         pass
     try:

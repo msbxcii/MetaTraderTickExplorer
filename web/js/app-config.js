@@ -491,7 +491,50 @@
     });
   }
 
+  // v223: delete the old-format database backups (two clicks to confirm).
+  var backupBtn = document.getElementById("appcfg-backup-btn");
+  var backupArmed = false;
+  var backupLabel = "";
+
+  function refreshBackupButton() {
+    if (!backupBtn || !window.pywebview || !window.pywebview.api || !window.pywebview.api.get_legacy_backups) return;
+    window.pywebview.api.get_legacy_backups().then(function (info) {
+      backupArmed = false;
+      backupBtn.disabled = false;
+      if (upgradeBtn) upgradeBtn.style.display = info && info.kept ? "" : "none"; // v228
+      backupBtn.style.display = info && info.count ? "" : "none";
+      if (info && info.count) {
+        backupLabel = "Delete old database backup (" + (info.bytes / 1e6).toFixed(0) + " MB)";
+        backupBtn.textContent = backupLabel;
+      }
+    }).catch(function () {});
+  }
+
+  var upgradeBtn = document.getElementById("appcfg-upgrade-btn"); // v228
+  if (upgradeBtn) {
+    upgradeBtn.addEventListener("click", function () {
+      window.pywebview.api.reset_db_upgrade_reminder().then(refreshBackupButton);
+    });
+  }
+
+  if (backupBtn) {
+    backupBtn.addEventListener("click", function () {
+      if (!backupArmed) {
+        backupArmed = true;
+        backupBtn.textContent = "Click again to delete permanently";
+        setTimeout(function () {
+          if (backupArmed) { backupArmed = false; backupBtn.textContent = backupLabel; }
+        }, 4000);
+        return;
+      }
+      backupArmed = false;
+      backupBtn.disabled = true;
+      window.pywebview.api.delete_legacy_backups().then(refreshBackupButton, refreshBackupButton);
+    });
+  }
+
   function activate() {
+    refreshBackupButton();
     if (!loaded) load();
   }
   function deactivate() {

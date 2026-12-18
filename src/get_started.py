@@ -29,6 +29,8 @@ import sqlite3
 import threading
 import time
 
+import candle_blocks  # v221
+from db_probe import hide_wal_sidecars  # v230
 import candle_cache
 import mt5_probe
 import runtime_paths
@@ -66,10 +68,13 @@ def _count_candles(db_path):
     try:
         conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=1.0)
         try:
-            row = conn.execute(
-                "SELECT COUNT(*), MIN(bucket_start_ms), MAX(bucket_start_ms) FROM candles_1s"
-            ).fetchone()
+            # v221: hot + compressed candles, read in one snapshot.
+            with candle_blocks.snapshot(conn):
+                row = (candle_blocks.count_candles(conn, 1),
+                       candle_blocks.first_bucket(conn, 1),
+                       candle_blocks.last_bucket(conn, 1))
         finally:
+            hide_wal_sidecars(db_path)  # v230
             conn.close()
         return int(row[0] or 0), row[1], row[2]
     except Exception:

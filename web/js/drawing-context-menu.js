@@ -265,8 +265,9 @@
   // isObjectVisibleAtTf()/ensureTimeframesMap()).
   var TF_GROUPS = {
     seconds: [1, 5, 15],
-    minutes: [60, 300, 900],
-    hours: [3600, 14400, 86400],
+    minutes: [60, 180, 300, 600, 900, 1800],
+    hours: [3600, 7200, 10800, 14400, 21600, 28800, 43200],
+    days: [86400, 604800, 2592000],   // v235: 1D, 1w, 1M
   };
   var tfCollapsed = false; // open by default for every object, per spec
 

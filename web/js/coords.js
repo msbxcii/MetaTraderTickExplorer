@@ -76,10 +76,10 @@
       if (!arr || !arr.length || !tf) return null;
       var n = arr.length;
       if (n === 1 || time <= arr[0].time) {
-        return (time - arr[0].time) / tf;
+        return App.tfBars(arr[0].time, time, tf);   // v235: calendar-month aware
       }
       if (time >= arr[n - 1].time) {
-        return (n - 1) + (time - arr[n - 1].time) / tf;
+        return (n - 1) + App.tfBars(arr[n - 1].time, time, tf);
       }
       var lo = 0, hi = n - 1;
       while (hi - lo > 1) {
@@ -97,10 +97,10 @@
       if (!arr || !arr.length || !tf) return null;
       var n = arr.length;
       if (n === 1 || logical <= 0) {
-        return arr[0].time + logical * tf;
+        return App.tfAdd(arr[0].time, logical, tf);
       }
       if (logical >= n - 1) {
-        return arr[n - 1].time + (logical - (n - 1)) * tf;
+        return App.tfAdd(arr[n - 1].time, logical - (n - 1), tf);
       }
       var i0 = Math.floor(logical), i1 = i0 + 1;
       var frac = logical - i0;

@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import ctypes
 import json
 import multiprocessing as mp
 import os
@@ -28,8 +29,19 @@ def _wizard_will_run():
         return False
 
 
+def _upgrade_will_run():
+    # v228: no splash before the database upgrade window (stdlib-only check).
+    try:
+        import runtime_paths as _rp
+        import db_upgrade as _du
+        from config import OUTPUT_DIR as _OUT
+        return sys.platform == "win32" and _du.pending(os.path.join(_rp.PROJECT_ROOT, _OUT))
+    except Exception:
+        return False
+
+
 if (mp.current_process().name == "MainProcess" and not splash._is_mp_child()
-        and not _wizard_will_run()):
+        and not _wizard_will_run() and not _upgrade_will_run()):
     splash.start()
 
 import webview
@@ -42,6 +54,7 @@ import runtime_paths
 import setup_state
 import sync_process
 import tick_store
+import db_upgrade  # v228
 import symbol_manager
 from chart_bridge import ChartBridge
 from drawing_store import DrawingStore
@@ -151,6 +164,9 @@ def _handle_live_queue_message(window, bridge, message, logger, identity_callbac
             window.evaluate_js(f"window.onJournalTrades && window.onJournalTrades({json.dumps(message.get('data') or {})})")
         elif kind == "trade_history":  # V83: Trade panel History tab
             window.evaluate_js(f"window.onTradeHistory && window.onTradeHistory({json.dumps(message.get('data') or {})})")
+        elif kind == "broker_changed":  # v233
+            if identity_callback is not None:
+                identity_callback({"broker_changed": True})
         elif kind == "identity":
             # v62: the sync process (the only place that talks to MT5)
             # reports the real broker server / a freshly discovered symbol list.
@@ -315,7 +331,7 @@ def _sync_process_watchdog(runtime_state, logger, log_lock):
     while not runtime_state["app_stop_event"].is_set():
         if runtime_state["app_stop_event"].wait(SYNC_PROCESS_WATCHDOG_CHECK_INTERVAL_SECONDS):
             break
-        if runtime_state.get("switching"):
+        if runtime_state.get("switching") or runtime_state.get("broker_changed"):  # v233
             continue
         if runtime_state["proc"].is_alive():
             continue
@@ -389,7 +405,6 @@ def main():
         splash.close(immediate=True)
     if not get_started.ensure_setup(logger, log_lock):
         return
-    splash.start()  # no-op when it is still showing
 
     # v72: the Get Started wizard (ensure_setup above) runs in its own
     # short-lived child process, and its Root Project Folder picker only
@@ -412,6 +427,13 @@ def main():
             logger.info(f"Root Project Folder changed in Get Started; continuing from '{_PROJECT_ROOT}'.")
         except OSError as e:
             logger.warning(f"Could not switch to the new Root Project Folder '{_resolved_root}': {e}")
+
+    # v228: old-format databases are upgraded in their own window, before the splash.
+    if db_upgrade.pending(OUTPUT_DIR):
+        splash.close(immediate=True)
+    if not db_upgrade.ensure_upgrade(logger, log_lock):
+        return
+    splash.start()  # no-op when it is still showing
 
     # v62: TRUE offline start. The window process never calls MT5 - not even
     # on a background thread: the MetaTrader5 extension holds the GIL while
@@ -440,11 +462,13 @@ def main():
     # cosmetic Explorer cleanup, independent of whichever database this
     # launch itself ends up using.
     tick_store.hide_unknown_server_artifacts(OUTPUT_DIR)
-    db_filename = tick_store.resolve_db_basename(selected_symbol, broker_server)
-    db_path = os.path.join(OUTPUT_DIR, db_filename)
+    tick_store.tidy_sidecars(OUTPUT_DIR)  # v230
+    # v232: no symbol selected -> no database file.
+    db_path = os.path.join(OUTPUT_DIR, tick_store.resolve_db_basename(selected_symbol, broker_server)) if selected_symbol else None
 
     # Prepare the SQLite file/schema up front. Plain local file I/O.
-    _bootstrap_database(db_path, logger)
+    if db_path:
+        _bootstrap_database(db_path, logger)
 
     # ChartBridge opens its own read-only SQLite connection and serves
     # whatever cached history already exists on disk - completely
@@ -511,7 +535,7 @@ def main():
     }
 
     def switch_runtime_symbol(new_symbol):
-        if new_symbol == runtime_state["symbol"]:
+        if new_symbol == runtime_state["symbol"] or runtime_state.get("broker_changed"):  # v233
             return runtime_state["db_path"]
         runtime_state["switching"] = True
         old_proc = runtime_state["proc"]
@@ -618,10 +642,29 @@ def main():
         broker_server, log_lock, runtime_state["session_log_queue"],
     )
 
+    def _show_broker_changed():  # v233: blocking message below the title bar
+        js = ("(function(){if(document.getElementById('bc233'))return;var d=document.createElement('div');"
+              "d.id='bc233';d.style.cssText='position:fixed;left:0;right:0;bottom:0;top:28px;z-index:2147483647;"
+              "background:#0a0e17;color:#fff;display:flex;align-items:center;justify-content:center;"
+              "font:600 22px sans-serif;text-align:center;padding:24px';"
+              "d.textContent='Broker changed. Please restart the application.';document.body.appendChild(d);})()")
+        try:
+            window.evaluate_js(js)
+        except Exception as e:
+            logger.debug(f"evaluate_js (broker changed) failed: {e}")
+
+    window.events.loaded += lambda: runtime_state.get("broker_changed") and _show_broker_changed()  # v233: survives a page reload
+
     def handle_identity(data):
         """Runs on the queue-consumer thread when the sync process reports
         the real server (v62). Same server: just refresh the symbol list.
         Different server: switch the database, then reload the page."""
+        if data.get("broker_changed"):  # v233: final for this run, no switching
+            runtime_state["broker_changed"] = True
+            _show_broker_changed()
+            return
+        if runtime_state.get("broker_changed"):
+            return
         server = str(data.get("server") or "").strip()
         symbols = data.get("symbols")
         register_sensitive_values(logger, server)
@@ -653,15 +696,18 @@ def main():
             new_list = symbols or symbol_manager.load_symbol_list(SYMBOL_LIST_DIR, server) or []
             saved = symbol_manager.load_selected_symbol(OUTPUT_DIR, server)
             new_symbol = symbol_manager.choose_startup_symbol(None, new_list, saved)
-            if not saved:
-                symbol_manager.save_selected_symbol(OUTPUT_DIR, server, new_symbol, logger)
-            new_db_path = os.path.join(OUTPUT_DIR, tick_store.resolve_db_basename(new_symbol, server))
-            _bootstrap_database(new_db_path, logger, label=f" for {new_symbol}")
+            new_db_path = None  # v232: unknown broker -> wait for the user to pick a symbol
+            if new_symbol:
+                if not saved:
+                    symbol_manager.save_selected_symbol(OUTPUT_DIR, server, new_symbol, logger)
+                new_db_path = os.path.join(OUTPUT_DIR, tick_store.resolve_db_basename(new_symbol, server))
+                _bootstrap_database(new_db_path, logger, label=f" for {new_symbol}")
 
             runtime_state.update({"server": server, "symbol": new_symbol, "db_path": new_db_path})
             runtime_state["stop_event"] = mp.Event()
             bridge.apply_identity(server, new_symbol, new_list, new_db_path)
-            symbol_manager.save_last_session(OUTPUT_DIR, server, new_symbol, logger)
+            if new_symbol:  # v232
+                symbol_manager.save_last_session(OUTPUT_DIR, server, new_symbol, logger)
             # v65.3: the previous 'unknown-server' fallback database(s), if
             # any, are now definitively stale - hide them from Explorer.
             tick_store.hide_unknown_server_artifacts(OUTPUT_DIR)

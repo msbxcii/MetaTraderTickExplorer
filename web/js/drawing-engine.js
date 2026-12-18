@@ -91,7 +91,9 @@
   // control for. This applies identically to every chart panel — single
   // or Multi-Chart — because visibility is decided per-surface from that
   // surface's OWN timeframe (surface.getTf()), not the primary chart's.
-  var TF_SECONDS = [1, 5, 15, 60, 300, 900, 3600, 14400, 86400];
+  // v235: stored + virtual timeframes (3m 10m 30m 2h 3h 6h 8h 12h 1w 1M are built on the fly but are still
+  // per-object switchable).
+  var TF_SECONDS = [1, 5, 15, 60, 180, 300, 600, 900, 1800, 3600, 7200, 10800, 14400, 21600, 28800, 43200, 86400, 604800, 2592000];
   function defaultTimeframesMap() {
     var map = {};
     TF_SECONDS.forEach(function (tf) { map[tf] = true; });
@@ -113,7 +115,8 @@
   // v182: an object flashed by its Journal @tag is shown even on timeframes where it is hidden
   function shownAtTf(obj, tf) {
     // v187: a hovered Point also blinks on the other panels where it is hidden (outside Journal Mode too)
-    return isObjectVisibleAtTf(obj, tf) || !!(App.journalMode && App.Journal && obj.id === App.Journal.flashObjectId()) || (obj.type === "point" && obj === ptHover);
+    // v240: an object hovered in the Object Tree blinks on every timeframe, even where it is hidden
+    return isObjectVisibleAtTf(obj, tf) || (App.hoverFlashId !== undefined && App.hoverFlashId !== null && obj.id === App.hoverFlashId) || !!(App.journalMode && App.Journal && obj.id === App.Journal.flashObjectId()) || (obj.type === "point" && obj === ptHover);
   }
   function surfaceTf(surface) {
     return (surface && surface.getTf) ? surface.getTf() : App.currentTf;
@@ -315,7 +318,7 @@
     var api = window.pywebview && window.pywebview.api, tf = surface && surface.getTf ? surface.getTf() : 0;
     if (!api || !api.find_point_time || !(tf > 1) || !c) return;
     var p0 = obj.points[0], t0 = p0.time, pr = p0.price, mode = pr >= c.high ? "hi" : pr <= c.low ? "lo" : "mid";
-    api.find_point_time(c.time, c.time + tf - 1, pr, mode).then(function (t) {
+    api.find_point_time(c.time, (App.tfNext ? App.tfNext(c.time, tf) : c.time + tf) - 1, pr, mode).then(function (t) {
       if (!t || t === t0 || App.drawObjects.indexOf(obj) === -1 || obj.points[0].time !== t0 || obj.points[0].price !== pr) return;
       obj.points[0].time = t; persistChange();
     });
@@ -416,6 +419,16 @@
   // the second click exactly, L=1 recovers the first click exactly, L=0.5
   // sits at the midpoint, and L=2/3 extend past the first click by one/two
   // more 0->1-sized steps — exactly the spec'd geometry.
+  // v240/v242: descriptions of a Fib Retracement / Expansion are shown all together or not at all: if any two of them
+  // are closer than 11px (no room), every description of that object is hidden for this frame only.
+  function fibDescKeep(rows, ys) {
+    var idx = [], keep = [], i;
+    for (i = 0; i < rows.length; i++) { keep[i] = false; if (ys[i] !== null && ys[i] !== undefined && rows[i].description) idx.push(i); }
+    idx.sort(function (a, b) { return ys[a] - ys[b]; });
+    for (i = 1; i < idx.length; i++) if (ys[idx[i]] - ys[idx[i - 1]] < 11) return keep;   // v242: one overlap hides all
+    for (i = 0; i < idx.length; i++) keep[idx[i]] = true;
+    return keep;
+  }
   function fibLevelPrice(obj, level) {
     var price0 = obj.points[1].price, price1 = obj.points[0].price;
     return price0 + level * (price1 - price0);
@@ -1752,6 +1765,21 @@
     t._mk = key; t._ml = lines; t._mw = mw;
   }
 
+  // v240: does the text (or the pill) fit inside the line / rectangle span? Cheap check, reuses the cached text metrics.
+  function ltFits(surface, obj, px, t0) {
+    var t = t0 || ltDefaults[obj.type] || (ltDefaults[obj.type] = makeLineText(obj.type));
+    var str = t0 ? t0.text : "+ Add text", sz = t0 ? t0.size : LT_DEFAULT;
+    ltMetrics(t, str, sz);
+    var w = t._mw + (t0 ? 16 : 12), h = sz * 1.35 * t._ml.length + sz * 0.15;
+    if (obj.type === "rect") {
+      var rw = Math.abs(px.x2 - px.x1), rh = Math.abs(px.y2 - px.y1);
+      return w <= rw && (t.place !== "center" || h <= rh);
+    }
+    if (obj.type === "hline" || obj.type === "vline") return true;   // spans the whole plot
+    var dx = px.x2 - px.x1, dy = px.y2 - px.y1, vert = Math.abs(dx) < Math.abs(dy) * 0.035;
+    return (vert ? h : w) + 8 <= Math.hypot(dx, dy);
+  }
+
   // Where the text (or the "+ Add text" pill / the live editor) sits.
   // Returns null when nothing is shown for this object right now.
   function lineTextGeom(surface, obj, px) {
@@ -1761,6 +1789,7 @@
     var isSel = App.selectedObject === obj && !obj.locked && !obj._preview && App.currentTool === "cursor";
     var mode = isEd ? "edit" : has ? "text" : isSel ? "pill" : null;
     if (!mode) return null;
+    if (mode !== "edit" && !ltFits(surface, obj, px, has ? t : null)) return null;   // v240: too small at this zoom/timeframe -> hidden (not deleted)
     if (!t) t = ltDefaults[obj.type] || (ltDefaults[obj.type] = makeLineText(obj.type));
     if (obj.type === "rect") return rectTextGeom(obj, px, t, mode, isEd);   // v184
     var plot = plotOf(surface);
@@ -2141,6 +2170,12 @@
       // control, not one per level.
       var frx = Math.min(px.x1, px.x2), frw = Math.abs(px.x2 - px.x1);
       var rows = fibLevelRows(obj);
+      var dKeep = null;
+      if (!obj._preview && style.showDescription) {
+        var dYs = [];
+        for (var di = 0; di < rows.length; di++) dYs[di] = surface.C.priceToY(fibLevelPrice(obj, rows[di].level));
+        dKeep = fibDescKeep(rows, dYs);
+      }
       for (var ri = 0; ri < rows.length; ri++) {
         var lvl = rows[ri];
         var lvlPrice = fibLevelPrice(obj, lvl.level);
@@ -2157,7 +2192,7 @@
         // v47 Update 3: "Enable Description" — a minimal label at the
         // line's right-hand edge, readable but deliberately small so it
         // doesn't crowd a chart with several levels defined.
-        if (!obj._preview && style.showDescription && lvl.description) {
+        if (dKeep && dKeep[ri] && lvl.description) {
           ctx.save();
           ctx.setLineDash([]);
           ctx.font = "9px " + App.FONT_FAMILY;
@@ -2191,6 +2226,12 @@
       if (px.x3 !== undefined) {
         var ferx = Math.min(px.x2, px.x3), ferw = Math.abs(px.x3 - px.x2);
         var feRows = fibLevelRows(obj);
+        var feKeep = null;
+        if (!obj._preview && style.showDescription) {
+          var feYs = [];
+          for (var fj = 0; fj < feRows.length; fj++) feYs[fj] = surface.C.priceToY(fibExtLevelPrice(obj, feRows[fj].level));
+          feKeep = fibDescKeep(feRows, feYs);
+        }
         for (var fi = 0; fi < feRows.length; fi++) {
           var flvl = feRows[fi];
           var flvlPrice = fibExtLevelPrice(obj, flvl.level);
@@ -2204,7 +2245,7 @@
             ctx.lineTo(ferx + ferw, fly + 0.5);
             ctx.stroke();
           }
-          if (!obj._preview && style.showDescription && flvl.description) {
+          if (feKeep && feKeep[fi] && flvl.description) {
             ctx.save();
             ctx.setLineDash([]);
             ctx.font = "9px " + App.FONT_FAMILY;

@@ -574,6 +574,7 @@
   // final outcome. Kept intentionally as just these two general messages
   // (no per-day/per-range detail) per spec.
   window.onBackfillStatus = function (state, recovered) {
+    if (App.HistoryCache) App.HistoryCache.clear();  // v229
     if (state === "processing") {
       backfillRunning = true;
       dom.mdoBackfillBtn.disabled = true;

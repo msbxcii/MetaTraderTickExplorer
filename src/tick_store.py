@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 
-import ctypes
 import os
 import sqlite3
-import sys
+
+import candle_blocks  # v222
+import version  # v222
+from db_probe import hide_path as _hide_path, hide_wal_sidecars  # v230
 
 
 # v61: the market-data database is candle-only. Raw MT5 ticks are never
@@ -11,30 +13,24 @@ import sys
 # the sync process. This module keeps the SQLite lifecycle/name helpers so
 # existing callers do not need to know the storage implementation details.
 
-_FILE_ATTRIBUTE_HIDDEN = 0x2
-
-
-def _hide_path(path):
-    """Best-effort: set the Windows "hidden" attribute on a file so it stops
-    cluttering Explorer (v65.3). No-op, silently, on any platform other than
-    Windows, on a file that doesn't exist yet, or if the OS call fails for
-    any reason - this is purely cosmetic and never something a caller should
-    have to handle."""
-    if sys.platform != "win32":
-        return
-    try:
-        if os.path.exists(path):
-            ctypes.windll.kernel32.SetFileAttributesW(str(path), _FILE_ATTRIBUTE_HIDDEN)
-    except Exception:
-        pass
-
-
-def hide_wal_sidecars(db_path):
-    """Hide the -wal/-shm sidecar files SQLite maintains next to db_path.
-    They're pure journal/index state, never anything a user opens directly,
-    so they only add noise to the database folder."""
-    _hide_path(db_path + "-wal")
-    _hide_path(db_path + "-shm")
+def tidy_sidecars(output_dir):
+    """v230: hide leftover -wal/-shm files; drop orphaned ones of old/.migrating files."""
+    for folder in (output_dir, os.path.join(output_dir, "old")):
+        try:
+            names = set(os.listdir(folder))
+        except OSError:
+            continue
+        for name in names:
+            if not name.endswith(("-wal", "-shm")):
+                continue
+            path = os.path.join(folder, name)
+            if name[:-4].endswith((".legacy-backup", ".migrating")) and name[:-4] not in names:
+                try:
+                    os.remove(path)
+                    continue
+                except OSError:
+                    pass
+            _hide_path(path)
 
 
 def hide_unknown_server_artifacts(output_dir, server_placeholder="unknown-server"):
@@ -101,8 +97,21 @@ def open_database(db_path, logger):
     if parent_dir:
         os.makedirs(parent_dir, exist_ok=True)
 
+    # v223: undo a swap interrupted between its two renames (never create an
+    # empty database beside the user's backup).
+    if not os.path.exists(db_path) and os.path.exists(db_path + ".migrating"):
+        name = os.path.basename(db_path) + ".legacy-backup"
+        for backup in (os.path.join(parent_dir, "old", name), db_path + ".legacy-backup"):  # v228
+            if os.path.exists(backup):
+                os.replace(backup, db_path)
+                break
+
     is_new_file = not os.path.exists(db_path)
     conn = sqlite3.connect(db_path, timeout=30, isolation_level=None)
+
+    # v222: must be set before the first table and before WAL.
+    if is_new_file:
+        conn.execute("PRAGMA auto_vacuum = INCREMENTAL")
 
     # WAL + NORMAL is still a good fit for one writer process and a read-only
     # ChartBridge connection. No tick-table-specific tuning remains because
@@ -116,6 +125,10 @@ def open_database(db_path, logger):
     # -shm sidecar files, so hide them right after - they exist for every
     # open from here on (including reopens after a checkpoint on close).
     hide_wal_sidecars(db_path)
+
+    if is_new_file:  # v222: a new file uses hot/cold storage from the start
+        candle_blocks.mark_v2(conn, created_by_version=version.VERSION)
+        hide_wal_sidecars(db_path)  # v230
 
     legacy = table_exists(conn, "ticks")
     if is_new_file:
