@@ -8,6 +8,7 @@ is requested, so the database size and the write path are unchanged.
 import numpy as np
 
 from candle_aggregator import Candle
+import range_tf  # v248
 
 MONTH_TF = 2592000  # id of the calendar-month timeframe (real length varies)
 WEEK_TF = 604800
@@ -25,6 +26,8 @@ VIRTUAL_BASE = {
     WEEK_TF: 86400,   # 1w  <- 1D
     MONTH_TF: 86400,  # 1M  <- 1D
 }
+# v248: Fixed Range candles (no duration; built from 1s by range_tf.py, never stored).
+# v249: the size is the user's (any range id is virtual), so no fixed range id is listed here.
 VIRTUAL_TIMEFRAMES = sorted(VIRTUAL_BASE)
 
 # Epoch day 0 is a Thursday; a week must start on Monday (day 4).
@@ -33,7 +36,7 @@ _D64_MS = "datetime64[ms]"
 
 
 def is_virtual(tf):
-    return int(tf) in VIRTUAL_BASE
+    return int(tf) in VIRTUAL_BASE or range_tf.is_range(tf)
 
 
 def base_tf(tf):
@@ -44,6 +47,8 @@ def base_tf(tf):
 def bstart_ms(tf, ms):
     """Start (ms) of the ``tf`` bucket containing ``ms``."""
     ms = int(ms)
+    if tf >= range_tf.RANGE_TF_BASE:  # v248: range candles have whole-second times
+        return (ms // 1000) * 1000
     if tf == MONTH_TF:
         return int(np.datetime64(ms, "ms").astype("datetime64[M]").astype(_D64_MS).astype(np.int64))
     if tf == WEEK_TF:
@@ -55,6 +60,8 @@ def bstart_ms(tf, ms):
 def bend_ms(tf, ms):
     """Start (ms) of the bucket right AFTER the one containing ``ms``."""
     s = bstart_ms(tf, ms)
+    if tf >= range_tf.RANGE_TF_BASE:  # v248
+        return s + 1000
     if tf == MONTH_TF:
         m = np.datetime64(s, "ms").astype("datetime64[M]") + 1
         return int(m.astype(_D64_MS).astype(np.int64))
@@ -63,6 +70,8 @@ def bend_ms(tf, ms):
 
 def bstart_arr(tf, arr):
     """Vectorised bstart_ms for an int64 numpy array."""
+    if tf >= range_tf.RANGE_TF_BASE:  # v248
+        return (arr // 1000) * 1000
     if tf == MONTH_TF:
         return arr.astype(_D64_MS).astype("datetime64[M]").astype(_D64_MS).astype(np.int64)
     if tf == WEEK_TF:
@@ -105,17 +114,24 @@ class VirtualLiveState:
     """
 
     def __init__(self, tfs=None):
-        self._tfs = sorted(tfs if tfs is not None else VIRTUAL_BASE)
+        self._tfs = sorted(t for t in (tfs if tfs is not None else VIRTUAL_BASE) if not range_tf.is_range(t))
+        self._range = {}   # v248: range tf -> range_tf.RangeLive (only the ones a panel shows)
         self._wanted = None  # v235: None = every virtual tf; else only these (the ones a panel shows)
         self._gen = None
         self._st = {}
 
     def set_wanted(self, tfs):
         """v235: fold only the virtual timeframes a panel is showing (None = all)."""
-        w = None if tfs is None else frozenset(int(t) for t in tfs if int(t) in VIRTUAL_BASE)
+        w = None if tfs is None else frozenset(int(t) for t in tfs if is_virtual(t))
         if w != self._wanted:
+            old = self._wanted
             self._wanted = w
-            self._gen = None  # reseed with the new set on the next update
+            keep = lambda s: None if s is None else frozenset(t for t in s if not range_tf.is_range(t))
+            if keep(old) != keep(w):
+                self._gen = None  # reseed with the new set on the next update
+            # v249: a range tf nobody shows is freed now (state + buffers), not on the next tick; a Range-only change needs no reseed
+            for gone in [t for t in self._range if w is None or t not in w]:
+                del self._range[gone]
 
     def _read_done(self, conn, base, vstart, cur_base_start, live_cands):
         import candle_blocks as cb
@@ -169,10 +185,40 @@ class VirtualLiveState:
             a[4] = pk[4]
             a[5] += pk[5]
 
-    def update(self, conn, tf_state):
+    def _update_range(self, conn, tf_state, live_buffer):
+        """v248: live candles of the shown range timeframes (never folded while hidden)."""
+        out = {}
+        want = [t for t in (self._wanted or ()) if range_tf.is_range(t)]
+        for gone in [t for t in self._range if t not in want]:
+            del self._range[gone]
+        ones = (tf_state._candles or {}).get(1)
+        if not want or not ones:
+            return out
+        import candle_blocks as cb
+        forming = ones[-1]
+        for rtf in want:
+            st = self._range.get(rtf)
+            if st is not None and (st.gen != tf_state.generation or st.folded is None or
+                                   (len(ones) >= 3 and ones[0][0] > st.folded)):
+                st = None   # 1s candles may have been missed: reseed
+            if st is None:
+                st = range_tf.RangeLive(rtf, lambda: cb.range_reader(conn))
+                st.gen = tf_state.generation
+                st.seed(live_buffer.snapshot_candles() if live_buffer is not None else [], forming[0])
+                self._range[rtf] = st
+                finished = []
+            else:
+                finished = [c for c in ones[:-1] if c[0] > st.folded]
+            cands = st.update(finished, forming)
+            if cands:
+                out[rtf] = cands
+        return out
+
+    def update(self, conn, tf_state, live_buffer=None):
         """Return {vtf: [Candle, ...]} (previous + current) for the live push."""
         if not tf_state.ready:
             return {}
+        rng = self._update_range(conn, tf_state, live_buffer)
         if self._gen != tf_state.generation:
             self._seed(conn, tf_state)
         cs = tf_state._candles
@@ -208,4 +254,5 @@ class VirtualLiveState:
             else:
                 cand = Candle(vb, a[1], max(a[2], k[2]), min(a[3], k[3]), k[4], a[5] + k[5])
             out[vtf] = [st["prev"], cand] if st["prev"] is not None else [cand]
+        out.update(rng)
         return out

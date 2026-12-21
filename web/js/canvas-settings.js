@@ -439,6 +439,7 @@
   function broadcastChartOptions(opts) {
     if (App.chart) App.chart.applyOptions(opts);
     companionPanels().forEach(function (p) { p.chart.applyOptions(opts); });
+    if (App.RangeSpeed) App.RangeSpeed.broadcast(opts);   // v251
   }
   function broadcastSeriesOptions(opts) {
     if (App.series) App.series.applyOptions(opts);

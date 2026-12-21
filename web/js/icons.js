@@ -248,7 +248,14 @@
     return '<svg viewBox="0 0 227.09 175.27" fill="currentColor" stroke="none"><path d="M201.18,79.14h-26.96c-3.76-27-25.18-48.41-52.17-52.17V0h-17v26.96c-27,3.76-48.41,25.18-52.18,52.17h-26.96v17h26.96c3.76,27,25.18,48.41,52.18,52.18v26.96h17v-26.96c27-3.76,48.41-25.18,52.17-52.18h26.96v-17ZM122.05,131.09v-21.33h-17v21.33c-17.61-3.44-31.51-17.34-34.95-34.95h21.32v-17h-21.32c3.44-17.61,17.34-31.51,34.95-34.95v21.33h17v-21.33c17.61,3.44,31.51,17.34,34.95,34.95h-21.33v17h21.33c-3.44,17.61-17.34,31.51-34.95,34.95Z"/></svg>';
   }
 
+  // v248: Fixed Range candle timeframe icon (three equal-height candles, no time axis)
+  function iconRangeCandle() {
+    // v252: plain letter R (was three candles)
+    return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5v11M4.5 2.5h4a3 3 0 0 1 0 6h-4M8.5 8.5l3.5 5"/></svg>';
+  }
+
   window.App.Icons = {
+    rangeCandle: iconRangeCandle,
     cursor: iconCursor,
     point: iconPoint,
     trend: iconTrend,

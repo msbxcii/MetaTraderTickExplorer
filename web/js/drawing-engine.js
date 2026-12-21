@@ -93,7 +93,10 @@
   // surface's OWN timeframe (surface.getTf()), not the primary chart's.
   // v235: stored + virtual timeframes (3m 10m 30m 2h 3h 6h 8h 12h 1w 1M are built on the fly but are still
   // per-object switchable).
-  var TF_SECONDS = [1, 5, 15, 60, 180, 300, 600, 900, 1800, 3600, 7200, 10800, 14400, 21600, 28800, 43200, 86400, 604800, 2592000];
+  // v249: every Fixed Range timeframe (10000000 + points) shares ONE flag under key 10000000
+  var RANGE_KEY = 10000000;
+  function tfKey(tf) { return App.VirtualTf && App.VirtualTf.isRange(tf) ? RANGE_KEY : tf; }   // v249
+  var TF_SECONDS = [1, 5, 15, 60, 180, 300, 600, 900, 1800, 3600, 7200, 10800, 14400, 21600, 28800, 43200, 86400, 604800, 2592000, RANGE_KEY];
   function defaultTimeframesMap() {
     var map = {};
     TF_SECONDS.forEach(function (tf) { map[tf] = true; });
@@ -109,7 +112,7 @@
   }
   function isObjectVisibleAtTf(obj, tf) {
     if (!obj.timeframes || tf === null || tf === undefined) return true;
-    var v = obj.timeframes[tf];
+    var v = obj.timeframes[tfKey(tf)];  // v249
     return v === undefined ? true : !!v;
   }
   // v182: an object flashed by its Journal @tag is shown even on timeframes where it is hidden
@@ -318,8 +321,13 @@
     var api = window.pywebview && window.pywebview.api, tf = surface && surface.getTf ? surface.getTf() : 0;
     if (!api || !api.find_point_time || !(tf > 1) || !c) return;
     var p0 = obj.points[0], t0 = p0.time, pr = p0.price, mode = pr >= c.high ? "hi" : pr <= c.low ? "lo" : "mid";
-    api.find_point_time(c.time, (App.tfNext ? App.tfNext(c.time, tf) : c.time + tf) - 1, pr, mode).then(function (t) {
+    var end = App.VirtualTf ? App.VirtualTf.candleEnd(surface.getCandles && surface.getCandles(), c, tf) : c.time + tf - 1;
+    // v250: Replay - the candle holding the playhead has no data after it yet (never pick a second beyond the playhead)
+    var ph = App.replayActive && App.ReplayBar && App.ReplayBar.getReplayPointTime ? App.ReplayBar.getReplayPointTime() : null;
+    if (ph !== null && ph !== undefined && ph >= c.time && ph < end) end = ph;
+    api.find_point_time(c.time, end, pr, mode).then(function (t) {
       if (!t || t === t0 || App.drawObjects.indexOf(obj) === -1 || obj.points[0].time !== t0 || obj.points[0].price !== pr) return;
+      if (App.VirtualTf && App.VirtualTf.isRange(tf)) App.VirtualTf.noteInside(c.time, t);   // v250: stays on its (forming) Range candle
       obj.points[0].time = t; persistChange();
     });
   }
@@ -582,12 +590,23 @@
   // sits exactly on its time at every timeframe. Session times are the session's own
   // zone (v117, x.z) or, for rows without a zone, display time (system time when Local Timezone is on, broker time otherwise).
   var SESSION_MAX_TF = 3600;
+  // v252: highest high / lowest low of candles with open time in [t0, t1) (arr is time-sorted)
+  function sessionHL(arr, t0, t1) {
+    var lo = 0, hi = arr.length, m;
+    while (lo < hi) { m = (lo + hi) >> 1; if (arr[m].time < t0) lo = m + 1; else hi = m; }
+    var hi0 = -Infinity, lo0 = Infinity, c;
+    for (var i = lo; i < arr.length && (c = arr[i]).time < t1; i++) {
+      if (c.high > hi0) hi0 = c.high;
+      if (c.low < lo0) lo0 = c.low;
+    }
+    return hi0 === -Infinity ? null : [hi0, lo0];
+  }
   function paintSessions(surface, ctx, w, h) {
     var list = App.sessions;
     if (document.body.classList.contains("sess-off")) return;   // v152: titlebar switch
     if (!list || !list.length || App.jumpRenderSuppressed || !surface.getCandles) return;
     var tf = surfaceTf(surface);
-    if (!tf || tf > SESSION_MAX_TF) return;
+    if (!tf || (tf > SESSION_MAX_TF && !(App.VirtualTf && App.VirtualTf.isRange(tf)))) return;   // v249: Range is an intraday chart (time-mapped), not a big tf
     var arr = surface.getCandles();
     if (!arr || !arr.length) return;
     var range = null;
@@ -599,7 +618,7 @@
     // v116: the display shift now varies with DST, so day buckets/borders go through App.Tz
     var toUser = App.Tz ? App.Tz.toUser : function (t) { return t; };
     var toBroker = App.Tz ? App.Tz.toBroker : function (t) { return t; };
-    var gapMax = Math.max(tf * 2, 3600);
+    var gapMax = App.VirtualTf ? App.VirtualTf.gapMax(tf) : Math.max(tf * 2, 3600);   // v249
     var d0 = Math.floor(toUser(tMin) / 86400) - 1, d1 = Math.floor(toUser(tMax) / 86400) + 1;
 
     // Time -> logical like boxes do; a time inside a market-closed gap
@@ -636,7 +655,15 @@
         var xa = C.logicalToX(la), xb = C.logicalToX(lb);
         if (xa === null || xb === null) continue;
         var l = Math.max(0, xa), r = Math.min(w, xb);
-        if (r > l) ctx.fillRect(l, 0, r - l, h);
+        if (r <= l) continue;
+        if (!x.rg) { ctx.fillRect(l, 0, r - l, h); continue; }
+        // v252: Range box = session high..low of the candles inside the session, recomputed every draw (live/replay)
+        var hl = sessionHL(arr, t0, t1);
+        if (!hl) continue;
+        var yT = C.priceToY(hl[0]), yB = C.priceToY(hl[1]);
+        if (yT === null || yB === null) continue;
+        var top = Math.max(0, Math.min(yT, yB)), bot = Math.min(h, Math.max(yT, yB));
+        if (bot > top) ctx.fillRect(l, top, r - l, bot - top);
       }
     }
     ctx.restore();
@@ -2368,7 +2395,7 @@
   function drawDailyBreaks(surface, ctx, plotW, plotH) {
     var db = App.dailyBreak;
     if (!db || !db.enabled || !surface.getCandles) return;
-    if (surface.getTf && surface.getTf() > DAILY_BREAK_MAX_TF_SECONDS) return;
+    if (surface.getTf && surface.getTf() > DAILY_BREAK_MAX_TF_SECONDS && !(App.VirtualTf && App.VirtualTf.isRange(surface.getTf()))) return;   // v249: Range stays on
     var arr = surface.getCandles();
     if (!arr || arr.length < 2) return;
     var range = null;

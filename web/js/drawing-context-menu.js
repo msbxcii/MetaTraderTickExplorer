@@ -102,7 +102,10 @@
 
   // v182: the locked "current" timeframe is the one of the panel the menu was opened on (Multi-Chart)
   var menuSurface = null;
-  function menuTf() { return Number(menuSurface && menuSurface.getTf ? menuSurface.getTf() : App.currentTf); }
+  function menuTf() {
+    var t = Number(menuSurface && menuSurface.getTf ? menuSurface.getTf() : App.currentTf);
+    return App.VirtualTf && App.VirtualTf.isRange(t) ? 10000000 : t;  // v249: any Range tf -> the shared Range key
+  }
 
   function openContextMenu(obj, clientX, clientY, surface) {
     menuSurface = surface || null;
@@ -268,6 +271,7 @@
     minutes: [60, 180, 300, 600, 900, 1800],
     hours: [3600, 7200, 10800, 14400, 21600, 28800, 43200],
     days: [86400, 604800, 2592000],   // v235: 1D, 1w, 1M
+    range: [10000000],                // v249: Fixed Range candles (one flag for all)
   };
   var tfCollapsed = false; // open by default for every object, per spec
 

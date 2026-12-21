@@ -1126,11 +1126,11 @@
   }
   // v138: a Point placed / moved on a higher timeframe gets its exact second from the 1s data (backend), asked only once
   // the position is final (click / mouse release): High/Low -> second of the extreme, else first 1s candle containing the price.
-  function refinePt(key, tf, price, c) {
+  function refinePt(key, tf, price, c, arr) {   // v249: arr = the panel's candles (a Range candle ends where the next one starts)
     var api = window.pywebview && window.pywebview.api, jid = curId;
     if (!api || !api.find_point_time || !(tf > 1) || !c) return;
     var mode = price >= c.high ? "hi" : price <= c.low ? "lo" : "mid", q = xyOf(key);
-    api.find_point_time(c.time, (App.tfNext ? App.tfNext(c.time, tf) : c.time + tf) - 1, price, mode).then(function (t) {
+    api.find_point_time(c.time, App.VirtualTf ? App.VirtualTf.candleEnd(arr, c, tf) : c.time + tf - 1, price, mode).then(function (t) {
       var j = cur(); if (!t || t === q.ts || curId !== jid || !j || j.pts.indexOf(key) < 0) return;   // moved / deleted meanwhile
       var f = key.split(":"), nk = mkKey(t, price, f[3], f[4] || 0);
       movePt(key, nk);
@@ -1180,17 +1180,17 @@
     if (!t) {   // v138 Update 4: from the toolbar -> the Point exists on the chart only (no tag in the text), like the other tools
       xyEnd();
       if (!cur()) { var nj = newJournal(sp.ts, [], true); openKey = null; select(nj.id, false); }
-      addPt(key); newCol(key); saveText(); render(); refinePt(key, h.s.getTf(), sp.price, sp.c);
+      addPt(key); newCol(key); saveText(); render(); refinePt(key, h.s.getTf(), sp.price, sp.c, h.s.getCandles && h.s.getCandles());
       return;
     }
     if (isXY(old)) movePt(old, key); else { addPt(key); newCol(key); }
     setTag(t, key, xyText(key));
-    xyEnd(); saveText(); afterTag(t); render(); refinePt(key, h.s.getTf(), sp.price, sp.c);
+    xyEnd(); saveText(); afterTag(t); render(); refinePt(key, h.s.getTf(), sp.price, sp.c, h.s.getCandles && h.s.getCandles());
   }, true);
   document.addEventListener("mouseup", function (e) {
     if ((jp || (cp && !cp.tool)) && App.journalMode && surfaceAt(e)) stop(e);
     if (drag) { drag = null; scheduleSave(); }
-    if (dragP) { var dp = dragP; dragP = null; setFlash(null); hoverP = null; saveText(); if (dp.moved) refinePt(dp.key, dp.s.getTf(), dp.price, dp.c); }
+    if (dragP) { var dp = dragP; dragP = null; setFlash(null); hoverP = null; saveText(); if (dp.moved) refinePt(dp.key, dp.s.getTf(), dp.price, dp.c, dp.s.getCandles && dp.s.getCandles()); }
   }, true);
   document.addEventListener("mousemove", function (e) {
     if (!App.journalMode) return;
@@ -2041,7 +2041,7 @@
     return "rgba(" + (n >> 16 & 255) + "," + (n >> 8 & 255) + "," + (n & 255) + "," + e.a / 100 + ")";
   }
   // v182: a Point opens the common object panel (name, colour, delete + Timeframes tab); settings live in j.pc[seq]
-  function ptShown(k, tf) { var j = cur(), e = j && j.pc && j.pc[seqOf(k)]; return !e || !e.tf || e.tf[tf] !== false; }
+  function ptShown(k, tf) { var j = cur(), e = j && j.pc && j.pc[seqOf(k)]; return !e || !e.tf || e.tf[App.VirtualTf && App.VirtualTf.isRange(tf) ? 10000000 : tf] !== false; }  // v249: Range shares one key
   function pmOpen(k, x, y, s) {
     var j = cur(), sq = seqOf(k), e = j.pc && j.pc[sq];
     function ent() { var pc = j.pc || (j.pc = {}); return pc[sq] || (pc[sq] = { c: PT_BLUE, a: 100 }); }

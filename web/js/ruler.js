@@ -78,7 +78,8 @@
     var logical = ref + (x - x0) / (x1 - x0);
     var n = c.length, i = Math.floor(logical), f = logical - i;
     var t;
-    if (i < 0) t = App.tfAdd(Number(c[0].time), logical, tf);   // v235
+    if (App.VirtualTf && App.VirtualTf.isRange(tf)) t = App.VirtualTf.rangeTime(c, logical);   // v249: candle open, extrapolated outside
+    else if (i < 0) t = App.tfAdd(Number(c[0].time), logical, tf);   // v235
     else if (i >= n - 1) t = App.tfAdd(Number(c[n - 1].time), logical - (n - 1), tf);
     else t = Number(c[i].time) + f * (Number(c[i + 1].time) - Number(c[i].time));
     return t;
@@ -94,7 +95,8 @@
     var c = panel.candles(), tf = Number(panel.tf()) || 60, n = c.length;
     if (!n || time === null) return null;
     var logical;
-    if (n === 1 || time <= c[0].time) logical = App.tfBars(c[0].time, time, tf);
+    if (App.VirtualTf && App.VirtualTf.isRange(tf)) logical = App.VirtualTf.rangeLogical(c, time);   // v249
+    else if (n === 1 || time <= c[0].time) logical = App.tfBars(c[0].time, time, tf);
     else if (time >= c[n - 1].time) logical = (n - 1) + App.tfBars(c[n - 1].time, time, tf);
     else {
       var lo = 0, hi = n - 1;

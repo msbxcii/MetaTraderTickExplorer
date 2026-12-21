@@ -16,6 +16,7 @@ import candle_aggregator
 import candle_blocks as cb  # v221: aggregates over hot + compressed candles
 import candle_cache
 import virtual_tf  # v234
+import range_tf  # v248
 import migrate_to_blocks  # v223
 import db_upgrade  # v228
 import symbol_manager
@@ -449,7 +450,8 @@ class ChartBridge:
             "symbols": list(self._symbol_list),
             "cached_symbols": list(self.get_cached_symbols()),
             "timeframes_seconds": list(CHART_TIMEFRAMES_SECONDS),
-            "virtual_timeframes_seconds": list(virtual_tf.VIRTUAL_TIMEFRAMES),  # v234
+            "virtual_timeframes_seconds": list(virtual_tf.VIRTUAL_TIMEFRAMES) + [range_tf.RANGE_TF_BASE + self.get_range_points()],  # v234 (+ v249: the user's Range size)
+            "range_timeframe_base": range_tf.RANGE_TF_BASE,  # v248 (tf id = base + points)
             "initial_candles": self._n_initial(),
             "lazy_load_chunk": self._n_chunk(),
         }
@@ -499,10 +501,39 @@ class ChartBridge:
             self._symbol = symbol
             self._symbol_list = list(symbol_list or [])
             self.clear_live_overlay()
+            range_tf.clear_cache()  # v249: old symbol's range segments
             if self._drawing_store is not None and hasattr(self._drawing_store, "set_symbol"):
                 self._drawing_store.set_symbol(symbol)
             if self._journal_store is not None:  # v138
                 self._journal_store.set_symbol(symbol)
+        self._resend_vtf_want()  # v249: the respawned sync process starts with an empty "shown" set
+
+    # ---- v249: the user's Fixed Range size (points) ----------------------------
+    def get_range_points(self):
+        if self._canvas_settings_store is None:
+            return range_tf.DEFAULT_POINTS
+        try:
+            return self._canvas_settings_store.load_range_points() or range_tf.DEFAULT_POINTS
+        except Exception as e:
+            self._logger.warning(f"get_range_points: failed: {e}")
+            return range_tf.DEFAULT_POINTS
+
+    def set_range_points(self, points):
+        """Save the Range size; returns {"ok", "points", "tf"} (tf = the new timeframe id)."""
+        try:
+            n = int(points)
+        except (TypeError, ValueError):
+            return {"ok": False}
+        if not (range_tf.MIN_POINTS <= n <= range_tf.MAX_POINTS):
+            return {"ok": False}
+        try:
+            if self._canvas_settings_store is not None and not self._canvas_settings_store.save_range_points(n):
+                return {"ok": False}
+        except Exception as e:
+            self._logger.warning(f"set_range_points: failed: {e}")
+            return {"ok": False}
+        range_tf.clear_cache()  # segments of the old size are useless now
+        return {"ok": True, "points": n, "tf": range_tf.RANGE_TF_BASE + n}
 
     def get_symbols(self):
         return {"server": self._server, "symbols": list(self._symbol_list), "selected": self._symbol}
@@ -523,10 +554,12 @@ class ChartBridge:
                 self._db_path = new_db_path
                 self._symbol = symbol
                 self.clear_live_overlay()
+                range_tf.clear_cache()  # v249
                 if self._drawing_store is not None and hasattr(self._drawing_store, "set_symbol"):
                     self._drawing_store.set_symbol(symbol)
                 if self._journal_store is not None:  # v138
                     self._journal_store.set_symbol(symbol)
+            self._resend_vtf_want()  # v249
             symbol_manager.save_selected_symbol(OUTPUT_DIR, self._server, symbol, self._logger)
             return {"ok": True, "symbol": symbol, "changed": True}
         except Exception as e:
@@ -735,7 +768,7 @@ class ChartBridge:
                         continue
                     if not candles:
                         continue
-                    if self._vtf_want is not None and tf in virtual_tf.VIRTUAL_BASE and tf not in self._vtf_want:
+                    if self._vtf_want is not None and virtual_tf.is_virtual(tf) and tf not in self._vtf_want:
                         continue  # v238: late push of a timeframe nobody shows any more
                     per_tf = self._live_overlay.setdefault(tf, {})
                     for c in candles:
@@ -995,6 +1028,19 @@ class ChartBridge:
                 self._logger.warning(f"get_history_bounds: failed: {e}")
                 return {"first_time": None, "last_time": None}
 
+    def get_range_replay_state(self, timeframe_seconds, playhead):
+        """v249: forming Fixed Range candle at the Replay playhead (1s candles with time <= playhead folded)."""
+        try:
+            tf = int(timeframe_seconds)
+            upto_ms = (int(playhead) + 1) * 1000
+            if not range_tf.is_range(tf):
+                return None
+            with self._lock:
+                return range_tf.replay_state(cb.range_reader(self._conn), tf, upto_ms)
+        except Exception as e:
+            self._logger.warning(f"get_range_replay_state: failed: {e}")
+            return None
+
     def get_history_window(self, timeframe_seconds, target_time, limit=None):
         """Return one bounded partition ending at target plus one after it."""
         try:
@@ -1023,8 +1069,11 @@ class ChartBridge:
                 last_cached_ms = candle_cache.get_last_cached_bucket_start_ms(self._conn)
             tf_ms = timeframe_seconds * 1000
             edge = before + after
-            if edge and (last_cached_ms is None or
-                         edge[-1]["time"] * 1000 >= virtual_tf.bstart_ms(timeframe_seconds, last_cached_ms)):
+            # v248: a range window reaches the live edge when it ran out of newer candles
+            at_edge = (len(after) < effective_limit if range_tf.is_range(timeframe_seconds) else
+                       last_cached_ms is None or
+                       edge[-1]["time"] * 1000 >= virtual_tf.bstart_ms(timeframe_seconds, last_cached_ms))
+            if edge and at_edge:
                 merged = self._merge_live_overlay(timeframe_seconds, edge)
                 if merged is not edge and target is not None:
                     target_s = int(target) // 1000  # target_time is ms
@@ -1079,6 +1128,8 @@ class ChartBridge:
             else:
                 latest_bucket_ms = virtual_tf.bstart_ms(timeframe_seconds, last_cached_ms)
                 is_latest = bool(payload) and payload[-1]["time"] * 1000 >= latest_bucket_ms
+                if range_tf.is_range(timeframe_seconds):  # v248: ran out of newer candles
+                    is_latest = bool(payload) and len(payload) < effective_limit
         # V78: same live-overlay seam fix as get_history_window().
         if is_latest or not payload:
             merged = self._merge_live_overlay(
@@ -1586,9 +1637,11 @@ class ChartBridge:
         bar, About tab) never hardcodes its own copy that could drift out
         of sync with the window title/log lines this same module drives on
         the Python side."""
+        import build_info
         import version as app_version
         return {"name": app_version.APP_NAME, "version": app_version.VERSION,
-                "title": app_version.app_title()}
+                "title": app_version.app_title(),
+                "build": build_info.summary()}
 
     # ---- v68/v69: About tab update flow (check / download / apply) ----------
     def check_for_updates(self):
@@ -2075,14 +2128,22 @@ class ChartBridge:
     def set_live_virtual_timeframes(self, tfs):
         """v235: tell the sync process which virtual timeframes are on screen, so it only folds those live."""
         try:
-            want = sorted({int(t) for t in (tfs or []) if int(t) in virtual_tf.VIRTUAL_BASE})
+            want = sorted({int(t) for t in (tfs or []) if virtual_tf.is_virtual(t)})
         except (TypeError, ValueError):
             return {"ok": False}
         with self._live_overlay_lock:  # v238: an unfed overlay goes stale and would beat fresher cache rows when shown again
             self._vtf_want = set(want)
-            for vtf in [t for t in self._live_overlay if t in virtual_tf.VIRTUAL_BASE and t not in want]:
+            for vtf in [t for t in self._live_overlay if virtual_tf.is_virtual(t) and t not in want]:
                 del self._live_overlay[vtf]
+        if not any(range_tf.is_range(t) for t in want):
+            range_tf.clear_cache()  # v249: no panel shows a Range timeframe any more - free its segments
         return self._enqueue_trade_cmd({"type": "vtf_live", "tfs": want})
+
+    def _resend_vtf_want(self):
+        """v249: a new sync process (symbol / broker change) knows no shown timeframes; hand it the current set again."""
+        want = self._vtf_want
+        if want is not None:
+            self._enqueue_trade_cmd({"type": "vtf_live", "tfs": sorted(want)})
 
     def request_trade_history(self, period="week"):
         period = period if period in ("today", "week", "month") else "week"

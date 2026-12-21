@@ -139,7 +139,7 @@
       var state = null;
       if (!off && Number.isFinite(t.price) && t.tf) {
         var time = "";
-        if (t.tf >= MIN_TF_FOR_COUNTDOWN) {
+        if (t.tf >= MIN_TF_FOR_COUNTDOWN && !(App.VirtualTf && App.VirtualTf.isRange(t.tf))) {  // v248: a range candle has no close time
           // Same bucketing as the backend aggregator (v234: weekly/monthly aware).
           var closeMsc = App.tfNext(now / 1000, t.tf) * 1000;
           time = fmt(Math.max(1, Math.ceil((closeMsc - now) / 1000)));
@@ -193,5 +193,6 @@
   App.CandleCountdown = {
     onBrokerTime: function (t) { init(); onBrokerTime(t); },
     refresh: render,
+    nowSec: function () { var n = brokerNow(); return n === null ? null : Math.floor(n / 1000); },   // v251
   };
 })();

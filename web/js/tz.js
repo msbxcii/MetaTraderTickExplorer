@@ -85,7 +85,8 @@
     var u = Date.now() / 1000;
     return sysOffAtUtc(u) - brokerOffAtUtc(u);
   }
-  function tfShift(time) { return (App.currentTf || 0) >= 86400 ? 0 : shiftAt(time); }
+  function clock(tf) { return App.VirtualTf ? App.VirtualTf.hasClock(tf) : tf < 86400; }   // v249: Range counts as intraday
+  function tfShift(time) { return clock(App.currentTf || 0) ? shiftAt(time) : 0; }
   function active() { return enabled && !!rule; }
 
   function tickMark(time, type) {
@@ -103,7 +104,7 @@
     if (typeof time !== "number") return String(time);
     var d = new Date((time + tfShift(time)) * 1000);
     var s = d.getUTCDate() + " " + MONTHS[d.getUTCMonth()] + " '" + pad(d.getUTCFullYear() % 100);
-    if ((App.currentTf || 0) < 86400) s += "  " + pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()) + ":" + pad(d.getUTCSeconds());
+    if (clock(App.currentTf || 0)) s += "  " + pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()) + ":" + pad(d.getUTCSeconds());
     return s;
   }
   var OPTS = { localization: { timeFormatter: crosshairTime }, timeScale: { tickMarkFormatter: tickMark } };

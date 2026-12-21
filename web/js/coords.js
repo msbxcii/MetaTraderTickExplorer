@@ -28,6 +28,7 @@
     var getSeries = opts.getSeries;
     var getTf = opts.getTf;
     var getCandles = opts.getCandles;
+    var rgKey = {};   // v250: per-surface key for the pinned Range future edge
 
     // v15 Fix (see original note): lightweight-charts' logicalToCoordinate
     // only computes correctly for a WHOLE-NUMBER logical index; a fractional
@@ -75,6 +76,7 @@
       var arr = tf ? getCandles() : null;
       if (!arr || !arr.length || !tf) return null;
       var n = arr.length;
+      if (App.VirtualTf && App.VirtualTf.isRange(tf)) return App.VirtualTf.rangeLogical(arr, time, rgKey, tf);   // v249 (v250: pinned future edge)
       if (n === 1 || time <= arr[0].time) {
         return App.tfBars(arr[0].time, time, tf);   // v235: calendar-month aware
       }
@@ -96,6 +98,7 @@
       var arr = tf ? getCandles() : null;
       if (!arr || !arr.length || !tf) return null;
       var n = arr.length;
+      if (App.VirtualTf && App.VirtualTf.isRange(tf)) return App.VirtualTf.rangeTime(arr, logical, rgKey, tf);   // v249 (v250: pinned future edge)
       if (n === 1 || logical <= 0) {
         return App.tfAdd(arr[0].time, logical, tf);
       }

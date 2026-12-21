@@ -3,6 +3,95 @@
 // The Persian bullet list may be shorter than the English one (some lines are merged).
 window.VERSION_HISTORY = [
   {
+    v: "6.2.0",
+    updates: [
+      { t: "Add Fixed Range candles (Range timeframe)", b: [
+        "A new Range timeframe was added, shown with an R icon in the timeframe row; every candle has the same size in points from High to Low (an up candle closes at its High, a down candle closes at its Low) and the next candle opens where the previous one closed",
+        "A range candle has no fixed duration, and the time axis shows the start time of the candle",
+        "Range candles take no disk space: they are built on demand from the stored 1s candles, so the database is not changed and no upgrade is needed",
+        "A new series starts at the beginning of each market session (after a gap of 30 minutes or more in the data) and every Saturday for 24/7 markets",
+        "Range works on the main chart and on Multi-Chart panels, with Replay, Jump to Time, Ruler, Journal Points and the crosshair that is synced between panels",
+        "Market Profile is not drawn on a Range candle, and the candle countdown shows only the price because a range candle has no close time",
+      ], fa: { t: "افزودن کندل‌های Fixed Range (تایم‌فریم Range)", b: [
+        "تایم‌فریم جدید Range با آیکن R در ردیف تایم‌فریم‌ها اضافه شد ؛ همه کندل‌ها از High تا Low اندازه یکسانی بر حسب پوینت دارند (کندل صعودی روی High و کندل نزولی روی Low بسته می‌شود) و کندل بعدی از جایی باز می‌شود که کندل قبلی بسته شده است",
+        "کندل Range مدت ثابتی ندارد و محور زمان ، زمان شروع کندل را نشان میدهد",
+        "کندل‌های Range فضای دیسک نمی‌گیرند : هنگام نیاز از کندل‌های ذخیره شده 1s ساخته می‌شوند ، بنابراین دیتابیس تغییر نمی‌کند و نیازی به ارتقاء نیست",
+        "در ابتدای هر سشن بازار (پس از هر وقفه ۳۰ دقیقه یا بیشتر در داده) و برای بازارهای ۲۴ ساعته در هر شنبه ، یک رشته جدید از کندل‌ها شروع می‌شود",
+        "Range روی چارت اصلی و پنل‌های Multi-Chart کار می‌کند ، همراه با Replay ، Jump to Time ، Ruler ، نقطه‌های ژورنال و کراس‌هیر همگام بین پنل‌ها",
+        "Market Profile روی کندل Range رسم نمی‌شود و شمارش معکوس کندل فقط قیمت را نشان می‌دهد ، چون کندل Range زمان بسته شدن ندارد",
+      ] } },
+      { t: "Change the Range size", b: [
+        "In the timeframe settings panel (gear button) a new Range group has an input box for the size in points; type a whole number from 1 to 100000 and press Enter to apply it",
+        "The default size is 250 points and your size is saved on your system",
+        "When the size changes, every panel that shows the old Range moves to the new one at once, and the memory of the old size is freed",
+        "A wrong value is refused and the previous size is restored",
+        "The Range timeframe is shown in the main row by default; it can be hidden like every other timeframe",
+        "In the Timeframes tab of an object, one Range row controls the visibility for every Range size",
+      ], fa: { t: "تغییر اندازه Range", b: [
+        "در پنل تنظیمات تایم‌فریم (دکمه چرخ‌دنده) گروه جدید Range یک کادر ورودی برای اندازه بر حسب پوینت دارد ؛ یک عدد صحیح از ۱ تا 100000 بنویسید و Enter بزنید تا اعمال شود",
+        "اندازه پیش‌فرض ۲۵۰ پوینت است و اندازه انتخابی شما روی سیستم ذخیره می‌شود",
+        "با تغییر اندازه ، همه پنل‌هایی که Range قبلی را نشان می‌دادند بلافاصله به Range جدید می‌روند و حافظه اندازه قبلی آزاد می‌شود",
+        "مقدار نادرست پذیرفته نمی‌شود و اندازه قبلی برمی‌گردد",
+        "تایم‌فریم Range به صورت پیش‌فرض در ردیف اصلی نمایش داده می‌شود و مانند بقیه تایم‌فریم‌ها قابل مخفی شدن است",
+        "در تب Timeframes هر آبجکت ، یک ردیف Range نمایش آبجکت را برای همه اندازه‌های Range کنترل می‌کند",
+      ] } },
+      { t: "Add the Speed window for Range candles", b: [
+        "When a panel shows the Range timeframe, a new icon appears at the bottom, left of the Sync lock; clicking it shows small columns at the bottom of that panel",
+        "Each column belongs to one Range candle and its height is the number of seconds that candle took to form; the forming candle is counted from its open time until now",
+        "A pause as long as a market closure is not counted as a speed, so no column is drawn for it",
+        "The columns use the Canvas Text color and are drawn together with the candles, so they never move or jitter when a candle closes in Live or in fast Replay",
+        "Nothing is created while the icon is off or the panel is not on Range, so it uses no system resources",
+      ], fa: { t: "افزودن پنجره Speed برای کندل‌های Range", b: [
+        "وقتی پنلی تایم‌فریم Range را نشان می‌دهد ، یک آیکن جدید در پایین سمت چپ قفل Sync ظاهر می‌شود ؛ با کلیک روی آن ، ستون‌های کوچکی در پایین همان پنل نمایش داده می‌شود",
+        "هر ستون مربوط به یک کندل Range است و ارتفاع آن تعداد ثانیه‌هایی است که ساخته شدن آن کندل طول کشیده است ؛ برای کندل در حال شکل‌گیری ، از زمان باز شدن تا اکنون شمرده می‌شود",
+        "وقفه‌ای به اندازه تعطیلی بازار به عنوان سرعت حساب نمی‌شود و برای آن ستونی رسم نمی‌شود",
+        "رنگ ستون‌ها از Canvas Text گرفته می‌شود و همراه کندل‌ها رسم می‌شوند ، بنابراین هنگام بسته شدن کندل در Live یا Replay سریع ، جابجا نمی‌شوند و نمی‌لرزند",
+        "تا وقتی آیکن خاموش است یا پنل روی Range نیست ، چیزی ساخته نمی‌شود و منابع سیستمی مصرف نمی‌شود",
+      ] } },
+      { t: "Add a Range box to Sessions", b: [
+        "The Sessions table has a new Range column with a tick box for each session",
+        "A ticked session is drawn as a box from the highest high to the lowest low of the candles inside the session, instead of a full-height band; it is recalculated every time in Live and in Replay",
+        "The Range tick is kept in the app while it runs and is not saved in a Sessions preset; loading a preset keeps the ticks by session name",
+        "A new built-in Asia session (17:00 to 01:00 New York time) was added",
+      ], fa: { t: "افزودن Range box به سشن‌ها", b: [
+        "جدول Sessions ستون جدید Range دارد که برای هر سشن یک کادر تیک دارد",
+        "سشن تیک خورده به جای نوار تمام‌قد ، به صورت یک باکس از بالاترین High تا پایین‌ترین Low کندل‌های داخل سشن رسم می‌شود ؛ این باکس در Live و Replay هر بار دوباره محاسبه می‌شود",
+        "تیک Range تا زمان اجرای برنامه در برنامه نگه داشته می‌شود و در پریست Sessions ذخیره نمی‌شود ؛ با بارگذاری پریست ، تیک‌ها بر اساس نام سشن حفظ می‌شوند",
+        "سشن داخلی جدید Asia (از ۱۷:۰۰ تا ۰۱:۰۰ به وقت نیویورک) اضافه شد",
+      ] } },
+      { t: "Show the Live Balance and Equity in the Trade panel", b: [
+        "Balance and Equity are now shown under the risk box of the Trade panel in Live mode",
+        "The Hide button replaces both numbers with $$$ and the same button (Show) brings them back",
+        "The hidden state is kept only in memory, so the numbers are shown again at the next start",
+        "Equity is green when it is above the balance and red when it is below",
+      ], fa: { t: "نمایش Balance و Equity زنده در پنل Trade", b: [
+        "در حالت Live اکنون  Balance و Equity زیر کادر تعیین ریسک نمایش داده می‌شود",
+        "دکمه Hide هر دو عدد را با $$$ جایگزین می‌کند و همان دکمه (Show) آن‌ها را برمی‌گرداند",
+        "حالت مخفی فقط در حافظه نگه داشته می‌شود ، بنابراین در استارت بعدی اعداد دوباره نمایش داده می‌شوند",
+        "Equity وقتی بالاتر از Balance باشد سبز و وقتی پایین‌تر باشد قرمز است",
+      ] } },
+      { t: "Improve the crosshair labels of synced panels", b: [
+        "On the panels that are not under the mouse, the price label of the synced crosshair is filled with the chart background, so the main panel is easy to tell apart",
+        "The panel under the mouse keeps its old labels",
+      ], fa: { t: "بهبود برچسب‌های کراس‌هیر پنل‌های همگام", b: [
+        "در پنل‌هایی که ماوس روی آن‌ها نیست ، برچسب قیمت کراس‌هیر با رنگ پس‌زمینه چارت پر می‌شود تا پنل اصلی مشخص شود",
+        "پنلی که ماوس روی آن است برچسب‌های قدیمی خود را حفظ می‌کند",
+      ] } },
+      { t: "Improve Auto Fit and Replay objects", b: [
+        "Auto Fit is now turned on again when you return to the present, with the End button or when you leave Replay, after the move has ended",
+        "An object of Replay that is ahead of the playhead is temporarily not listed in the Object Tree, so it cannot be clicked or used with Jump",
+      ], fa: { t: "بهبود Auto Fit و آبجکت‌های Replay", b: [
+        "Auto Fit اکنون هنگام بازگشت به زمان حال با دکمه End یا خروج از Replay ، پس از پایان حرکت ، دوباره روشن می‌شود",
+        "آبجکت Replay که جلوتر از نشانگر است ، موقتا در Object Tree نمایش داده نمی‌شود ، بنابراین کلیک یا Jump روی آن ممکن نیست",
+      ] } },
+      { t: "Minor changes", b: [
+        "A Range timeframe that no panel shows is freed from memory at once",
+      ], fa: { t: "تغییرات جزئی", b: [
+        "تایم‌فریم Range که هیچ پنلی آن را نشان نمی‌دهد بلافاصله از حافظه آزاد می‌شود",
+      ] } },
+    ],
+  },
+  {
     v: "6.1.0",
     updates: [
       { t: "Much smaller candle database (compressed storage)", b: [

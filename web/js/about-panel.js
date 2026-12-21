@@ -41,10 +41,12 @@
   // fires, so calling App.AppVersion.load() this early would only ever see
   // a not-yet-ready bridge and fail.
   var versionValueEl = document.getElementById("about-version-value");
+  var versionBuildEl = document.getElementById("about-version-build");
   function paintVersion() {
     if (!versionValueEl) return;
     var info = App.AppVersion && App.AppVersion.getInfo && App.AppVersion.getInfo();
     if (info && info.version) versionValueEl.textContent = info.version;
+    if (versionBuildEl && info && info.build) versionBuildEl.textContent = info.build;
   }
 
   var loaded = false;     // fetched (or attempted) once already this session

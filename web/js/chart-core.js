@@ -751,6 +751,7 @@
   // v70.6: 86400s (1 day) is checked before the generic whole-hour case
   // so it reads as "1D" instead of "24h".
   function formatTfLabel(tf) {
+    if (App.VirtualTf && App.VirtualTf.isRange(tf)) return App.VirtualTf.label(tf);  // v248: Fixed Range candles (v249: shared helper)
     if (tf === 604800) return "1w";  // v234
     if (tf === 2592000) return "1M";  // v234
     if (tf === 86400) return "1D";
@@ -762,8 +763,21 @@
   // v30: timeframe switches release every old partition before the new
   // timeframe is initialized at partition 0. This keeps RAM usage bounded
   // across timeframe changes as well as within one timeframe.
+  // v249: switching to/from a Range timeframe while browsing history keeps the visible TIME (center), not the logical index.
+  // At the live edge (or with no data) it stays "latest" like every other switch. null = not applicable.
+  function rangeKeepTime(oldTf, tf) {
+    var V = App.VirtualTf;
+    if (oldTf === null || oldTf === tf || !V || !(V.isRange(oldTf) || V.isRange(tf)) || !App.chart || !App.Coords) return null;
+    var arr = App.candlesByTf[oldTf], w = App.windowByTf[oldTf], r = App.chart.timeScale().getVisibleLogicalRange();
+    if (!arr || !arr.length || !r) return null;
+    if ((!w || w.rightIsLive) && r.to >= arr.length - 1.5) return null;
+    var t = App.Coords.logicalToTime((r.from + r.to) / 2);
+    return t === null || t === undefined || !isFinite(t) ? null : Math.floor(t);
+  }
+
   function showTimeframe(tf, jumpToLive) {
     if (jumpToLive === undefined) jumpToLive = true;
+    var keepT = (jumpToLive && !App.replayActive) ? rangeKeepTime(App.currentTf, tf) : null;   // v249: before the old arrays go
 
     var requestGeneration = ++App.historyGeneration;
     var preservedLogical = (!jumpToLive && App.chart)
@@ -801,6 +815,14 @@
     // funnels through, rather than duplicating a "did the tf change" check
     // at every call site.
     document.dispatchEvent(new CustomEvent("App:timeframeChanged", { detail: { tf: tf } }));
+
+    if (keepT !== null && App.JumpTime && App.JumpTime.jumpToTimestamp) {   // v249: same visible time on the new timeframe
+      App.JumpTime.jumpToTimestamp(keepT).then(function (ok) {
+        if (ok === false && App.currentTf === tf && !App.windowByTf[tf]) showTimeframe(tf, true);   // nothing to land on: latest
+      });
+      App.chart.applyOptions({ timeScale: { secondsVisible: true } });
+      return;
+    }
 
     if (!App.windowByTf[tf]) {
       window.pywebview.api.get_history_set(tf).then(function (data) {
@@ -1106,7 +1128,8 @@
     App.TIMEFRAMES.forEach(function (tf, i) {
       var btn = document.createElement("button");
       btn.type = "button";
-      btn.textContent = formatTfLabel(tf);
+      if (App.VirtualTf && App.VirtualTf.isRange(tf)) App.VirtualTf.fillButton(btn, tf);  // v248
+      else btn.textContent = formatTfLabel(tf);
       btn.dataset.tf = tf;
       // v97: per-item index drives the staggered slide-in of the inline row.
       btn.style.setProperty("--i", i);
@@ -1131,6 +1154,7 @@
     Array.prototype.forEach.call(dom.tfDropdownList.children, function (btn) {
       btn.classList.toggle("active", Number(btn.dataset.tf) === App.currentTf);
     });
+    if (App.RangeSpeed) App.RangeSpeed.sync(null);   // v251
   }
 
   // v97: the header timeframe picker is an inline segmented row (see the
@@ -1285,7 +1309,7 @@
     // rightIsLive. A merely newer historical slot is not enough.
     if (w && w.newer && w.rightIsLive) {
       var arr = App.candlesByTf[tf] || [];
-      if (arr.length) alignLatestCandleToRight();
+      if (arr.length) { alignLatestCandleToRight(); setAutoFit(true); }   // v253
       return;
     }
 
@@ -1307,6 +1331,7 @@
       App.edgeLoadArmed.older = true;
       App.edgeLoadArmed.newer = true;
       alignLatestCandleToRight();
+      setAutoFit(true);   // v253: Auto Fit once the move has ended (END / return from Replay)
     }).catch(function (err) {
       releaseLoadingLock(tf, latestToken);
       console.error("END jump failed:", err);
@@ -1438,7 +1463,7 @@
         if (!candles.length) return;
         w.newer = candles;
         setActiveChartData(tf, visible, 0);
-        if (viewportLostData(App.chart, (App.candlesByTf[tf] || []).length)) App.chart.timeScale().scrollToRealTime(); // V79
+        if (viewportLostData(App.chart, (App.candlesByTf[tf] || []).length)) { App.chart.timeScale().scrollToRealTime(); setAutoFit(true); } // V79; v253
         // v41 perf: a periodic cache-ready refresh is a distinct trigger
         // from window.onLiveCandles (see CANDLE_CACHE_REFRESH_INTERVAL_
         // SECONDS in config.py) and can replace the visible candle data
@@ -1518,26 +1543,42 @@
         ? 0
         : (atLiveEdge ? -result.rolled.length : 0);
       setActiveChartData(tf, visibleLogical, logicalShift);
-      if (viewportLostData(App.chart, (App.candlesByTf[tf] || []).length)) App.chart.timeScale().scrollToRealTime(); // V79
+      if (viewportLostData(App.chart, (App.candlesByTf[tf] || []).length)) { App.chart.timeScale().scrollToRealTime(); setAutoFit(true); } // V79; v253
       return;
     }
 
     var activeArr = App.candlesByTf[tf] || [];
-    var livePart = result.window.newer || [];
-    var liveBar = livePart.length ? livePart[livePart.length - 1] : null;
-    if (liveBar) {
-      if (activeArr.length && activeArr[activeArr.length - 1].time === liveBar.time) {
-        activeArr[activeArr.length - 1] = liveBar;
-      } else if (!activeArr.length || liveBar.time > activeArr[activeArr.length - 1].time) {
-        activeArr.push(liveBar);
+    // v249: Range - apply EVERY tail candle in order (a push can close several candles at once).
+    // v250: time timeframes keep exactly the pre-Range behaviour (only the live candle of the window).
+    if (App.VirtualTf && App.VirtualTf.isRange(tf)) {
+      var lastT = activeArr.length ? activeArr[activeArr.length - 1].time : -Infinity;
+      for (var ti = 0; ti < tailCandles.length; ti++) {
+        var rBar = tailCandles[ti];
+        if (rBar.time < lastT) continue;
+        if (rBar.time === lastT) activeArr[activeArr.length - 1] = rBar; else activeArr.push(rBar);
+        lastT = rBar.time;
+        if (App.series) {
+          try { App.series.update(rBar); } catch (e) { healLiveEdge(tf); return; } // V79
+        }
       }
-      if (App.series) {
-        try { App.series.update(liveBar); } catch (e) { healLiveEdge(tf); return; } // V79
+    } else {
+      var livePart = result.window.newer || [];
+      var liveBar = livePart.length ? livePart[livePart.length - 1] : null;
+      if (liveBar) {
+        if (activeArr.length && activeArr[activeArr.length - 1].time === liveBar.time) {
+          activeArr[activeArr.length - 1] = liveBar;
+        } else if (!activeArr.length || liveBar.time > activeArr[activeArr.length - 1].time) {
+          activeArr.push(liveBar);
+        }
+        if (App.series) {
+          try { App.series.update(liveBar); } catch (e) { healLiveEdge(tf); return; } // V79
+        }
       }
     }
     // V79: blank-chart guard (view drifted entirely right/left of the data).
     if (w && w.rightIsLive && viewportLostData(App.chart, activeArr.length)) {
       App.chart.timeScale().scrollToRealTime();
+      setAutoFit(true);   // v253
     }
   }
 

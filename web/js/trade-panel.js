@@ -162,6 +162,34 @@
     g.style.background = pct >= 100 || (specs && specs.unbounded && specs.unbounded.length) ? "var(--down)" : pct > 70 ? "var(--tp-accent)" : "var(--up)";
   }
 
+  // v252: Live Balance / Equity strip under the risk boxes; Hide masks both as $$$ (kept in RAM only)
+  var acctHidden = false, acctTxt = "";
+  function acctMoney(v) {
+    var cur = specs && specs.currency && specs.currency !== "USD" ? " " + specs.currency : "", sg = cur ? "" : "$";
+    return (v < 0 ? "-" : "") + sg + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + cur;
+  }
+  function paintLiveAcct() {
+    if (App.replayActive) return;
+    var b = $("tp-live-bal"), e = $("tp-live-eq");
+    if (!b || !e) return;
+    var ok = specs && specs.ok && isFinite(specs.balance) && isFinite(specs.equity), bal = ok ? Number(specs.balance) : 0, eq = ok ? Number(specs.equity) : 0;
+    var key = (acctHidden ? "h" : ok ? bal + "/" + eq + "/" + specs.currency : "-");
+    if (key === acctTxt) return;   // nothing changed: no DOM work
+    acctTxt = key;
+    b.textContent = acctHidden ? "$$$" : ok ? acctMoney(bal) : "\u2014";
+    e.textContent = acctHidden ? "$$$" : ok ? acctMoney(eq) : "\u2014";
+    e.className = "num " + (acctHidden || !ok ? "" : eq > bal + 0.005 ? "tp-pos" : eq < bal - 0.005 ? "tp-neg" : "");
+  }
+  var hideBtn = $("tp-live-hide");
+  if (hideBtn) hideBtn.addEventListener("click", function () {
+    var vb = $("tp-live-bal"), ve = $("tp-live-eq");
+    if (!acctHidden) { vb.style.minWidth = vb.offsetWidth + "px"; ve.style.minWidth = ve.offsetWidth + "px"; }   // v252: keep labels in place while masked
+    acctHidden = !acctHidden;
+    hideBtn.textContent = acctHidden ? "Show" : "Hide";
+    paintLiveAcct();
+    if (!acctHidden) { vb.style.minWidth = ""; ve.style.minWidth = ""; }
+  });
+
   window.onTradeSpecs = function (d) {
     if (!d || !d.ok) return;
     if (App.ReplayTrade) App.ReplayTrade.setBase(d); // v119: live specs = simulator base
@@ -173,6 +201,7 @@
     specs = d;
     lastFeedMsg = Date.now();
     refreshSummary();
+    paintLiveAcct();
     if (App.TradeLines && App.TradeLines.onSpecs) App.TradeLines.onSpecs(d);
   }
 
@@ -783,7 +812,7 @@
     if (Date.now() - lastFeedMsg > 8000) setFeed();
   }, 4000);
   if (api()) setFeed(); else window.addEventListener("pywebviewready", setFeed);
-  document.addEventListener("App:symbolChanged", function () { specs = null; refreshSummary(); });
+  document.addEventListener("App:symbolChanged", function () { specs = null; refreshSummary(); paintLiveAcct(); });
   refreshSummary();
 
   App.Trade = {

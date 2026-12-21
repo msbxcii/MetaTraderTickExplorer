@@ -1130,7 +1130,7 @@ def run(db_path, live_queue, stop_event, backfill_cmd_queue=None, symbol=None, e
                             last_sent_bucket_ms[tf] = candles[-1].bucket_start_ms
                     # v234: virtual timeframes, folded from the stored ones above
                     try:  # v238: a failure here must not drop the stored-timeframe push or flood the log
-                        for vtf, vcands in virtual_state.update(conn, tf_state).items():
+                        for vtf, vcands in virtual_state.update(conn, tf_state, live_buffer).items():  # v248: + range candles
                             payload[str(vtf)] = [_candle_dict(c) for c in vcands]
                     except Exception as e:
                         logger.debug(f"virtual timeframe live update failed: {e}")

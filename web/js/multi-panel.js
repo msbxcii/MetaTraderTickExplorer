@@ -112,6 +112,7 @@
   // "1m"/"5m"/"15m"/"1h" style labels for the new minute/hour timeframes,
   // and the same plain "Ns" labels for the sub-minute ones as before.
   function formatTfLabel(tf) {
+    if (App.VirtualTf && App.VirtualTf.isRange(tf)) return App.VirtualTf.label(tf);  // v248: Fixed Range candles (v249: shared helper)
     if (tf === 604800) return "1w";  // v234
     if (tf === 2592000) return "1M";  // v234
     if (tf === 86400) return "1D";
@@ -180,10 +181,23 @@
   }
   function savedTf(index) {
     var m = tfMemory[layout];
-    return m && m[index - 1] != null ? m[index - 1] : null;
+    var v = m && m[index - 1] != null ? m[index - 1] : null;
+    if (v !== null && App.VirtualTf && !App.VirtualTf.isKnown(v)) return App.VirtualTf.isRange(v) ? App.VirtualTf.rangeId() : null;   // v249: a Range saved with an older size -> the current Range; other unknown tf -> default
+    return v;
   }
   document.addEventListener("App:timeframeChanged", function (e) {
     if (e && e.detail) saveTf(1, e.detail.tf);  // primary panel
+  });
+  // v249: the user changed the Range size -> every panel showing the old Range switches to the new one
+  document.addEventListener("App:rangeTfChanged", function (e) {
+    var from = e.detail.from, to = e.detail.to;
+    Object.keys(tfMemory).forEach(function (k) { var m = tfMemory[k]; for (var i = 0; i < m.length; i++) if (m[i] === from) m[i] = to; });
+    persistTfMemory();
+    if (App.currentTf === from) {
+      if (App.replayActive && App.ReplayBar && App.ReplayBar.changeTimeframe) App.ReplayBar.changeTimeframe(to);
+      else if (App.ChartCore && App.ChartCore.showTimeframe) App.ChartCore.showTimeframe(to);
+    }
+    getActivePanels().forEach(function (p) { if (!p.isPrimary && p.tf === from) setCompanionTf(p, to); });
   });
   // v151: on entering a multi layout, restore each visible panel's saved tf.
   function applyLayoutTfs(n) {
@@ -464,7 +478,8 @@
       (App.TIMEFRAMES || []).forEach(function (tf, i) {
         var btn = document.createElement("button");
         btn.type = "button";
-        btn.textContent = formatTfLabel(tf);
+        if (App.VirtualTf && App.VirtualTf.isRange(tf)) App.VirtualTf.fillButton(btn, tf);  // v248
+        else btn.textContent = formatTfLabel(tf);
         btn.dataset.tf = tf;
         btn.style.setProperty("--i", i);  // v97: staggered slide-in
         btn.addEventListener("click", function () {
@@ -481,6 +496,7 @@
       Array.prototype.forEach.call(tfList.children, function (btn) {
         btn.classList.toggle("active", Number(btn.dataset.tf) === panel.tf);
       });
+      if (App.RangeSpeed) App.RangeSpeed.sync(panel);   // v251
     }
     panel.updateTfUI = updateTfUI;
     panel.buildTfList = buildTfList;
@@ -557,6 +573,7 @@
     panel.mount.appendChild(btn);
     panel.autofitBtn = btn;
     makeLockBtn(panel, panel.mount, "panel-lock-btn");   // v214
+    if (App.RangeSpeed) App.RangeSpeed.attach(panel, panel.mount);   // v251
 
     // Always start with Auto Fit ON, same default as Lightweight Charts
     // itself and as chart-core.js's own initAutoFitButton().
@@ -677,13 +694,27 @@
     updatePanelPriceLine(panel, numericPrice);
   }
 
-  function setCompanionTf(panel, tf) {
+  // v249: same idea as chart-core's rangeKeepTime(): a Range <-> other switch while browsing history keeps the center TIME.
+  function companionKeepTime(panel, oldTf, tf) {
+    var V = App.VirtualTf;
+    if (App.replayActive || oldTf === null || oldTf === tf || !V || !(V.isRange(oldTf) || V.isRange(tf))) return null;
+    var arr = panel.candles, w = panel.window, C = panel.drawSurface && panel.drawSurface.C;
+    var r = panel.chart && panel.chart.timeScale().getVisibleLogicalRange();
+    if (!arr || !arr.length || !r || !C) return null;
+    if ((!w || w.rightIsLive) && r.to >= arr.length - 1.5) return null;
+    var t = C.logicalToTime((r.from + r.to) / 2);
+    return t === null || t === undefined || !isFinite(t) ? null : Math.floor(t);
+  }
+
+  function setCompanionTf(panel, tf, autoFit) {   // v253: autoFit = true when returning from Replay to the present
     if (tf === null || tf === undefined) return;
+    var keepT = companionKeepTime(panel, panel.tf, tf);   // v249: before panel.tf changes
     panel.tf = tf;
     saveTf(panel.index, tf);  // v151
     panel.updateTfUI();
     if (App.VirtualTf && App.VirtualTf.refresh) App.VirtualTf.refresh();  // v235: its timeframe must stay in the shared row
     panel.replayBuilding = null;
+    panel.rangeB = null;   // v249
     if (!App.replayActive) {
       panel.window = null;
       panel.loadingDirection = null;
@@ -695,10 +726,11 @@
     // of the real live market — otherwise a multi-chart layout would mix a
     // replayed past moment (panel 1) with the true present (panels 2/3).
     if (App.replayActive) {
-      loadCompanionReplayHistory(panel);
+      loadCompanionReplayHistory(panel, autoFit);
       return;
     }
 
+    if (keepT !== null) { jumpPanelToTimestamp(panel, keepT, 0); return; }   // v249: same visible time on the new timeframe
     var requestGeneration = ++panel.requestGeneration;
     window.pywebview.api.get_history_set(tf).then(function (data) {
       if (requestGeneration !== panel.requestGeneration) return; // superseded
@@ -714,6 +746,7 @@
       panel.series.setData(panel.candles);
       if (candles.length) {
         panel.chart.timeScale().scrollToRealTime();
+        if (autoFit && panel.setAutoFit) panel.setAutoFit(true);   // v253: once the move has ended
         ensurePanelPriceLineFallback(panel, candles[candles.length - 1].close);
       }
     }).catch(function (err) {
@@ -837,7 +870,7 @@
     panel.edgeLoadArmed.newer = true;
   }
 
-  function loadCompanionReplayHistory(panel) {
+  function loadCompanionReplayHistory(panel, autoFit) {   // v253: autoFit only when Replay starts / a new date is picked
     var tf = panel.tf;
     if (tf === null || !App.ReplayBar || !window.pywebview || !window.pywebview.api) return;
     var cutoff = App.ReplayBar.getReplayPointTime ? App.ReplayBar.getReplayPointTime() : null;
@@ -845,17 +878,20 @@
 
     var requestGeneration = ++panel.requestGeneration;
     panel.loadingDirection = "newer";
-    var pageIsOldest = false;
+    var pageIsOldest = false, rState = null, rg = !!(App.VirtualTf && App.VirtualTf.isRange(tf));   // v249
     window.pywebview.api.get_history_page(tf, Number(cutoff) + 1, App.LAZY_LOAD_CHUNK).then(function (payload) {
       if (requestGeneration !== panel.requestGeneration) return null;
       if (!App.replayActive || panel.tf !== tf) return null;
       var candles = Array.isArray(payload) ? payload : ((payload && payload.candles) || []);
       pageIsOldest = !!(payload && !Array.isArray(payload) && payload.is_oldest);
+      // v249: Fixed Range - playhead candle + builder state come from the backend
+      if (rg && App.ReplayBar.rangeTail) return App.ReplayBar.rangeTail(tf, candles, Number(cutoff)).then(function (r) { rState = r.state; return r.candles; });
       // v124: last candle = 1s data only up to the playhead
       return App.ReplayBar.fitTailToPlayhead ? App.ReplayBar.fitTailToPlayhead(tf, candles, Number(cutoff)) : candles;
     }).then(function (candles) {
       if (!candles || requestGeneration !== panel.requestGeneration) return;
       if (!App.replayActive || panel.tf !== tf) return;
+      panel.rangeB = rg && rState ? App.RangeReplay.create(rState, tf) : null;   // v249
       panel.replayCutoff = Number(cutoff);
       setCompanionReplayWindow(panel, candles, true, pageIsOldest);
       var lastC = candles.length ? candles[candles.length - 1] : null;
@@ -864,6 +900,7 @@
       panel.series.setData(panel.candles);
       if (panel.candles.length) {
         panel.chart.timeScale().scrollToRealTime();
+        if (autoFit && panel.setAutoFit) panel.setAutoFit(true);   // v253
         updatePanelPriceLine(panel, panel.candles[panel.candles.length - 1].close);
       }
       panel.loadingDirection = null;
@@ -1004,12 +1041,21 @@
   function feedCompanionReplayCandle(panel, c) {
     if (panel.tf === null || !panel.series) return;
     var tf = panel.tf;
-    var bucket = App.tfBucket(c.time, tf);
+    var rl = null;   // v249: Fixed Range candles changed by this 1s candle
+    if (App.VirtualTf && App.VirtualTf.isRange(tf)) {
+      if (!panel.rangeB) return;
+      rl = panel.rangeB.feed(c);
+      if (!rl.length) return;
+      panel.replayBuilding = rl[rl.length - 1];
+    }
+    var bucket = rl ? null : App.tfBucket(c.time, tf);
 
     // The replay aggregate is global to the panel, not to the currently
     // visible partition. This lets playback continue while the user inspects
     // older history without mutating that historical viewport.
-    if (!panel.replayBuilding || panel.replayBuilding.time !== bucket) {
+    if (rl) {
+      // (Range: panel.replayBuilding already holds the forming candle)
+    } else if (!panel.replayBuilding || panel.replayBuilding.time !== bucket) {
       panel.replayBuilding = { time: bucket, open: c.open, high: c.high, low: c.low, close: c.close };
     } else {
       if (c.high > panel.replayBuilding.high) panel.replayBuilding.high = c.high;
@@ -1027,14 +1073,14 @@
     // silently dropped and the companion's forming bar froze on its first
     // tick's O/H/L/C until the bucket rolled over - most visible at high
     // Replay speeds, where a whole bar streams by in about one real second.
-    var buildingSnapshot = {
+    var buildingSnapshot = rl ? panel.replayBuilding : {
       time: panel.replayBuilding.time,
       open: panel.replayBuilding.open,
       high: panel.replayBuilding.high,
       low: panel.replayBuilding.low,
       close: panel.replayBuilding.close
     };
-    var transition = App.SlidingWindow.mergeReplayTail(panel.window, [buildingSnapshot], App.LAZY_LOAD_CHUNK);
+    var transition = App.SlidingWindow.mergeReplayTail(panel.window, rl || [buildingSnapshot], App.LAZY_LOAD_CHUNK);
     if (!transition.changed) return;
     panel.window = transition.window;
     panel.candles = App.SlidingWindow.combine(panel.window);
@@ -1051,6 +1097,8 @@
         // (v56, for the edge-load drag case) - reuse it here as well.
         preservePanelLogicalRange(panel, { from: visible.from + shift, to: visible.to + shift });
       }
+    } else if (rl) {   // v249
+      for (var ri = 0; ri < rl.length; ri++) panel.series.update(rl[ri]);
     } else {
       panel.series.update(buildingSnapshot);
     }
@@ -1060,11 +1108,15 @@
   function syncCompanionReplayWindow(panel) {
     if (!App.replayActive || !panel.window || !panel.window.newer || !panel.window.newer.length || !panel.replayBuilding) return;
     var last = panel.window.newer[panel.window.newer.length - 1];
+    if (panel.rangeB) {   // v249: the builder is the truth (the window copy may hold database data after the playhead)
+      panel.replayBuilding = panel.rangeB.forming();
+      if (last && last.time > panel.replayBuilding.time) return;
+    } else
     if (last && last.time === panel.replayBuilding.time) {
       panel.replayBuilding = { time: last.time, open: last.open, high: last.high, low: last.low, close: last.close }; // v124
       return;
     }
-    if (last && last.time < panel.replayBuilding.time) {
+    if (last && (panel.rangeB ? last.time <= panel.replayBuilding.time : last.time < panel.replayBuilding.time)) {   // v249
       var visible = panel.chart.timeScale().getVisibleLogicalRange();
       // Same reasoning as feedCompanionReplayCandle() above: snapshot, never
       // the shared mutable object.
@@ -1109,7 +1161,7 @@
   document.addEventListener("App:replayStarted", function () {
     getActivePanels().forEach(function (p) {
       if (p.isPrimary || p.tf === null) return;
-      setCompanionTf(p, p.tf);
+      setCompanionTf(p, p.tf, true);   // v253
     });
   });
 
@@ -1119,10 +1171,11 @@
     getActivePanels().forEach(function (p) {
       if (p.isPrimary || p.tf === null) return;
       p.replayBuilding = null;
+      p.rangeB = null;   // v249
       p.window = null;
       p.loadingDirection = null;
       p.replayCutoff = null;
-      setCompanionTf(p, p.tf);
+      setCompanionTf(p, p.tf, true);   // v253: Auto Fit after landing on the present
     });
   });
 
@@ -1156,6 +1209,7 @@
       panel.loadingDirection = null;
       panel.series.setData(panel.candles);
       panel.chart.timeScale().scrollToRealTime();
+      if (panel.setAutoFit) panel.setAutoFit(true);   // v253
     }).catch(function (err) {
       console.error("Companion END jump failed:", tf, err);
     });
@@ -1332,6 +1386,7 @@
         return;
       }
       var visibleLogical = p.chart.timeScale().getVisibleLogicalRange();
+      var oldLive = p.window.newer, prevLastT = oldLive && oldLive.length ? oldLive[oldLive.length - 1].time : -Infinity;   // v249
       var result = App.SlidingWindow.mergeLiveTail(p.window, tail, App.LAZY_LOAD_CHUNK);
       if (!result.changed) return;
       p.window = result.window;
@@ -1365,10 +1420,18 @@
       }
 
       p.candles = App.SlidingWindow.combineRender(p.window);
-      var active = p.window.newer || [];
-      var livePart = active.length ? active[active.length - 1] : null;
-      if (livePart) {
-        try { p.series.update(livePart); } catch (e) { healCompanionLive(p); return; } // V79
+      // v249: Range - every tail candle in order (a push can close several candles at once)
+      // v250: time timeframes keep the pre-Range behaviour (only the live candle)
+      if (App.VirtualTf && App.VirtualTf.isRange(p.tf)) {
+        try {
+          for (var ti = 0; ti < tail.length; ti++) if (tail[ti].time >= prevLastT) p.series.update(tail[ti]);
+        } catch (e) { healCompanionLive(p); return; } // V79
+      } else {
+        var active = p.window.newer || [];
+        var livePart = active.length ? active[active.length - 1] : null;
+        if (livePart) {
+          try { p.series.update(livePart); } catch (e) { healCompanionLive(p); return; } // V79
+        }
       }
       guardCompanionViewport(p);
     });
@@ -1379,6 +1442,7 @@
     if (p.window && p.window.rightIsLive && App.ChartCore.viewportLostData &&
         App.ChartCore.viewportLostData(p.chart, (p.candles || []).length)) {
       p.chart.timeScale().scrollToRealTime();
+      if (p.setAutoFit) p.setAutoFit(true);   // v253
     }
   }
 
@@ -1510,6 +1574,7 @@
       window.removeEventListener("pointercancel", panel._onWindowPointerUp);
     }
     if (panel.drawSurface && panel.drawSurface.destroy) panel.drawSurface.destroy();
+    if (App.RangeSpeed) App.RangeSpeed.detach(panel);   // v251
     // v56.5: same reasoning as _onWindowPointerUp above — these are
     // document-level listeners from initPanelAutoFit(), so they must be
     // explicitly removed or they'd keep this panel object alive forever.
@@ -1527,6 +1592,10 @@
     }
     panel.candles = null;
     panel.window = null;
+    panel.rangeB = null;            // v249: Range replay builder + replay state of this panel
+    panel.replayBuilding = null;
+    panel.replayCutoff = null;
+    if (App.FreeCrosshair && App.FreeCrosshair.prune) App.FreeCrosshair.prune();   // v249: drop its crosshair entry now
     panel.chart = null;
     panel.series = null;
     panel.drawSurface = null;
@@ -1549,6 +1618,7 @@
     var pp = panels[0];   // v214: the primary panel's lock exists in Multi Chart only
     if (pp && !pp.lockBtn) { var sf = document.getElementById("chart-surface"); if (sf) makeLockBtn(pp, sf, "panel-lock-btn primary"); }
     if (pp && pp.lockBtn) { pp.lockBtn.style.display = panelCount(n) > 1 ? "flex" : "none"; if (panelCount(n) < 2) setLocked(pp, false); }
+    if (App.RangeSpeed) App.RangeSpeed.sync(null);   // v251: primary icon sits where the lock is (or would be)
 
     for (var i = 2; i <= panelCount(n); i++) {
       if (!panels[i - 1]) panels[i - 1] = createCompanionPanel(i);
@@ -1792,6 +1862,7 @@
     panelsRow = document.getElementById("chart-panels-row");
     if (!panelsRow || !App.chart) return;
     panels[0] = makePrimaryPanel();
+    if (App.RangeSpeed) App.RangeSpeed.attach(panels[0], document.getElementById("chart-surface"));   // v251
     buildLayoutSwitcher();
     loadTfMemory();  // v151
 

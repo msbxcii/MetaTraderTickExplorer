@@ -414,7 +414,7 @@
       orders = [];
       note("Replay date changed: open trades closed", "info");
     }
-    now = Number(d.at) || (Number(d.ts) || 0) + tf - 1; // v120: exact second
+    now = Number(d.at) || (Number(d.ts) || 0) + (App.VirtualTf && App.VirtualTf.isRange(tf) ? 0 : tf - 1); // v120: exact second
     var arr = App.candlesByTf && App.candlesByTf[tf];
     bid = isFinite(Number(d.price)) ? Number(d.price) : arr && arr.length ? Number(arr[arr.length - 1].close) : Number(App.livePrice);
     if (!ready && !traded) balance = Math.max(0, Number(cfg().balance) || 0);

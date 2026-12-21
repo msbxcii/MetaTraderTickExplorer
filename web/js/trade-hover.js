@@ -57,6 +57,7 @@
   // entry/exit dots sit on the candle at any timeframe, never between two candles.
   function tLogical(arr, tf, t) {
     var n = arr.length, first = arr[0].time, last = arr[n - 1].time;
+    if (App.VirtualTf && App.VirtualTf.isRange(tf)) return Math.floor(App.VirtualTf.rangeLogical(arr, t));   // v249
     if (t < first) return Math.floor(App.tfBars(first, t, tf));   // v235
     if (t >= last) return (n - 1) + Math.floor(App.tfBars(last, t, tf));
     var lo = 0, hi = n - 1;

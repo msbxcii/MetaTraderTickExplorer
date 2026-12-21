@@ -62,6 +62,14 @@ if not exist "web\About.md" (
     echo [ERROR] web\About.md was not found.
     goto :error
 )
+if not exist "scripts\gen_version_info.py" (
+    echo [ERROR] scripts\gen_version_info.py was not found.
+    goto :error
+)
+if not exist "scripts\gen_build_info.py" (
+    echo [ERROR] scripts\gen_build_info.py was not found.
+    goto :error
+)
 if not exist "assets\Icon.ico" (
     echo [ERROR] assets\Icon.ico was not found.
     echo [ACTION] Put your Windows ICO file at: assets\Icon.ico
@@ -93,6 +101,18 @@ if exist "build" rmdir /s /q "build"
 if exist "dist" rmdir /s /q "dist"
 mkdir "build" >nul 2>nul
 mkdir "dist" >nul 2>nul
+
+REM Generated only now, because build\ has just been wiped.
+python "scripts\gen_version_info.py"
+if errorlevel 1 (
+    echo [ERROR] Could not generate build\version_info.txt.
+    goto :error
+)
+python "scripts\gen_build_info.py"
+if errorlevel 1 (
+    echo [ERROR] Could not generate build\build_info.json.
+    goto :error
+)
 
 python -m PyInstaller --noconfirm --clean --workpath "build" --distpath "dist" "MetaTraderTickExplorer.spec"
 if errorlevel 1 (

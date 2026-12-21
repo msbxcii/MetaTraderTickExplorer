@@ -10,10 +10,11 @@
   // v117: built-in preset. Times are the exchange's OWN wall clock (tz column), so the
   // session stays right all year: DST of New York / London is handled by tz.js per day,
   // and no separate "DST" / "Standard" presets are needed.
-  function mk(name, start, end, tz) { return { name: name, start: start, end: end, tz: tz || "", color: "#848484", opacity: 10, on: false }; }
-  var EXCHANGE_SESSIONS = [
-    mk("NewYork Forex", "08:00", "17:00", "America/New_York"),
+  function mk(name, start, end, tz) { return { name: name, start: start, end: end, tz: tz || "", color: "#848484", opacity: 10, on: false, rg: false }; }
+  var EXCHANGE_SESSIONS = [   // v252: Asia first, then London, NewYork Forex, NYSE
+    mk("Asia", "17:00", "01:00", "America/New_York"),
     mk("LSE - London Stock Exchange", "08:00", "16:30", "Europe/London"),
+    mk("NewYork Forex", "08:00", "17:00", "America/New_York"),
     mk("NYSE - NewYork Stock Exchange", "09:30", "16:00", "America/New_York"),
   ];
   var BUILTIN = [
@@ -51,7 +52,7 @@
       if (!s.on || a === null || b === null || a === b) return null;
       var z = s.tz || "";
       if (z && App.Tz && App.Tz.validZone && !App.Tz.validZone(z)) return null;   // v117: unknown zone name
-      return { name: s.name || "", s: a, e: b, z: z, color: s.color, opacity: Number(s.opacity) || 0 };
+      return { name: s.name || "", s: a, e: b, z: z, color: s.color, opacity: Number(s.opacity) || 0, rg: !!s.rg };   // v252: rg = Range box
     }).filter(Boolean);
     paintLocalTz();
     if (App.DrawingEngine && App.DrawingEngine.refreshSessions) App.DrawingEngine.refreshSessions();
@@ -135,12 +136,16 @@
       sw.addEventListener("input", function () { s.color = sw.value; s.opacity = sw.opacity; publish(); });
       sw.addEventListener("change", function () { s.color = sw.value; s.opacity = sw.opacity; changed(); });
 
+      var rg = document.createElement("input");   // v252: Range box instead of a full-height band (kept in app memory, not in presets)
+      rg.type = "checkbox"; rg.checked = !!s.rg; rg.title = "Draw as a Range box (session high to low)";
+      rg.addEventListener("change", function () { s.rg = rg.checked; publish(); persist(); });
+
       var del = document.createElement("button");
       del.type = "button"; del.className = "canvas-preset-dropdown-item-trash"; del.title = "Delete session";
       del.innerHTML = App.Icons.trash();
       del.addEventListener("click", function () { state.sessions.splice(i, 1); renderRows(); changed(); });
 
-      [on, name, start, end, tzs, sw, del].forEach(function (el) { row.appendChild(el); });
+      [on, name, start, end, tzs, sw, rg, del].forEach(function (el) { row.appendChild(el); });
       box.appendChild(row);
     });
   }
@@ -192,8 +197,13 @@
     presets.forEach(function (p) { item(p.name, function () { loadSessions(p.sessions, p.name); }, p); });
   }
 
+  function plain(list) {   // v252: a preset never carries the Range tick
+    return clone(list || []).map(function (s) { delete s.rg; return s; });
+  }
   function loadSessions(list, label) {
-    state.sessions = clone(list || []);
+    var keep = {};
+    state.sessions.forEach(function (s) { if (s.rg) keep[s.name] = true; });
+    state.sessions = plain(list).map(function (s) { s.rg = !!keep[s.name]; return s; });   // v252: Range ticks stay by session name
     renderRows(); publish(); persist();
     currentPresetLabel = label; paintPresetLabel();
   }
@@ -213,10 +223,10 @@
     var byName = presets.filter(function (x) { return x.name === name; })[0];
     var byId = editingPresetId ? presets.filter(function (x) { return x.id === editingPresetId; })[0] : null;
     if (byName) {
-      byName.sessions = clone(state.sessions);
+      byName.sessions = plain(state.sessions);
       if (byId && byId !== byName) presets = presets.filter(function (x) { return x !== byId; });
-    } else if (byId) { byId.name = name; byId.sessions = clone(state.sessions); }
-    else presets.push({ id: "s" + Date.now().toString(36), name: name, sessions: clone(state.sessions) });
+    } else if (byId) { byId.name = name; byId.sessions = plain(state.sessions); }
+    else presets.push({ id: "s" + Date.now().toString(36), name: name, sessions: plain(state.sessions) });
     currentPresetLabel = name; paintPresetLabel();
     closeSaveBox(); renderPresetList(); persist();
   }
@@ -260,7 +270,7 @@
     persist();
   });
   $("sess-add").addEventListener("click", function () {
-    state.sessions.push({ name: "Session " + (state.sessions.length + 1), start: "00:00", end: "08:00", tz: "", color: "#3fb68b", opacity: 10, on: true });
+    state.sessions.push({ name: "Session " + (state.sessions.length + 1), start: "00:00", end: "08:00", tz: "", color: "#3fb68b", opacity: 10, on: true, rg: false });
     renderRows(); changed();
     var box = $("sess-rows"); box.scrollTop = box.scrollHeight;
   });

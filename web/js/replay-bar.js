@@ -46,6 +46,8 @@
   var fetching = false;          // a get_history_page_after(1, ...) is in flight
   var reachedLive = false;       // the 1s stream has caught up to now
   var building = null;           // in-progress aggregate candle for App.replayTf
+  var rangeB = null;             // v249: Fixed Range builder while App.replayTf is a Range timeframe
+  function isRg(tf) { return !!(App.VirtualTf && App.VirtualTf.isRange(tf)); }   // v249
   var timer = null;              // setInterval id while playing
   var hasSelection = false;      // a Select Date target has been applied
   var lastFedTime = null;        // v40 Update 4: 1s-time of the last candle
@@ -116,6 +118,7 @@
     App.replayActive = false;
     hasSelection = false;
     building = null;
+    rangeB = null;   // v249
     queue = [];
     cursorTime = null;
     lastFedTime = null;
@@ -389,12 +392,12 @@
     App.objectFolders.forEach(function (f) { if (f.replay) rf[f.id] = true; });
     App.normalObjects().forEach(function (obj) {  // v138: the objects of a journal are never Replay-hidden
       if (obj.hidden) return; // already hidden by the user - leave it alone
-      if (rf[obj.folderId]) return; // v120: "On Replay" objects are always visible
       var t = App.DrawingEngine.getAnchorTime(obj);
       if (t === null || t === undefined) return;
       if (t > cutoffTime) {
         obj.hidden = true;
         obj._replayHid = true; // v126: temporary Replay hiding is never saved to disk
+        if (rf[obj.folderId]) obj._replayFut = true;   // v250: a Replay Objects item ahead of the playhead is also left out of the Object Tree
         forceHiddenIds.push(obj.id);
       }
     });
@@ -406,7 +409,7 @@
     forceHiddenIds.forEach(function (id) {
       var nl = App.normalObjects();  // v138
       for (var i = 0; i < nl.length; i++) {
-        if (nl[i].id === id) { if (nl[i]._replayHid) nl[i].hidden = false; nl[i]._replayHid = false; break; } // v126
+        if (nl[i].id === id) { if (nl[i]._replayHid) nl[i].hidden = false; nl[i]._replayHid = false; nl[i]._replayFut = false; break; } // v126 (v250: _replayFut)
       }
     });
     forceHiddenIds = [];
@@ -452,7 +455,21 @@
   // =====================================================================
   // v124: the candle containing the playhead must hold only 1s data up to
   // `ts`. Rebuilds that last candle (as a NEW object) from <=tf 1s rows.
+  // v249: Fixed Range - the candle holding the playhead is rebuilt by the backend (state after folding the 1s candles
+  // up to `ts`); candles before it are complete, anything after it is dropped. Resolves {candles, state} (state null = unchanged).
+  function rangeTail(tf, candles, ts) {
+    var api = window.pywebview && window.pywebview.api;
+    if (!api || !api.get_range_replay_state) return Promise.resolve({ candles: candles, state: null });
+    return api.get_range_replay_state(tf, ts).then(function (st) {
+      if (!st) return { candles: candles, state: null };
+      var out = candles.filter(function (c) { return Number(c.time) < st.time; });
+      out.push({ time: st.time, open: st.open, high: st.high, low: st.low, close: st.close });
+      return { candles: out, state: st };
+    }).catch(function () { return { candles: candles, state: null }; });
+  }
+
   function fitTailToPlayhead(tf, candles, ts) {
+    if (isRg(tf)) return rangeTail(tf, candles, ts).then(function (r) { return r.candles; });   // v249
     var target = App.tfBucket(ts, tf);
     var api = window.pywebview && window.pywebview.api;
     var last = candles.length ? candles[candles.length - 1] : null;
@@ -496,6 +513,13 @@
     var b = before.filter(function (c) { return Number(c.time) <= cp; });
     var a = after.filter(function (c) { return Number(c.time) <= cp; });
     var all = a.length ? a : b, last = all[all.length - 1];
+    if (isRg(tf)) {   // v249: reached = the window holds the candle that contains the playhead
+      return rangeTail(tf, all, cp).then(function (r) {
+        var ft = r.state ? r.state.time : null;
+        if (ft === null || !last || Number(last.time) < ft) return { before: b, after: a, reached: false, cp: cp };
+        return a.length ? { before: b, after: r.candles, reached: true, cp: cp } : { before: r.candles, after: a, reached: true, cp: cp };
+      });
+    }
     var reached = !!last && Number(last.time) >= App.tfBucket(cp, tf);
     if (!reached) return Promise.resolve({ before: b, after: a, reached: false, cp: cp });
     return fitTailToPlayhead(tf, all, cp).then(function (fit) {
@@ -515,6 +539,7 @@
     if (tf === null || !api || !api.get_history_page) return;
     stopPlayback();
 
+    var rg = isRg(tf), rState = null;   // v249
     var target = App.tfBucket(ts, tf);
     var reqGen = ++App.historyGeneration;          // cancels in-flight history loads / jumps
     ++App.jumpTimeRequestGeneration;
@@ -530,6 +555,7 @@
       var isOldest = !!(payload && !Array.isArray(payload) && payload.is_oldest);
       cs = cs.filter(function (c) { return c.time <= target; });   // never any future candle
       if (!cs.length || reqGen !== App.historyGeneration || App.currentTf !== tf || !App.replayActive) { unlock(); return null; }
+      if (rg) return rangeTail(tf, cs, ts).then(function (r) { rState = r.state; return { fitted: r.candles, isOldest: isOldest }; });   // v249
       return fitTailToPlayhead(tf, cs, ts).then(function (fitted) { return { fitted: fitted, isOldest: isOldest }; });
     }).then(function (r) {
       if (!r) return;
@@ -542,6 +568,10 @@
       var arr = App.candlesByTf[tf];
       if (App.series) App.series.setData(arr);
       if (arr.length && App.chart) App.chart.timeScale().scrollToRealTime();
+      if (rg) {   // v249: cutoff = the playhead candle's own time; ticks fold into a Range builder
+        rangeB = rState ? App.RangeReplay.create(rState, tf) : null;
+        target = arr.length ? arr[arr.length - 1].time : target;
+      } else rangeB = null;
       finishBegin(tf, target, tf > 1 ? ts : target, arr);   // hides future objects before the reveal
       unlock();
       if (hide && DE.revealAfterJumpSettles) DE.revealAfterJumpSettles(function () { App.jumpTransactionActive = false; });
@@ -609,9 +639,11 @@
     lastFedTime = c.time;
     if (Date.now() - lastPosSaveAt > 5000) savePlayhead(false);
     var tf = App.replayTf;
+    var rl = (tf !== null && rangeB) ? rangeB.feed(c) : null;   // v249: Range candles changed by this 1s candle
     if (tf !== null) {
       if (!App.replayCutoffByTf) App.replayCutoffByTf = {};
-      App.replayCutoffByTf[tf] = App.tfBucket(c.time, tf);
+      if (!rl) App.replayCutoffByTf[tf] = App.tfBucket(c.time, tf);
+      else if (rl.length) App.replayCutoffByTf[tf] = rl[rl.length - 1].time;
     }
 
     // v41 perf: the overlay's render loop repaints every frame while
@@ -627,8 +659,10 @@
     // right slot is currently the Replay edge, exactly like Live stops
     // mutating a user-panned historical window. When the user returns right,
     // syncPrimaryWindow() catches the resident window up to this playhead.
-    var bucket = tf === null ? null : App.tfBucket(c.time, tf);
-    if (tf !== null) {
+    var bucket = (tf === null || rl) ? null : App.tfBucket(c.time, tf);
+    if (rl) {
+      if (rl.length) building = rl[rl.length - 1];   // fresh object every tick
+    } else if (tf !== null) {
       if (!building || building.time !== bucket) {
         building = { time: bucket, open: c.open, high: c.high, low: c.low, close: c.close };
       } else {
@@ -641,7 +675,7 @@
     // v40/v41: companion panels receive the exact same 1-second stream.
     document.dispatchEvent(new CustomEvent("App:replayCandle", { detail: c }));
 
-    if (tf === null || !App.series || !building) return;
+    if (tf === null || !App.series || !building || (rl && !rl.length)) return;
     var w = App.windowByTf[tf];
     if (!w || !w.rightIsReplay) {
       // User is panned into older history; playback continues in the
@@ -670,7 +704,7 @@
     // on every tick (instead of the shared mutable one) gives the sliding
     // window a genuinely new value to diff each time, so every tick's
     // O/H/L/C reaches the chart again, at every Replay speed.
-    var buildingSnapshot = {
+    var buildingSnapshot = rl ? building : {
       time: building.time,
       open: building.open,
       high: building.high,
@@ -679,7 +713,7 @@
     };
 
     var visibleLogical = App.chart ? App.chart.timeScale().getVisibleLogicalRange() : null;
-    var transition = App.SlidingWindow.mergeReplayTail(w, [buildingSnapshot], App.LAZY_LOAD_CHUNK);
+    var transition = App.SlidingWindow.mergeReplayTail(w, rl || [buildingSnapshot], App.LAZY_LOAD_CHUNK);
     if (!transition.changed) return;
     App.windowByTf[tf] = transition.window;
     App.candlesByTf[tf] = App.SlidingWindow.combine(transition.window);
@@ -707,6 +741,8 @@
           App.chart.timeScale().setVisibleLogicalRange(desiredRange);
         }
       }
+    } else if (rl) {   // v249: completed candles + the forming one, oldest first
+      for (var ri = 0; ri < rl.length; ri++) App.series.update(rl[ri]);
     } else {
       App.series.update(buildingSnapshot);
     }
@@ -724,10 +760,12 @@
     if (!App.replayActive || tf !== App.replayTf) return;
     var w = App.windowByTf[tf];
     if (!w || !w.newer || !w.newer.length) return;
-    if (w.newer[w.newer.length - 1] && building && w.newer[w.newer.length - 1].time === building.time) {
+    var rgNow = !!rangeB && isRg(tf);   // v249: the window's copy of the playhead candle may come from the database (future data) - the builder is the truth
+    if (rgNow) building = rangeB.forming();
+    else if (w.newer[w.newer.length - 1] && building && w.newer[w.newer.length - 1].time === building.time) {
       building = cloneC(w.newer[w.newer.length - 1]); // v124
     }
-    if (building && w.newer[w.newer.length - 1].time < building.time) {
+    if (building && (rgNow ? w.newer[w.newer.length - 1].time <= building.time : w.newer[w.newer.length - 1].time < building.time)) {
       // Same reasoning as feedOneCandle() above: hand the merge a snapshot,
       // never the shared mutable `building` object itself.
       var buildingSnapshot2 = {
@@ -840,11 +878,13 @@
     }
 
     var cutoff = lastFedTime;
-    var pageOldest = false;
+    var pageOldest = false, rState = null, rg = isRg(newTf);   // v249
+    rangeB = null;   // never keep a builder of another timeframe
     window.pywebview.api.get_history_page(newTf, cutoff + 1, App.LAZY_LOAD_CHUNK).then(function (payload) {
       if (App.replayTf !== newTf) return null; // superseded
       var candles = Array.isArray(payload) ? payload : ((payload && payload.candles) || []);
       pageOldest = !!(payload && !Array.isArray(payload) && payload.is_oldest);
+      if (rg) return rangeTail(newTf, candles, cutoff).then(function (r) { rState = r.state; return r.candles; });   // v249
       return fitTailToPlayhead(newTf, candles, cutoff); // v124: trim to playhead
     }).then(function (candles) {
       if (!candles || App.replayTf !== newTf) return;
@@ -852,7 +892,11 @@
       if (App.replayCutoffByTf) App.replayCutoffByTf[newTf] = cutoff;
       candles = App.candlesByTf[newTf];
       if (App.series) App.series.setData(candles);
-      var bucketStart = App.tfBucket(cutoff, newTf);   // v235: weekly / monthly aware
+      var bucketStart = rg ? (candles.length ? candles[candles.length - 1].time : null) : App.tfBucket(cutoff, newTf);   // v235: weekly / monthly aware
+      if (rg) {   // v249
+        rangeB = rState ? App.RangeReplay.create(rState, newTf) : null;
+        if (App.replayCutoffByTf && bucketStart !== null) App.replayCutoffByTf[newTf] = bucketStart;
+      }
       building = (candles.length && candles[candles.length - 1].time === bucketStart)
         ? cloneC(candles[candles.length - 1]) : null;
       if (candles.length) {
@@ -932,6 +976,7 @@
     togglePlay: togglePlay,   // v132: keyboard shortcuts
     stepSpeed: stepSpeed,
     fitTailToPlayhead: fitTailToPlayhead, // v124: shared with multi-panel.js
+    rangeTail: rangeTail,  // v249: Range playhead candle + state (multi-panel.js)
     clipJump: clipJump,  // v133
     // v40 Update 2: lets multi-panel.js seed a companion panel opened (or
     // switched to a new timeframe) mid-replay at the correct point.

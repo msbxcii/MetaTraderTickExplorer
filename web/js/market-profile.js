@@ -170,7 +170,7 @@
 
     // sp: {start, end, tf, t2|undefined, hi, lo, live}
     function show(sp) {
-      if (!on || !sp || sp.tf <= MAX_TF_HIDDEN || (App.Ruler && App.Ruler.isActive())) { hide(); return; }  // v132: none for 1s/5s/15s candles, none while the Ruler is active
+      if (!on || !sp || sp.tf <= MAX_TF_HIDDEN || (App.VirtualTf && App.VirtualTf.isRange(sp.tf)) || (App.Ruler && App.Ruler.isActive())) { hide(); return; }  // v132: none for 1s/5s/15s candles, none while the Ruler is active
       var end = sp.end;
       if (App.replayActive && App.ReplayBar && App.ReplayBar.getReplayPointTime) {  // never read past the Replay playhead
         var pt = App.ReplayBar.getReplayPointTime();

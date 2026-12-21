@@ -40,7 +40,14 @@
   }
 
   function floorToTimeframe(ts, tf) {
-    return App.tfBucket(ts, tf);  // v234: weekly/monthly aware
+    return App.tfBucket(ts, tf);  // v234: weekly/monthly aware; v249: Range has no grid - the backend resolves the candle that contains ts
+  }
+  // v249: JUMP_OFFSET_CANDLES in candles; a Range candle has no length, so it is counted on the loaded candles
+  function offsetTime(ts, n, tf) {
+    var V = App.VirtualTf;
+    if (!V || !V.isRange(tf)) return App.tfAdd(ts, n, tf);
+    var arr = App.candlesByTf[tf];
+    return n && arr && arr.length ? V.rangeTime(arr, V.rangeLogical(arr, ts) + n) : ts;
   }
 
   // ---- v47.2 Update 2: Select-Date-style calendar (same UI/behavior as
@@ -448,7 +455,7 @@
       // screen at jump time — not whatever timeframe the object's anchor
       // time was originally drawn on (objects store real, timeframe-
       // independent time; see drawing-engine.js's v14/v21 notes).
-      var offsetTs = Math.floor(App.tfAdd(ts, JUMP_OFFSET_CANDLES, tf));   // v235
+      var offsetTs = Math.floor(offsetTime(ts, JUMP_OFFSET_CANDLES, tf));   // v235; v249: Range-aware
       // If the offset target overshoots the newest available data, clamp
       // to the last available time instead of silently failing the whole
       // jump — still lands as close to the intended spot as the data

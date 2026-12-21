@@ -1,3 +1,4 @@
+// v253: synced panels (not the hovered one) draw outlined labels filled with the chart background (they hide the axis ticks beneath); the hovered panel keeps its filled labels.
 // v133: GAP = 15px (shared by vertical lines / Daily Break / news lines, see drawing-engine.js App.VGap).
 // v133: magnet {hOnly:true} = horizontal-only snap (x -> nearest candle, mid-point rule; y stays free).
 // v131: Market Profile hook - the hovered candle's Low/High + live flag travel with the sync (pf) and are drawn via market-profile.js.
@@ -20,14 +21,16 @@
   "use strict";
   var MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
   function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function clk(tf) { return window.App && App.VirtualTf ? App.VirtualTf.hasClock(tf) : tf < 86400; }   // v249: Range shows time + tz like seconds/minutes
   function fmt(sec, tf) {
-    var d = new Date((Math.floor(sec) + (window.App && App.Tz && tf < 86400 ? App.Tz.offset(Math.floor(sec)) : 0)) * 1000);  // v92, v116: shift at that time
+    var d = new Date((Math.floor(sec) + (window.App && App.Tz && clk(tf) ? App.Tz.offset(Math.floor(sec)) : 0)) * 1000);  // v92, v116: shift at that time
     var s = d.getUTCDate() + " " + MONTHS[d.getUTCMonth()] + " '" + pad(d.getUTCFullYear() % 100);
-    if (tf < 86400) {
+    if (clk(tf)) {
       s += "  " + pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()) + ":" + pad(d.getUTCSeconds());
     }
     return s;
   }
+  function isRg(tf) { return !!(window.App && App.VirtualTf && App.VirtualTf.isRange(tf)); }   // v249
   // v127: every attached chart joins this list; the hovered chart broadcasts
   // its (time, price) so all other charts draw a synced crosshair.
   var ALL = [];
@@ -83,6 +86,36 @@
     var bnd = [];
     for (var bi0 = 0; bi0 < 4; bi0++) { var be = line.cloneNode(false); container.appendChild(be); bnd.push(be); }
     container.appendChild(label);
+    // v253: price label of a synced panel (DOM, so it can have an outline); the native one is hidden while synced.
+    var plabel = document.createElement("div");
+    plabel.style.cssText = "position:absolute;right:0;pointer-events:none;z-index:6;display:none;white-space:nowrap;text-align:center;overflow:hidden;box-sizing:border-box;";
+    container.appendChild(plabel);
+    function opq(c) { var m = /^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(c || ""); return m ? "rgb(" + m[1] + "," + m[2] + "," + m[3] + ")" : (c || "#0a0e17"); }
+    var nativeOn = true, savedH = null;   // savedH: native horizontal line hidden while suppressed (v138)
+    function setNative(on) {
+      if (on === nativeOn || savedH) return;
+      nativeOn = on;
+      try { chart.applyOptions({ crosshair: { horzLine: { labelVisible: on } } }); } catch (_) {}
+    }
+    function showP(price) {
+      var d = getData && getData(), sr = d && d.series;
+      if (!sr || price === null || price === undefined) { plabel.style.display = "none"; return; }
+      var ts = chart.timeScale(), paneH = container.clientHeight - ts.height();
+      var y = sr.priceToCoordinate(price);
+      if (y === null || y === undefined || y < 0 || y > paneH) { plabel.style.display = "none"; return; }
+      var o = chart.options(), lay = o.layout || {}, v = (o.crosshair && o.crosshair.horzLine) || {};
+      var fs = lay.fontSize || 12, h = fs + 8;
+      plabel.textContent = sr.priceFormatter().format(price);
+      plabel.style.background = opq(lay.background && lay.background.color);
+      plabel.style.color = lay.textColor || "#8b95a5";
+      plabel.style.boxShadow = "inset 0 0 0 1px " + (v.color || "#6b7686");
+      plabel.style.font = fs + "px " + App.FONT_FAMILY;
+      plabel.style.width = chart.priceScale("right").width() + "px";
+      plabel.style.height = h + "px";
+      plabel.style.lineHeight = h + "px";
+      plabel.style.top = Math.max(0, Math.min(paneH - h, y - h / 2)) + "px";
+      plabel.style.display = "block";
+    }
     // v131: TPO overlay; no-op while the Market Profile icon is off.
     var mp = window.App && App.MarketProfile ? App.MarketProfile.create(chart, container, getData, function (t) { return xAtTime(t); }) : null;
     function sameP(a, b) { return a === b || (!!a && !!b && a.hi === b.hi && a.lo === b.lo && a.last === b.last); }
@@ -90,7 +123,7 @@
     var pending = null, raf = 0;
     var remote = null;  // v127: {t, price} pushed by the hovered chart
     function hideBnd() { for (var k = 0; k < 4; k++) bnd[k].style.display = "none"; }
-    function hide() { line.style.display = "none"; line2.style.display = "none"; label.style.display = "none"; hideBnd(); }
+    function hide() { line.style.display = "none"; line2.style.display = "none"; label.style.display = "none"; plabel.style.display = "none"; hideBnd(); }
 
     // v128: y-range kept empty around the candle nearest to x (null = none).
     function gapAt(x) {
@@ -136,7 +169,7 @@
     }
 
     // v127: draw the vertical line + time label at x (shared by local/remote).
-    function showV(x, t) {
+    function showV(x, t, syn) {
       var ts = chart.timeScale(), paneW = ts.width(), axisH = ts.height();
       var paneH = container.clientHeight - axisH;
       var o = chart.options(), v = (o.crosshair && o.crosshair.vertLine) || {};
@@ -146,7 +179,16 @@
       if (t === null) { label.style.display = "none"; return; }
       var data = getData();
       label.textContent = fmt(t, data.tf);
-      label.style.background = v.labelBackgroundColor || "#131722";
+      if (syn) {   // v253: outlined, chart-colored (covers the time-axis ticks)
+        var lay = o.layout || {};
+        label.style.background = opq(lay.background && lay.background.color);
+        label.style.color = lay.textColor || "#8b95a5";
+        label.style.boxShadow = "inset 0 0 0 1px " + (v.color || "#6b7686");
+      } else {
+        label.style.background = v.labelBackgroundColor || "#131722";
+        label.style.color = "#fff";
+        label.style.boxShadow = "none";
+      }
       label.style.font = (o.layout && o.layout.fontSize ? o.layout.fontSize : 12) + "px " +
         App.FONT_FAMILY;
       label.style.top = (paneH + 1) + "px";
@@ -166,7 +208,8 @@
         if (arr[m].time <= t) { i = m; lo = m + 1; } else hi = m - 1;
       }
       var logical;
-      if (i < 0) logical = App.tfBars(arr[0].time, t, tf);   // v235
+      if (isRg(tf)) logical = i < 0 ? 0 : i;   // v249: Range candle i spans [time_i, time_i+1): its own x; clamped before the first / after the last
+      else if (i < 0) logical = App.tfBars(arr[0].time, t, tf);   // v235
       else if (i >= n - 1) logical = (n - 1) + App.tfBars(arr[n - 1].time, t, tf);
       else logical = i + (t - arr[i].time) / (arr[i + 1].time - arr[i].time);
       // v127: logicalToCoordinate() is only exact for whole indexes (a
@@ -184,12 +227,33 @@
     // v129: effective time - floor to containing candle open when source tf < own tf.
     function effT(t, srcTf) {
       var d = getData && getData(), arr = d && d.candles, tf = d && d.tf;
-      if (!arr || !arr.length || !tf || !(srcTf < tf)) return t;
+      if (!arr || !arr.length || !tf) return t;
+      var rgOwn = isRg(tf);   // v249: Range panel -> open of the Range candle containing t (clamped to the first / last)
+      if (!rgOwn && !(srcTf < tf)) return t;
       var lo = 0, hi = arr.length - 1, i = -1;
       while (lo <= hi) { var m = (lo + hi) >> 1; if (arr[m].time <= t) { i = m; lo = m + 1; } else hi = m - 1; }
+      if (rgOwn) return arr[i < 0 ? 0 : i].time;
       if (i < 0) return App.tfAdd(arr[0].time, Math.floor(App.tfBars(arr[0].time, t, tf)), tf);  // v129: before first bar
       if (i === arr.length - 1) return App.tfAdd(arr[i].time, Math.floor(App.tfBars(arr[i].time, t, tf)), tf);  // v129: past live candle
       return arr[i].time;
+    }
+
+    // v249: own candles inside the Range candle [o, oe) -> rb0 (first) / rb1 (last) times. oe null = forming: last = newest candle.
+    // None starts inside: the own candle containing o (if any); else false. O(log n), no allocation.
+    var rb0 = 0, rb1 = 0;
+    function rangeBounds(arr, tf, o, oe) {
+      var n = arr ? arr.length : 0;
+      if (!n) return false;
+      var lo = 0, hi = n - 1, a = n, b = n - 1, m;
+      while (lo <= hi) { m = (lo + hi) >> 1; if (arr[m].time >= o) { a = m; hi = m - 1; } else lo = m + 1; }   // first candle with time >= o
+      if (oe !== null && oe !== undefined) {
+        b = -1; lo = 0; hi = n - 1;
+        while (lo <= hi) { m = (lo + hi) >> 1; if (arr[m].time < oe) { b = m; lo = m + 1; } else hi = m - 1; }   // last candle with time < oe
+      }
+      if (a < n && a <= b) { rb0 = arr[a].time; rb1 = arr[b].time; return true; }
+      var c = a - 1;   // candle containing o
+      if (c >= 0 && o < App.tfNext(arr[c].time, tf)) { rb0 = rb1 = arr[c].time; return true; }
+      return false;
     }
 
     function paintRemote(force) {
@@ -199,8 +263,14 @@
       var ts = chart.timeScale(), paneW = ts.width();
       var rt = effT(remote.t, remote.src);  // v129
       var x = xAtTime(rt);
-      if (remote.o !== null && remote.o !== undefined && remote.src > (d && d.tf)) {  // v130: only 2 time lines
+      var rgSrc = isRg(remote.src), rgOwn = isRg(d && d.tf), syn = remote.src !== 0;   // v249; v253: src 0 = Journal hover -> normal look
+      if (!rgOwn && remote.o !== null && remote.o !== undefined && (rgSrc || remote.src > (d && d.tf))) {  // v130: only 2 time lines
         hide();
+        if (rgSrc) {
+          // v249: Range reference candle = [remote.o, remote.oe); oe null = still forming. Lines snap onto own candles.
+          if (rangeBounds(d.candles, d.tf, remote.o, remote.oe)) showBnd(rb0, rb1); else hideBnd();
+          if (mp) mp.hide();
+        } else {
         // v130.1: right line = last own candle inside the reference candle (e.g. 13:49:55), not its end.
         var e = remote.o + remote.src, arr2 = d.candles, lo2 = 0, hi2 = arr2.length - 1, k2 = -1;
         while (lo2 <= hi2) { var m2 = (lo2 + hi2) >> 1; if (arr2[m2].time < e) { k2 = m2; lo2 = m2 + 1; } else hi2 = m2 - 1; }
@@ -211,6 +281,7 @@
         var t2 = (inRef && !live) ? arr2[k2].time : e - d.tf;
         showBnd(remote.o, t2);
         if (mp) { if (remote.pf) mp.show({ start: remote.o, end: e, tf: remote.src, t2: t2, hi: remote.pf.hi, lo: remote.pf.lo, live: remote.pf.last }); else mp.hide(); }  // v131
+        }
       } else {
         hideBnd();
         if (mp) {  // v131: same-tf panel -> profile next to the candle; lower source tf -> none
@@ -218,12 +289,14 @@
           else mp.hide();
         }
         if (SUPPRESS && remote.src) hide();   // v138 Update 1: suppressed -> no synced crosshair, only the boundary lines above
-        else if (x === null || x === undefined || x < 0 || x > paneW) hide(); else showV(x, rt);
+        else if (x === null || x === undefined || x < 0 || x > paneW) hide(); else showV(x, rt, syn);
       }
-      if (!arr || !arr.length || !d.series || remote.price === null) { clearHorz(); return; }
+      if (!arr || !arr.length || !d.series || remote.price === null) { clearHorz(); plabel.style.display = "none"; return; }
+      setNative(!syn);   // v253
       var ref = ts.coordinateToLogical(x === null || x === undefined ? 0 : x);
       var bi = Math.max(0, Math.min(arr.length - 1, Math.round(ref === null ? arr.length - 1 : ref)));
       try { chart.setCrosshairPosition(remote.price, arr[bi].time, d.series); } catch (_) {}
+      if (syn && !savedH) showP(remote.price); else plabel.style.display = "none";   // v253
     }
     // v130: live candle / data change shifts the chart: repaint (time-based) once per frame.
     var drf = 0;
@@ -248,31 +321,33 @@
     try { hook(); } catch (_) {}
     var inst = {
       container: container,
-      set: function (t, price, src, op, pf) {
+      chart: chart,   // v249
+      set: function (t, price, src, op, pf, oe) {
         if (pending) return;
-        if (remote && remote.t === t && remote.price === price && remote.src === src && remote.o === op && sameP(remote.pf, pf)) return;
-        remote = { t: t, price: price, src: src, o: op, pf: pf };
+        if (oe === undefined) oe = null;   // v249: end of a Range candle's span (null = forming / not Range)
+        if (remote && remote.t === t && remote.price === price && remote.src === src && remote.o === op && remote.oe === oe && sameP(remote.pf, pf)) return;
+        remote = { t: t, price: price, src: src, o: op, oe: oe, pf: pf };
         paintRemote();
       },
       clear: function () {
         if (!remote) return;
         remote = null;
         if (mp) mp.hide();  // v131
+        setNative(true);   // v253
         if (!pending) { hide(); clearHorz(); }
       },
     };
-    var savedH = null;  // v138: native horizontal line is hidden while suppressed
     inst.sup = function (on) {
       if (on) {
         if (!savedH) {
           var hl = (chart.options().crosshair || {}).horzLine || {};
-          savedH = { visible: hl.visible !== false, labelVisible: hl.labelVisible !== false };
+          savedH = { visible: hl.visible !== false, labelVisible: true }; nativeOn = false;   // v253: label state is managed by setNative
           chart.applyOptions({ crosshair: { horzLine: { visible: false, labelVisible: false } } });
         }
         hide(); if (mp) mp.hide(); clearHorz(); setNoCursor(false);
         if (!pending) remote = null;   // v138 Update 1: re-sync (boundary lines only) on the next broadcast
       } else if (savedH) {
-        chart.applyOptions({ crosshair: { horzLine: savedH } }); savedH = null;
+        chart.applyOptions({ crosshair: { horzLine: savedH } }); savedH = null; nativeOn = true;
         if (pending && !raf) raf = requestAnimationFrame(paint);
       }
     };
@@ -282,17 +357,25 @@
     function nearestOpen(lg, arr, tf) {
       if (lg === null || !arr || !arr.length || !tf) return null;
       var j = Math.round(lg), n = arr.length;
+      if (isRg(tf)) return arr[j < 0 ? 0 : j > n - 1 ? n - 1 : j].time;   // v249: no tf arithmetic - clamp to the edge candle
       return j < 0 ? App.tfAdd(arr[0].time, j, tf) : j > n - 1 ? App.tfAdd(arr[n - 1].time, j - (n - 1), tf) : arr[j].time;
     }
-    function broadcast(t, price, op, pf) {
+    // v249: end (exclusive) of the Range candle opened at op = next candle's time; null = the forming (last) one or not Range.
+    function spanEnd(arr, tf, op) {
+      if (!isRg(tf) || op === null || !arr) return null;
+      var i = indexOfTime(arr, op);
+      return i >= 0 && i < arr.length - 1 ? arr[i + 1].time : null;
+    }
+    function broadcast(t, price, op, pf, oe) {
       var stf = 0;
       if (t !== null) { var sd0 = getData && getData(); stf = (sd0 && sd0.tf) || 0; }  // v129
       if (op === undefined) op = null;
       if (pf === undefined) pf = null;  // v131
+      if (oe === undefined) oe = null;  // v249
       if (t === null) { if (HOVER.chart === chart) HOVER.chart = null; } else { HOVER.chart = chart; HOVER.op = op; HOVER.tf = stf; }  // v133
       for (var k = 0; k < ALL.length; k++) {
         if (!ALL[k].container.isConnected) { ALL.splice(k--, 1); continue; }  // destroyed panel
-        if (ALL[k] !== inst) { if (t === null) ALL[k].clear(); else ALL[k].set(t, price, stf, op, pf); }
+        if (ALL[k] !== inst) { if (t === null) ALL[k].clear(); else ALL[k].set(t, price, stf, op, pf, oe); }
       }
     }
 
@@ -313,7 +396,8 @@
       lastLog = logical;  // v130
       var n = arr.length, i = Math.floor(logical), frac = logical - i;
       var t;
-      if (i < 0) t = App.tfAdd(arr[0].time, logical, tf);
+      if (isRg(tf)) t = arr[i < 0 ? 0 : i > n - 1 ? n - 1 : i].time + (i >= 0 && i < n - 1 ? frac * (arr[i + 1].time - arr[i].time) : 0);   // v249: no invented times outside the candles
+      else if (i < 0) t = App.tfAdd(arr[0].time, logical, tf);
       else if (i >= n - 1) t = App.tfAdd(arr[n - 1].time, logical - (n - 1), tf);
       else {
         // interpolate inside the real gap to the next bar (handles
@@ -364,20 +448,21 @@
         var sd1 = getData && getData(), inP = pending.x >= 0 && pending.x <= chart.timeScale().width();
         if (sd1 && sd1.candles && sd1.candles.length && inP) {
           var lg1 = logicalAtX(pending.x), op1 = lg1 === null ? null : nearestOpen(lg1, sd1.candles, sd1.tf);
-          if (op1 !== null) { HOVER.chart = chart; HOVER.op = op1; HOVER.tf = sd1.tf || 0; broadcast(timeAt(pending.x), null, op1, null); return; }
+          if (op1 !== null) { HOVER.chart = chart; HOVER.op = op1; HOVER.tf = sd1.tf || 0; broadcast(timeAt(pending.x), null, op1, null, spanEnd(sd1.candles, sd1.tf, op1)); return; }
         }
         broadcast(null);
         return;
       }
       var x = pending.x, y = pending.y;
       var ts = chart.timeScale();
+      setNative(true); if (plabel.style.display !== "none") plabel.style.display = "none";   // v253: hovered panel = filled native labels
       // v139 Update 1: the crosshair always moves candle to candle (x snapped to the nearest candle; y free)
       var mg = container._magnet || SNAP_DEF, mdata = getData(), mx = null;
       if (mg && mg.hOnly) {  // v133
         var hl = mdata && mdata.candles && mdata.candles.length ? logicalAtX(x) : null;
         var hp = (mdata && mdata.series && y <= container.clientHeight - ts.height()) ? mdata.series.coordinateToPrice(y) : null;
         var ht = hl === null ? null : nearestOpen(hl, mdata.candles, mdata.tf);
-        mx = hl === null ? null : ts.logicalToCoordinate(Math.round(hl));
+        mx = hl === null ? null : ts.logicalToCoordinate(Math.round(hl));   // v249: Range too may move past the first / last candle (its time stays the edge candle)
         mg = (ht === null || mx === null || mx === undefined || hp === null || hp === undefined) ? null : { time: ht, price: hp, ct: mdata.candles[Math.max(0, Math.min(mdata.candles.length - 1, Math.round(hl)))].time };
       } else if (mg && mdata && mdata.candles) {
         // v109: Ctrl magnet - draw the crosshair on the snapped candle point.
@@ -411,11 +496,11 @@
       var pd = getData();  // v130
       var op = mg ? mg.time : (pd ? nearestOpen(lastLog, pd.candles, pd.tf) : null);
       var pf = null;  // v131: Low/High of the hovered candle (only while the icon is on)
-      if (mp && App.MarketProfile.isOn() && pd && pd.tf > App.MarketProfile.minTf && op !== null) {  // v132: none on 1s/5s/15s
+      if (mp && App.MarketProfile.isOn() && pd && pd.tf > App.MarketProfile.minTf && !isRg(pd.tf) && op !== null) {   // v249: no profile on Range  // v132: none on 1s/5s/15s
         var pi = indexOfTime(pd.candles, op);
         if (pi >= 0) { var pc = pd.candles[pi]; pf = { hi: pc.high, lo: pc.low, last: pi === pd.candles.length - 1 }; }
       }
-      broadcast(t, price === undefined ? null : price, op, pf);
+      broadcast(t, price === undefined ? null : price, op, pf, op === null || !pd ? null : spanEnd(pd.candles, pd.tf, op));   // v249
       if (mp) { if (pf) mp.show({ start: op, end: op + pd.tf, tf: pd.tf, hi: pf.hi, lo: pf.lo, live: pf.last }); else mp.hide(); }
     }
 
@@ -494,5 +579,10 @@
     window.addEventListener("mouseup", up, true);
     window.addEventListener("blur", up);
   }
-  App.FreeCrosshair = { attach: attach, hover: HOVER, showAt: showAt, clearAt: clearAt, suppress: suppress, hold: hold };
+  // v249: forget the crosshairs of destroyed panels (and the hover reference to their chart) right away
+  function prune() {
+    for (var k = 0; k < ALL.length; k++) if (!ALL[k].container.isConnected) ALL.splice(k--, 1);
+    if (HOVER.chart) { var live = false; for (var j = 0; j < ALL.length; j++) if (ALL[j].chart === HOVER.chart) { live = true; break; } if (!live) HOVER.chart = null; }
+  }
+  App.FreeCrosshair = { attach: attach, hover: HOVER, showAt: showAt, clearAt: clearAt, suppress: suppress, hold: hold, prune: prune };
 })();

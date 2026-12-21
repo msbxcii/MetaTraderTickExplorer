@@ -47,6 +47,7 @@ if (mp.current_process().name == "MainProcess" and not splash._is_mp_child()
 import webview
 
 from logger_setup import setup_logger, register_sensitive_values, current_log_path, append_session_log
+import build_info
 import candle_cache
 import config
 import get_started
@@ -390,6 +391,7 @@ def main():
     logger.info("#" * 60)
     logger.info(f"Starting {app_version.app_title()}")
     logger.info(app_version.FREE_NOTICE)
+    logger.info(f"Build: {build_info.summary()}")
     logger.info("No default symbol configured. Symbol selection is handled by Get Started.")
     logger.info("#" * 60)
 

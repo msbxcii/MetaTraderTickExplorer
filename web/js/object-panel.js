@@ -235,6 +235,7 @@
     var topLevel = App.drawObjects.filter(function (o) { return !o.folderId; });
     var byFolder = {};
     App.drawObjects.forEach(function (o) {
+      if (o._replayFut) return;   // v250: Replay object ahead of the playhead - temporarily not listed (so not clickable / Jump-able)
       if (o.folderId) {
         if (!byFolder[o.folderId]) byFolder[o.folderId] = [];
         byFolder[o.folderId].push(o);
@@ -448,7 +449,7 @@
   }
 
   function folderMembers(folder) {
-    return App.drawObjects.filter(function (o) { return o.folderId === folder.id; });
+    return App.drawObjects.filter(function (o) { return o.folderId === folder.id && !o._replayFut; });   // v250
   }
 
   // v33.3 fix 2: a folder is treated as "locked"/"hidden" only when it has

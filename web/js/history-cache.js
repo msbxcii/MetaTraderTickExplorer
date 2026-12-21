@@ -65,7 +65,7 @@
   // Resolves to the same shape as get_history_window(), or null when a newer
   // request of the same slot (chart) replaced this one before it was sent.
   function load(slot, tf, target, limit, lastTime) {
-    var key = App.replayActive ? null : tf + "|" + target + "|" + limit;
+    var key = App.replayActive || (App.VirtualTf && App.VirtualTf.isRange(tf)) ? null : tf + "|" + target + "|" + limit;   // v249: no cache for Range (target is a raw second; its live edge can't be told from tf)
     var hit = key && cache.get(key);
     var waiting = slots.get(slot);
     if (hit && Date.now() - hit.at < TTL_MS) {

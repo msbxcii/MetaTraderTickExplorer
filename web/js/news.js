@@ -193,7 +193,7 @@
     for (i = i0; i < rows.length && rows[i][1] <= u1; i++) if (passes(rows[i])) cnt[rows[i][2]]++;
     var floor = 1, total = cnt[1] + cnt[2] + cnt[3] + cnt[4];
     while (floor < 4 && total > MAX_LINES) { total -= cnt[floor]; floor++; }
-    var gapMax = Math.max(tf * 2, 3600), groups = [], byKey = {};
+    var gapMax = App.VirtualTf ? App.VirtualTf.gapMax(tf) : Math.max(tf * 2, 3600), groups = [], byKey = {};
     var ld = Math.floor(arr[n - 1].time / DAY), weekEnd = (ld + (6 - (ld + 4) % 7) + 1) * DAY;   // v112: end of Saturday
     for (i = i0; i < rows.length; i++) {
       var r = rows[i];

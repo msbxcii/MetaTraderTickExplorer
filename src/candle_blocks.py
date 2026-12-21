@@ -49,6 +49,7 @@ import block_codec as bc
 from block_codec import BlockCorruptError, NotRepresentable  # re-exported
 from candle_aggregator import Candle, merge_candles
 import virtual_tf as vt  # v234
+import range_tf as rt  # v248
 from config import COLD_ALIGN_SECONDS, HOT_WINDOW_SECONDS  # v222
 
 # Same map as candle_cache._TF_TABLES (a unit test asserts they never drift).
@@ -378,6 +379,7 @@ def clear_block_cache():
     with _CACHE_LOCK:
         for od in _CACHE.values():
             od.clear()
+    rt.clear_cache()  # v248
 
 
 def clear_pinned():
@@ -587,6 +589,46 @@ def _u_after(cx, tf, after_excl, limit) -> Cols:
     return m if _size(m) <= limit else _slice(m, 0, limit)
 
 
+class _R1s:
+    """v248: 1-second candle reader handed to range_tf (range candles are built from 1s)."""
+    __slots__ = ("cx", "_R", "_digits")
+
+    def __init__(self, cx):
+        self.cx = cx
+        self._R = 0
+        self._digits = None
+
+    @property
+    def dbkey(self):
+        return self.cx.dbkey
+
+    @property
+    def digits(self):
+        if self._digits is None:
+            try:
+                self._digits = self.cx.digits
+            except BlockStoreError:
+                self._digits = infer_price_digits(self.cx.conn) or 5
+        return self._digits
+
+    def between(self, lo, hi):
+        return _u_between(self.cx, 1, lo, hi)
+
+    def before(self, cursor_excl, limit):
+        return _u_before(self.cx, 1, cursor_excl, limit)
+
+    def after(self, after_excl, limit):
+        return _u_after(self.cx, 1, after_excl, limit)
+
+    def count(self, lo, hi):
+        return _count(self.cx, 1, lo, hi)
+
+
+def range_reader(conn):
+    """v248: 1s reader over ``conn`` for range_tf (used by the live state, too)."""
+    return _R1s(_Cx(conn))
+
+
 def _check_tf(tf):
     tf = int(tf)
     if tf < 1:
@@ -703,6 +745,8 @@ def count_range(conn, tf, lo_incl, hi_incl):
     with snapshot(conn):
         if tf in TF_TABLES:
             return _count(cx, tf, lo_incl, hi_incl)
+        if rt.is_range(tf):  # v248: no cheap exact count; the 1s count is an upper bound
+            return _count(cx, 1, lo_incl, hi_incl)
         return len(_derived_ids(cx, tf, lo_incl, hi_incl))
 
 
@@ -713,6 +757,8 @@ def count_candles(conn, tf):
     with snapshot(conn):
         if tf in TF_TABLES:
             return _count(cx, tf)
+        if rt.is_range(tf):  # v248
+            return _count(cx, 1)
         return len(_derived_ids(cx, tf))
 
 
@@ -746,6 +792,8 @@ def history_bounds(conn, tf):
     a, b = first_bucket(conn, base), last_bucket(conn, base)
     if a is None or b is None:
         return None, None
+    if rt.is_range(tf):  # v248: first candle opens with the first 1s candle
+        return rt.bounds_s(a, b)
     return vt.bstart_ms(tf, a) // 1000, vt.bstart_ms(tf, b) // 1000
 
 
@@ -779,6 +827,8 @@ def read_range(conn, tf, time_from_ms=None, time_to_ms=None):
     with snapshot(conn):
         if tf in TF_TABLES:
             return _to_candles(_u_between(cx, tf, time_from_ms, time_to_ms))
+        if rt.is_range(tf):  # v248
+            return rt.read_range(_R1s(cx), tf, time_from_ms, time_to_ms)
         b = vt.base_tf(tf)
         lo = None if time_from_ms is None else vt.bstart_ms(tf, time_from_ms)
         hi = None if time_to_ms is None else vt.bend_ms(tf, time_to_ms) - 1
@@ -798,6 +848,8 @@ def recent(conn, tf, limit):
     with snapshot(conn):
         if tf in TF_TABLES:
             return _to_candles(_u_before(cx, tf, None, limit))
+        if rt.is_range(tf):  # v248
+            return rt.recent(_R1s(cx), tf, limit)
         last = last_bucket(conn, vt.base_tf(tf))
         if last is None:
             return []
@@ -811,6 +863,8 @@ def oldest(conn, tf, limit):
     with snapshot(conn):
         if tf in TF_TABLES:
             return _to_candles(_u_after(cx, tf, None, limit))
+        if rt.is_range(tf):  # v248
+            return rt.page_after(_R1s(cx), tf, None, limit)
         return _derived_after(cx, tf, None, limit)
 
 
@@ -823,6 +877,8 @@ def page_before(conn, tf, before_time_ms, limit):
     with snapshot(conn):
         if tf in TF_TABLES:
             return _to_candles(_u_before(cx, tf, before_time_ms, limit))
+        if rt.is_range(tf):  # v248
+            return rt.page_before(_R1s(cx), tf, before_time_ms, limit)
         return _derived_before(cx, tf, before_time_ms, limit)
 
 
@@ -835,6 +891,8 @@ def page_after(conn, tf, after_time_ms, limit):
     with snapshot(conn):
         if tf in TF_TABLES:
             return _to_candles(_u_after(cx, tf, after_time_ms, limit))
+        if rt.is_range(tf):  # v248
+            return rt.page_after(_R1s(cx), tf, after_time_ms, limit)
         return _derived_after(cx, tf, after_time_ms, limit)
 
 
@@ -857,6 +915,8 @@ def window(conn, tf, target_time_ms, before_limit, after_limit):
             before = _to_candles(_u_before(cx, tf, target_ms + 1, before_limit))
             after = _to_candles(_u_after(cx, tf, target_ms, after_limit)) if after_limit else []
             return {"before": before, "after": after, "target_time": target_ms}
+        if rt.is_range(tf):  # v248
+            return rt.window(_R1s(cx), tf, target_time_ms, before_limit, after_limit)
         row = _derived_before(cx, tf, vt.bend_ms(tf, target_bucket), 1)
         if not row:
             row = _derived_after(cx, tf, None, 1)
