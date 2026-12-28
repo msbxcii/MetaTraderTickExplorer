@@ -23,7 +23,7 @@ tag and the version it reports always match.
 """
 
 APP_NAME = "mt-tick.explorer"
-VERSION = "v6.2.0"
+VERSION = "v6.2.1"
 
 
 # Official distribution notice. Shown in the startup log, the Get Started

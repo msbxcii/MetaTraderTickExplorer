@@ -31,6 +31,18 @@
 window.App = {
   // ---- Chart state (owned by chart-core.js) --------------------------------
   TIMEFRAMES: [],         // filled from ChartBridge.get_config()
+  priceDigits: null,      // v257: stored price precision of the symbol
+  applyPriceFormat: function (series) {
+    var d = this.priceDigits;
+    if (series && d !== null) series.applyOptions({ priceFormat: { type: "price", precision: d, minMove: Number(Math.pow(10, -d).toFixed(d)) } });
+  },
+  setPriceDigits: function (d) {
+    if (!Number.isInteger(d) || d < 0 || d > 10) return;
+    this.priceDigits = d;
+    var self = this, mp = this.MultiPanel && this.MultiPanel.getPanels ? this.MultiPanel.getPanels() : [];
+    this.applyPriceFormat(this.series);
+    mp.forEach(function (p) { if (p && p.series) self.applyPriceFormat(p.series); });
+  },
   candlesByTf: {},        // active timeframe render series: logical window plus transient oldest render buffer during an oldest-partial patch
   currentTf: null,
   chart: null,

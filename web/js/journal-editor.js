@@ -1051,7 +1051,7 @@
   function endDrag() {
     document.removeEventListener("mousemove", ddMove, true); document.removeEventListener("mouseup", ddUp, true);
     cancelAnimationFrame(ddT); ddT = 0; ddOn = false; dd = null;
-    drop.style.display = "none"; scroller.classList.remove("jn-mv");
+    drop.style.display = "none"; scroller.classList.remove("jn-mv", "jn-cp");
     if (ghost) { ghost.remove(); ghost = null; }
   }
   function ddMove(e) {
@@ -1060,7 +1060,7 @@
     dd.mx = e.clientX; dd.my = e.clientY;
     if (!ddOn) {
       if (Math.abs(e.clientX - dd.x) + Math.abs(e.clientY - dd.y) < 5) return;
-      ddOn = true; scroller.classList.add("jn-mv"); bar.style.display = "none";
+      ddOn = true; scroller.classList.add(dd.copy ? "jn-cp" : "jn-mv"); bar.style.display = "none";
       if (dd.tag) { ghost = dd.tag.cloneNode(true); var gx = ghost.querySelector(".jtx"); if (gx) gx.remove(); ghost.classList.remove("jt-on"); ghost.classList.add("jn-ghost"); document.body.appendChild(ghost); }
     }
     if (ghost) { ghost.style.left = (e.clientX + 8) + "px"; ghost.style.top = (e.clientY + 6) + "px"; }
@@ -1073,8 +1073,8 @@
       var v = y < sr.top + z ? y - sr.top - z : y > sr.bottom - z ? y - sr.bottom + z : 0;
       if (v) { scroller.scrollTop += Math.max(-24, Math.min(24, v / 2)); ddT = requestAnimationFrame(ddFrame); }
       var t = dropAt(dd.mx, Math.max(sr.top + 2, Math.min(sr.bottom - 2, y))), ok = !!t;
-      if (ok && dd.p) ok = cmp(t, dd.p.a) < 0 || cmp(t, dd.p.b) > 0;   // not inside the moved text itself
-      if (ok && dd.tag) { var ln = lineOf(dd.tag), t0 = offsetIn(ln, dd.tag.parentNode, Array.prototype.indexOf.call(dd.tag.parentNode.childNodes, dd.tag)); ok = !(t[0] === lines().indexOf(ln) && (t[1] === t0 || t[1] === t0 + 1)); }
+      if (ok && dd.p) ok = dd.copy ? cmp(t, dd.p.a) <= 0 || cmp(t, dd.p.b) >= 0 : cmp(t, dd.p.a) < 0 || cmp(t, dd.p.b) > 0;   // not inside the text itself (v257: a copy may touch its edges)
+      if (ok && dd.tag && !dd.copy) { var ln = lineOf(dd.tag), t0 = offsetIn(ln, dd.tag.parentNode, Array.prototype.indexOf.call(dd.tag.parentNode.childNodes, dd.tag)); ok = !(t[0] === lines().indexOf(ln) && (t[1] === t0 || t[1] === t0 + 1)); }
       dd.t = ok ? t : null;
     } else dd.t = null;
     showDrop(dd.t);
@@ -1084,24 +1084,29 @@
     var d = dd, on = ddOn; endDrag();
     if (!on) { if (d.p) { var c = caretAtPoint(e.clientX, e.clientY); if (c && ed.contains(c[0])) { var r = document.createRange(); r.setStart(c[0], c[1]); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); } else sel.collapseToEnd(); paintSoon(); } return; }   // a click on the selection un-selects it
     if (!d.t || !ed.isContentEditable) return;
-    if (d.tag) moveTag(d.tag, d.t); else moveText(d.p, d.t);
+    if (d.tag) moveTag(d.tag, d.t, d.copy); else moveText(d.p, d.t, d.copy);
   }
-  function moveTag(g, t) {
+  function moveTag(g, t, copy) {   // v257: copy = Alt+drag
     var all = lines(), pt = pointAt(all[t[0]], t[1]), mk = el("i"), r = document.createRange();
     checkpoint();
     r.setStart(pt[0], pt[1]); r.collapse(true); r.insertNode(mk);   // a marker keeps the target while the tag leaves its old place
-    var p0 = g.previousSibling, x = g.nextSibling;
-    g.remove();
-    var after = x ? x.textContent : "";
-    if (p0 && p0.nodeType === 3 && /[ \u00a0]$/.test(p0.data) && (!after || /^\s/.test(after))) p0.data = p0.data.slice(0, -1);   // no blank left behind where it was
+    if (copy) {
+      var src = el("div"), dup = el("div"); src.appendChild(g.cloneNode(true)); clean(src, dup); g = dup.firstChild;
+    } else {
+      var p0 = g.previousSibling, x = g.nextSibling;
+      g.remove();
+      var after = x ? x.textContent : "";
+      if (p0 && p0.nodeType === 3 && /[ \u00a0]$/.test(p0.data) && (!after || /^\s/.test(after))) p0.data = p0.data.slice(0, -1);   // no blank left behind where it was
+    }
     function ch(n, last) { var tx = n && n.nodeType === 3 ? n.data : n && n.nodeType === 1 && !n.classList.contains("jtg") ? n.textContent : ""; return tx ? tx[last ? tx.length - 1 : 0] : ""; }
     var pc = ch(mk.previousSibling, true), nc = ch(mk.nextSibling, false);
     mk.replaceWith(g);
     if (pc && !/[\s(\[{«"]/.test(pc)) g.before(" ");
     if (nc && !/\s/.test(nc) && inWord(nc, 0)) g.after(" ");
+    if (copy) [["previousSibling", "before"], ["nextSibling", "after"]].forEach(function (k) { var n = g[k[0]]; if (n && n.nodeType === 1 && n.classList.contains("jtg")) g[k[1]](" "); });   // v257
     refresh(); caretAfter(g); emit();
   }
-  function moveText(p, t) {   // cut + paste of the selected text (tags travel with it)
+  function moveText(p, t, copy) {   // cut (v257: or copy) + paste of the selected text (tags travel with it)
     var all = lines(), nodes = [], a = p.a, b = p.b, i;
     select(a, b);
     for (i = a[0]; i <= b[0]; i++) {
@@ -1111,11 +1116,15 @@
       var d = el("div"); clean(c, d); copyAttrs(c, d); nodes.push(d);
     }
     checkpoint();
+    var dst = t.slice();
+    if (copy) select(t);
+    else {
     deleteSel(true);
     var q = pointAt(lines()[a[0]], a[1]), cut = false;
     if (q[0].nodeType === 3 && q[1] > 0 && q[1] < q[0].length && /[ \u00a0]/.test(q[0].data[q[1] - 1]) && /[ \u00a0]/.test(q[0].data[q[1]])) { q[0].deleteData(q[1] - 1, 1); cut = true; }   // no double blank where the text left
-    var dst = cmp(t, a) <= 0 ? t.slice() : t[0] === b[0] ? [a[0], a[1] + t[1] - b[1]] : [t[0] - (b[0] - a[0]), t[1]];
+    dst = cmp(t, a) <= 0 ? t.slice() : t[0] === b[0] ? [a[0], a[1] + t[1] - b[1]] : [t[0] - (b[0] - a[0]), t[1]];
     if (cut && dst[0] === a[0] && dst[1] >= a[1] && cmp(t, a) > 0) dst[1]--;
+    }
     var s = textOf(lines()[dst[0]]), pc = s[dst[1] - 1], nc = s[dst[1]], f = textOf(nodes[0])[0], l = textOf(nodes[nodes.length - 1]).slice(-1);
     if (pc && !/[\s(\[{«"]/.test(pc) && f && !/\s/.test(f)) nodes[0].insertBefore(document.createTextNode(" "), nodes[0].firstChild);   // the moved words keep a blank to their neighbours
     if (nc && inWord(s, dst[1]) && l && !/\s/.test(l)) nodes[nodes.length - 1].appendChild(document.createTextNode(" "));
@@ -1124,7 +1133,7 @@
     H.pasted(); emit();
   }
   ed.addEventListener("mousedown", function (e) {
-    if (e.button !== 0 || e.detail > 1 || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || !ed.isContentEditable) return;
+    if (e.button !== 0 || e.detail > 1 || e.ctrlKey || e.shiftKey || e.metaKey || !ed.isContentEditable) return;
     var tg = e.target.closest && e.target.closest(".jtg"), p = null;
     if (tg) {
       if (e.target.closest(".jtx")) return;   // the X still deletes
@@ -1133,7 +1142,7 @@
     }
     else { p = pos(); if (!p || p.c || !inSelBars(e)) return; }
     e.preventDefault();   // a tag click does nothing; a selection keeps its highlight while it is dragged
-    dd = { x: e.clientX, y: e.clientY, mx: e.clientX, my: e.clientY, tag: tg, p: p, t: null }; ddOn = false;
+    dd = { x: e.clientX, y: e.clientY, mx: e.clientX, my: e.clientY, tag: tg, p: p, t: null, copy: e.altKey }; ddOn = false;
     document.addEventListener("mousemove", ddMove, true); document.addEventListener("mouseup", ddUp, true);
   });
   document.addEventListener("mousedown", function (e) {   // right button while dragging: cancel (and un-select)

@@ -525,7 +525,7 @@
   function norm(t) {
     var id = t.position_id != null ? t.position_id : t.time_open + "_" + t.price_open, op = !t.time_close;   // v138: no close time = still open
     return { id: String(id), time_open: +t.time_open, time_close: op ? 0 : +t.time_close, price_open: +t.price_open, price_close: op ? 0 : +t.price_close,
-             net: op ? 0 : (t.net !== undefined ? +t.net : (+t.profit || 0) + (+t.costs || 0)), type: t.type, open: op };
+             net: op ? 0 : (t.net !== undefined ? +t.net : (+t.profit || 0) + (+t.costs || 0)), type: t.type, open: op, sl0: +t.sl0 || undefined };   // v258: initial SL (kept with tagged trades)
   }
   // v181: Replay tickets restart at 1 in every Replay session, so a new trade could get the id of an old tagged one and be hidden by it
   // (no blue / result dot). Journal ids of Replay trades carry the session stamp: "r<session>_<ticket>".

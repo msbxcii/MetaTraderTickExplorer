@@ -47,7 +47,7 @@
   function base() {
     var b = live && live.ok && live.symbol === sym() ? live : (cfg().base[sym()] || null);
     if (b) return b;
-    var d = digitsOf(bid), ts = Math.pow(10, -d);
+    var d = App.priceDigits === null ? digitsOf(bid) : App.priceDigits, ts = Math.pow(10, -d);
     return { digits: d, point: ts, tick_size: ts, tick_value_loss: ts * 100000, vol_min: 0.01, vol_max: 100, vol_step: 0.01, contract_size: 100000, currency: "USD", spread: 0, leverage: 0 };
   }
   function digitsOf(v) { var s = String(v); return s.indexOf(".") < 0 ? 2 : Math.min(8, s.split(".")[1].length); }
@@ -187,7 +187,7 @@
   function addPosition(type, lots, entry, sl, tp) {
     var cpl = commPerLot(entry);
     var p = { ticket: ++seq, symbol: sym(), type: type, volume: lots, price_open: entry, sl: sl, tp: tp, time_open: now,
-      cpl: cpl, realized: 0, r0: sl ? Math.abs(entry - sl) : 0, outVol: 0, outPV: 0, outProfit: 0, outCosts: 0 };
+      cpl: cpl, realized: 0, r0: sl ? Math.abs(entry - sl) : 0, sl0: sl, outVol: 0, outPV: 0, outProfit: 0, outCosts: 0 };
     balance -= cpl * lots / 2;                     // entry half of the round trip
     positions.push(p); traded = true;
     return p;
@@ -202,7 +202,7 @@
       positions.splice(positions.indexOf(p), 1);
       trades.push({ position_id: p.ticket, symbol: p.symbol, type: p.type, volume: Number(p.outVol.toFixed(8)), price_open: p.price_open,
         price_close: Number((p.outPV / p.outVol).toFixed(dg())), profit: Math.round(p.outProfit * 100) / 100, costs: Math.round(p.outCosts * 100) / 100,
-        time_open: p.time_open, time_close: now, digits: dg() });
+        time_open: p.time_open, time_close: now, digits: dg(), sl0: p.sl0 });   // v258: sl0 = initial SL
       if (why) note(why + " #" + p.ticket + " " + money(Math.round((p.outProfit + p.outCosts) * 100) / 100), p.outProfit + p.outCosts >= 0 ? "ok" : "err");
       if (T()) T().refreshHistory();
     }
@@ -520,7 +520,7 @@
     history: history,
     closed: function () { return trades.slice(); },  // v182
     sid: function () { return sid; },
-    open: function () { return positions.map(function (p) { return { position_id: p.ticket, symbol: p.symbol, type: p.type, price_open: p.price_open, time_open: p.time_open }; }); },   // v138: open trades (entry only) for the Journal
+    open: function () { return positions.map(function (p) { return { position_id: p.ticket, symbol: p.symbol, type: p.type, price_open: p.price_open, time_open: p.time_open, sl0: p.sl0 }; }); },   // v138: open trades (entry only) for the Journal
     setBase: setBase,
     refresh: function () { if (App.replayActive) { setMode(true); fillUI(); push(true); } },
     hint: hint,

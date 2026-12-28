@@ -81,7 +81,8 @@
   }
 
   // v143: Top/Bottom Price of a rectangle = max/min of its two stored prices.
-  function rectPriceString(v) { return String(Math.round(v * 1e8) / 1e8); }
+  function priceDecimals() { return App.priceDigits === null ? 2 : App.priceDigits; }   // v257: symbol precision
+  function rectPriceString(v) { return Number(v).toFixed(priceDecimals()); }
   function syncRectPrices(obj) {
     var a = document.getElementById("dcm-rect-top"), b = document.getElementById("dcm-rect-bottom");
     if (!a || !b || !obj || obj.type !== "rect") return;
@@ -227,7 +228,7 @@
     }
     // v70.3 Update 2.
     if (isHline && dom.dcmHlinePrice) {
-      dom.dcmHlinePrice.value = String(Math.round(obj.points[0].price * 100) / 100); // V91: max 2 decimals
+      dom.dcmHlinePrice.value = rectPriceString(obj.points[0].price); // v257
       dom.dcmHlinePrice.classList.remove("dcm-dt-invalid");
     }
     // v70.7 Update 1/2: Timeframes panel — refresh pill/checkbox state for
@@ -967,16 +968,16 @@
     var valid = isFinite(p);
     dom.dcmHlinePrice.classList.toggle("dcm-dt-invalid", !valid);
     if (!valid) return;
-    p = Math.round(p * 100) / 100; // V91: max 2 decimals
-    dom.dcmHlinePrice.value = String(p);
+    p = Number(rectPriceString(p)); // v257
+    dom.dcmHlinePrice.value = rectPriceString(p);
     App.activeMenuObject.points[0].price = p;
     persistChange();
   }
   if (dom.dcmHlinePrice) {
-    // V91: extra decimals are cut while typing.
+    // v257: decimals beyond the symbol precision are cut while typing.
     dom.dcmHlinePrice.addEventListener("input", function () {
-      var v = dom.dcmHlinePrice.value, m = /^(-?\d*\.\d{2})\d+$/.exec(v);
-      if (m) dom.dcmHlinePrice.value = m[1];
+      var v = dom.dcmHlinePrice.value, i = v.indexOf("."), d = priceDecimals();
+      if (i >= 0 && v.length - i - 1 > d) dom.dcmHlinePrice.value = v.slice(0, d ? i + 1 + d : i);
     });
     dom.dcmHlinePrice.addEventListener("change", handleHlinePriceChange);
   }
@@ -1004,7 +1005,7 @@
     var o = App.activeMenuObject;
     var a = document.getElementById("dcm-rect-top"), b = document.getElementById("dcm-rect-bottom");
     if (!o || o.type !== "rect" || !a || !b) return;
-    var top = parseFloat(a.value), bot = parseFloat(b.value);
+    var top = Number(rectPriceString(parseFloat(a.value))), bot = Number(rectPriceString(parseFloat(b.value)));   // v257
     var okA = isFinite(top), okB = isFinite(bot);
     a.classList.toggle("dcm-dt-invalid", !okA);
     b.classList.toggle("dcm-dt-invalid", !okB);

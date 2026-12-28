@@ -33,11 +33,14 @@
 
   // v249: the user's Range size - ONE Range timeframe at a time, its id = RANGE_BASE + points (saved by the backend)
   var RANGE_MAX = 999999;
+  var AVG_BASE = 900000, AVG_TFS = [60, 180, 300, 600, 900, 1800, 3600, 7200, 14400];   // v260: same as range_tf.py
+  var lastFixed = 250;
+  function avgSec(tf) { var n = tf - RANGE_BASE; return n >= AVG_BASE ? n - AVG_BASE : 0; }
   function rangeId() { for (var i = 0; i < all.length; i++) if (isRange(all[i])) return all[i]; return null; }
   function vkey(tf) { return "vtf_" + (isRange(tf) ? "range" : tf); }   // v249: one on/off flag for whatever the Range size is
 
   function label(tf) {
-    if (isRange(tf)) return "R" + (tf - RANGE_BASE);
+    if (isRange(tf)) return avgSec(tf) ? "R~" + label(avgSec(tf)) : "R" + (tf - RANGE_BASE);   // v260
     if (tf === MONTH) return "1M";
     if (tf === WEEK) return "1w";
     if (tf === 86400) return "1D";
@@ -276,7 +279,7 @@
   function fillButton(btn, tf) {
     if (isRange(tf) && App.Icons && App.Icons.rangeCandle) {
       btn.innerHTML = App.Icons.rangeCandle();
-      btn.title = "Fixed Range candles: " + (tf - RANGE_BASE) + " points";
+      btn.title = avgSec(tf) ? "Range candles: average " + label(avgSec(tf)) + " of the previous day" : "Fixed Range candles: " + (tf - RANGE_BASE) + " points";
       btn.classList.add("tf-range");
     } else {
       btn.textContent = label(tf);
@@ -323,7 +326,18 @@
         inp.className = "tf-range-pts";
         inp.maxLength = 6;
         inp.title = "Range size in points - Enter to apply";  // v252: no numeric limits in the hint
-        var cur = function () { return String((rangeId() || RANGE_BASE) - RANGE_BASE); };
+        var sec = avgSec(rangeId());   // v260
+        if (!sec) lastFixed = rangeId() - RANGE_BASE;
+        var cur = function () { return String(lastFixed); };
+        var sel = document.createElement("select");
+        sel.className = "tf-range-mode";
+        sel.title = "Range size: fixed points, or average candle size of the previous day";
+        [0].concat(AVG_TFS).forEach(function (s) { sel.add(new Option(s ? "Average " + label(s) : "Fixed", s, false, s === sec)); });
+        sel.addEventListener("change", function () {
+          var s = Number(sel.value);
+          setRangePoints(s ? AVG_BASE + s : lastFixed).then(function (ok) { if (!ok) sel.value = sec; });
+        });
+        sel.addEventListener("keydown", function (e) { e.stopPropagation(); });
         inp.value = cur();
         inp.addEventListener("input", function () {
           inp.value = inp.value.replace(/[^0-9]/g, "");
@@ -331,7 +345,7 @@
         });
         var commit = function () {
           var v = Number(inp.value);
-          if (!(v >= 1 && v <= RANGE_MAX)) { inp.classList.add("bad"); inp.value = cur(); setTimeout(function () { inp.classList.remove("bad"); }, 600); return; }
+          if (!(v >= 1 && v < AVG_BASE)) { inp.classList.add("bad"); inp.value = cur(); setTimeout(function () { inp.classList.remove("bad"); }, 600); return; }
           if (String(v) !== cur()) setRangePoints(v).then(function (ok) { if (!ok) inp.value = cur(); });
         };
         inp.addEventListener("keydown", function (e) {
@@ -341,6 +355,8 @@
         });
         inp.addEventListener("keyup", function (e) { e.stopPropagation(); });
         inp.addEventListener("blur", commit);
+        inp.hidden = !!sec;
+        box.appendChild(sel);
         box.appendChild(inp);
       }
       row.appendChild(name);
@@ -424,7 +440,7 @@
   // 00:00 UTC, whole-second strictly increasing times. Seeded from get_range_replay_state(); feed() folds one 1s candle
   // and returns the candles that changed: completed ones + the forming one (always last). O(1) per tick.
   function rangeReplay(st, tf) {
-    var scale = Math.pow(10, st.digits), R = tf - RANGE_BASE;
+    var scale = Math.pow(10, st.digits), R = st.points || tf - RANGE_BASE, av = st.avg || null;   // v260
     var o = Math.round(st.open * scale), hi = Math.round(st.high * scale), lo = Math.round(st.low * scale);
     var last = Math.round(st.close * scale), t0 = st.time, prev = st.prev === null || st.prev === undefined ? -Infinity : st.prev;
     var folded = st.folded, live = true, out = null;
@@ -442,12 +458,24 @@
         begin(c, t);
       }
     }
+    // v260: a new session takes the finished one's average (same as _Avg in range_tf.py)
+    function avgFold(t, h, l) {
+      if (t - folded >= 1800 || satStart(t) !== satStart(folded)) {
+        if (folded - av.first >= 3600) R = Math.max(1, Math.round((av.sum + av.hi - av.lo) / (av.n + 1)));
+        av = { sec: av.sec, first: t, n: 0, sum: 0, bucket: null, hi: 0, lo: 0 };
+      }
+      var b = Math.floor(t / av.sec);
+      if (b === av.bucket) { if (h > av.hi) av.hi = h; if (l < av.lo) av.lo = l; return; }
+      if (av.bucket !== null) { av.n++; av.sum += av.hi - av.lo; }
+      av.bucket = b; av.hi = h; av.lo = l;
+    }
     return {
       folded: function () { return folded; },
       feed: function (c) {
         var t = Number(c.time);
         if (t <= folded) return [];   // already folded (duplicate / seeded past it)
         out = [];
+        if (av) avgFold(t, Math.round(c.high * scale), Math.round(c.low * scale));
         if (live && (t - folded >= 1800 || satStart(t) !== satStart(folded))) { prev = t0; live = false; }   // new session
         var po = Math.round(c.open * scale), ph = Math.round(c.high * scale), pl = Math.round(c.low * scale), pc = Math.round(c.close * scale);
         if (!live) begin(po, t);

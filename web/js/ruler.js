@@ -8,6 +8,7 @@
 (function () {
   "use strict";
   var App = window.App;
+  var VGAP = 15;   // v257: same value as the crosshair GAP
   var r = null; // active ruler session
   var eatUntilClick = false; // swallow the rest of the start/end click
   var armed = false;         // v132: toolbar Ruler button pressed, waiting for the start click (no Shift needed)
@@ -67,15 +68,18 @@
   // as free-crosshair.js), so the duration is second-accurate on any TF.
   // v89: timeAtXf keeps the fraction (used to mirror the point on the other
   // panels); timeAtX floors it exactly like before.
-  function timeAtXf(panel, x) {
+  function logicalAtX(panel, x) {   // v257: split out of timeAtXf
     var ts = panel.chart.timeScale();
-    var c = panel.candles();
-    var tf = Number(panel.tf()) || 60;
     var ref = ts.coordinateToLogical(x);
-    if (ref === null || !isFinite(ref) || !c.length) return null;
+    if (ref === null || !isFinite(ref)) return null;
     var x0 = ts.logicalToCoordinate(ref), x1 = ts.logicalToCoordinate(ref + 1);
     if (x0 === null || x1 === null || !(x1 - x0)) return null;
-    var logical = ref + (x - x0) / (x1 - x0);
+    return ref + (x - x0) / (x1 - x0);
+  }
+  function timeOfLogical(panel, logical) {
+    var c = panel.candles();
+    var tf = Number(panel.tf()) || 60;
+    if (logical === null || !c.length) return null;
     var n = c.length, i = Math.floor(logical), f = logical - i;
     var t;
     if (App.VirtualTf && App.VirtualTf.isRange(tf)) t = App.VirtualTf.rangeTime(c, logical);   // v249: candle open, extrapolated outside
@@ -84,14 +88,11 @@
     else t = Number(c[i].time) + f * (Number(c[i + 1].time) - Number(c[i].time));
     return t;
   }
-  function timeAtX(panel, x) {
-    var t = timeAtXf(panel, x);
-    return t === null ? null : Math.floor(t);
-  }
+  function timeAtXf(panel, x) { return timeOfLogical(panel, logicalAtX(panel, x)); }
 
   // v89: real time -> x on ANY panel (its own candles/timeframe), used to
   // project the ruler onto the other multi-chart panels.
-  function timeToX(panel, time) {
+  function timeToLogical(panel, time) {   // v257: split out of timeToX
     var c = panel.candles(), tf = Number(panel.tf()) || 60, n = c.length;
     if (!n || time === null) return null;
     var logical;
@@ -104,6 +105,10 @@
       var span = c[hi].time - c[lo].time;
       logical = lo + (span > 0 ? (time - c[lo].time) / span : 0);
     }
+    return logical;
+  }
+  function logicalX(panel, logical) {
+    if (logical === null) return null;
     var ts = panel.chart.timeScale(), fl = Math.floor(logical);
     var xa = ts.logicalToCoordinate(fl);
     if (xa === null || xa === undefined) return null;
@@ -111,6 +116,17 @@
     var xb = ts.logicalToCoordinate(fl + 1);
     if (xb === null || xb === undefined) return null;
     return xa + (xb - xa) * (logical - fl);
+  }
+  function timeToX(panel, time) { return logicalX(panel, timeToLogical(panel, time)); }
+
+  // v257: anchor x snapped to its candle on this panel (+ that candle, for the High/Low gap).
+  function anchorPos(panel) {
+    var c = panel.candles(), lg = r.timeF === null ? null : timeToLogical(panel, r.timeF), candle = null;
+    if (lg !== null) {
+      var i = Math.floor(lg + 1e-6);
+      if (i >= 0 && i < c.length) { candle = c[i]; lg = i; }
+    }
+    return { x: logicalX(panel, lg), candle: candle };
   }
 
   function decimalsOf(panel, price) {
@@ -157,8 +173,15 @@
     });
     var ov = views.filter(function (v) { return v.origin; })[0];
     var price = ov.panel.series.coordinateToPrice(hit.y);
-    r = { panel: ov.panel, views: views, price: price, time: timeAtX(ov.panel, hit.x), timeF: timeAtXf(ov.panel, hit.x),
-      x: hit.x, last: null, raf: false };
+    var lg = logicalAtX(ov.panel, hit.x), ax = hit.x;
+    if (lg !== null) {   // v257: the start point snaps to the nearest candle, like the crosshair
+      lg = Math.round(lg);
+      var sx = logicalX(ov.panel, lg);
+      if (sx !== null) ax = sx;
+    }
+    var t0 = timeOfLogical(ov.panel, lg);
+    r = { panel: ov.panel, views: views, price: price, time: t0 === null ? null : Math.floor(t0), timeF: t0,
+      x: ax, last: null, raf: false };
     var redraw = function () { if (r && r.px !== undefined && !r.raf) { r.raf = true; window.requestAnimationFrame(function () { if (!r) return; r.raf = false; draw(r.px, r.py); }); } };
     r.unsub = [];
     views.forEach(function (v) {  // v132: zoom/pan repaints the ruler at the new candle positions
@@ -191,7 +214,7 @@
 
   // Paints one view: anchor cross-lines, the ruler line and the label.
   // (ax, ay) = anchor in this view's pixels, (x, y) = end point.
-  function paintView(v, ax, ay, x, y, text) {
+  function paintView(v, ax, ay, x, y, text, candle) {
     var p = v.panel, ctx = v.cv.getContext("2d");
     var W = p.host.clientWidth, H = p.host.clientHeight;
     var plotW = W - p.chart.priceScale("right").width();
@@ -210,7 +233,13 @@
     ctx.strokeStyle = color; ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, Math.round(ay) + 0.5); ctx.lineTo(plotW, Math.round(ay) + 0.5); // anchor h-line
-    ctx.moveTo(Math.round(ax) + 0.5, 0); ctx.lineTo(Math.round(ax) + 0.5, plotH); // anchor v-line
+    var vx = Math.round(ax) + 0.5, top = plotH, bot = plotH;   // anchor v-line
+    if (candle) {   // v257: same gap above High / below Low as the crosshair
+      var yh = p.series.priceToCoordinate(candle.high), yl = p.series.priceToCoordinate(candle.low);
+      if (yh !== null && yl !== null) { top = Math.max(0, Math.min(plotH, yh - VGAP)); bot = Math.max(0, Math.min(plotH, yl + VGAP)); }
+    }
+    ctx.moveTo(vx, 0); ctx.lineTo(vx, top);
+    if (bot < plotH) { ctx.moveTo(vx, bot); ctx.lineTo(vx, plotH); }
     ctx.stroke();
     ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(x, y); ctx.stroke(); // ruler line
     ctx.restore();
@@ -282,6 +311,7 @@
       var y = p.series.priceToCoordinate(B - (B - A) * (pct / 100));
       if (y === null || y === undefined) continue;
       var yy = Math.round(y) + 0.5, key = (pct === 50);
+      if (!showLabels && !key) continue;   // v257: crowded -> only the solid 50% line (in sync with the labels)
       if (key) { ctx.setLineDash([]); ctx.strokeStyle = FIB_KEY; ctx.lineWidth = 2; ctx.globalAlpha = 1; }
       else { ctx.setLineDash([4, 3]); ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.globalAlpha = 0.55; }
       ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x1, yy); ctx.stroke();
@@ -325,30 +355,20 @@
     r.px = x; r.py = y;
     var showFib = !(App.MarketProfile && App.MarketProfile.isOn());  // v132: fib levels only while Market Profile is off
     r.views.forEach(function (v) {
-      var fa, fb;
+      var fa, fb, a = anchorPos(v.panel);
       if (v.origin) {
         // anchor re-projected each paint so it stays glued to its price
-        fa = anchorX(); fb = x;
-        paintView(v, fa, o.series.priceToCoordinate(r.price), x, y, text);
+        fa = a.x === null || a.x === undefined ? r.x : a.x; fb = x;
+        paintView(v, fa, o.series.priceToCoordinate(r.price), x, y, text, a.candle);
       } else {
         var p = v.panel;
-        fa = timeToX(p, r.timeF); fb = timeToX(p, tF);
+        fa = a.x; fb = timeToX(p, tF);
         paintView(v, fa, p.series.priceToCoordinate(r.price),
-          fb, price === null ? null : p.series.priceToCoordinate(price), text);
+          fb, price === null ? null : p.series.priceToCoordinate(price), text, a.candle);
       }
       if (mpr) paintProfile(v, mpr, tF);
       if (showFib && price !== null) paintFib(v, fa, fb, price);
     });
-  }
-
-  // V82.1 Fix: just return the stored x coordinate. Anchor stays pinned to
-  // its time/price via those coordinates, which works correctly across
-  // pan (changes relative x) and zoom (time-based). Simpler and more robust
-  // than trying to reverse-engineer the coordinate from time via binary search.
-  // v132: the anchor now follows its time on zoom/pan (was a fixed pixel, so the line stayed while candles moved).
-  function anchorX() {
-    var ax = r.timeF === null ? null : timeToX(r.panel, r.timeF);
-    return (ax === null || ax === undefined) ? (r.x !== null ? r.x : null) : ax;
   }
 
   function schedule(evt) {

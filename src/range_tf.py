@@ -32,6 +32,12 @@ MIN_POINTS = 1                      # v249: the user types the size (natural num
 MAX_POINTS = RANGE_TF_LIMIT - RANGE_TF_BASE - 1
 RANGE_TIMEFRAMES = [RANGE_TF_BASE + DEFAULT_POINTS]
 
+# v260: size code >= AVG_BASE = "Average TF" mode (code - AVG_BASE = TF seconds)
+AVG_BASE = 900_000
+AVG_SECONDS = (60, 180, 300, 600, 900, 1800, 3600, 7200, 14400)
+_MIN_SESSION_MS = 3600 * 1000       # v260: shorter sessions are not used as a reference
+_avg_cache = {}
+
 GAP_MS = 30 * 60 * 1000             # a hole this long between 1s candles = new session
 _DAY = 86400000
 _WEEK = 7 * _DAY
@@ -47,6 +53,10 @@ def is_range(tf):
 
 def points_of(tf):
     return int(tf) - RANGE_TF_BASE
+
+
+def valid_size(n):
+    return MIN_POINTS <= n < AVG_BASE or n - AVG_BASE in AVG_SECONDS
 
 
 def _sat_start(ms):
@@ -177,6 +187,7 @@ def clear_cache():
     global _cache_bytes
     with _cache_lock:
         _cache.clear()
+        _avg_cache.clear()
         _cache_bytes = 0
 
 
@@ -187,6 +198,83 @@ def _seg_bytes(seg):
 def _to_int(cols, scale):
     return (np.rint(cols.open * scale).astype(np.int64), np.rint(cols.high * scale).astype(np.int64),
             np.rint(cols.low * scale).astype(np.int64), np.rint(cols.close * scale).astype(np.int64))
+
+
+# ---------------------------------------------------------------------------
+# v260: average High-Low (points) of the TF candles of one session
+# ---------------------------------------------------------------------------
+
+class _Avg:
+    __slots__ = ("sec", "first", "last", "n", "sum", "bucket", "hi", "lo")
+
+    def __init__(self, sec):
+        self.sec = int(sec)
+        self.first = self.last = self.bucket = None
+        self.n = self.sum = self.hi = self.lo = 0
+
+    def add(self, t, h, l):
+        if self.first is None:
+            self.first = t
+        self.last = t
+        b = t // (self.sec * 1000)
+        if b == self.bucket:
+            self.hi, self.lo = max(self.hi, h), min(self.lo, l)
+            return
+        if self.bucket is not None:
+            self.n += 1
+            self.sum += self.hi - self.lo
+        self.bucket, self.hi, self.lo = b, h, l
+
+    def add_arrays(self, t, H, L):
+        if not t.size:
+            return
+        b = t // (self.sec * 1000)
+        i = np.concatenate(([0], np.nonzero(np.diff(b))[0] + 1))
+        hi, lo = np.maximum.reduceat(H, i), np.minimum.reduceat(L, i)
+        for k in range(i.size):
+            self.add(int(t[i[k]]), int(hi[k]), int(lo[k]))
+        self.last = int(t[-1])
+
+    def points(self):
+        """Rounded average, or None when the session is too short."""
+        if self.first is None or self.last - self.first < _MIN_SESSION_MS:
+            return None
+        return max(1, int(round((self.sum + self.hi - self.lo) / (self.n + 1))))
+
+
+def _avg_of(rd, sec, lo, end):
+    """_Avg over the 1s candles with lo <= time < end."""
+    av, scale = _Avg(sec), float(10 ** rd.digits)
+    while lo < end:
+        cols = rd.between(lo, min(lo + _DAY, end) - 1)
+        if cols.bucket_ms.size:
+            _o, h, l, _c = _to_int(cols, scale)
+            av.add_arrays(cols.bucket_ms, h, l)
+        lo += _DAY
+    return av
+
+
+def _size(rd, A):
+    """Range size (points) of the session starting at ``A``."""
+    if rd._R < AVG_BASE:
+        return rd._R
+    sec = rd._R - AVG_BASE
+    key = (rd.dbkey, sec, int(A))
+    hit = _avg_cache.get(key)
+    if hit is not None and rd.count(hit[0], hit[1]) == hit[2]:
+        return hit[3]
+    end = int(A)
+    while True:
+        c = rd.before(end, 1)
+        if not c.bucket_ms.size:
+            return DEFAULT_POINTS       # very first session of the data
+        last = int(c.bucket_ms[-1])
+        start = anchor_of(rd, last)
+        if last - start >= _MIN_SESSION_MS:
+            val = _avg_of(rd, sec, start, end).points()
+            _avg_cache[key] = (start, end - 1, rd.count(start, end - 1), val)
+            return val
+        end = start
 
 
 # ---------------------------------------------------------------------------
@@ -218,7 +306,7 @@ def _run(rd, A, upto_excl=None):
 
     Returns (engine, B, rows, last_t); B is the next anchor or None when the data ends first."""
     scale = float(10 ** rd.digits)
-    eng = _Engine(rd._R)
+    eng = _Engine(_size(rd, A))
     sat_end = _sat_start(A) + _WEEK
     cur, prev_t, rows, B, last_t = int(A), None, 0, None, int(A)
     cap = None if upto_excl is None else int(upto_excl) - 1
@@ -281,7 +369,7 @@ def _compute(rd, A):
 def segment(rd, A):
     """Bars of the segment starting at anchor ``A`` (closed ones are cached)."""
     global _cache_bytes
-    key = (rd.dbkey, rd._R, int(A))
+    key = (rd.dbkey, rd._R, _size(rd, A), int(A))
     with _cache_lock:
         hit = _cache.get(key)
     if hit is not None:
@@ -420,14 +508,20 @@ def replay_state(rd, tf, upto_ms):
     last = rd.before(int(upto_ms), 1)
     if not last.bucket_ms.size:
         return None
-    eng, _B, _rows, last_t = _run(rd, anchor_of(rd, int(last.bucket_ms[0])), int(upto_ms))
+    A = anchor_of(rd, int(last.bucket_ms[0]))
+    eng, _B, _rows, last_t = _run(rd, A, int(upto_ms))
     st = eng.state()
     if st is None:
         return None
     o, lo, hi, lp, t0, n = st
     adj = _bump(np.asarray(list(eng.T) + [t0], dtype=np.int64))
     px = bc.unscale_price(np.asarray([o, hi, lo, lp], dtype=np.int64), rd.digits).tolist()
-    return {"digits": int(rd.digits), "points": int(rd._R), "time": int(adj[-1]) // 1000,
+    avg = None
+    if rd._R >= AVG_BASE:       # v260: the Replay builder needs it for the next session's size
+        a = _avg_of(rd, rd._R - AVG_BASE, A, int(upto_ms))
+        avg = {"sec": a.sec, "first": a.first // 1000, "n": a.n, "sum": a.sum,
+               "bucket": a.bucket, "hi": a.hi, "lo": a.lo}
+    return {"avg": avg, "digits": int(rd.digits), "points": int(eng.R), "time": int(adj[-1]) // 1000,
             "prev": int(adj[-2]) // 1000 if adj.size > 1 else None, "folded": int(last_t) // 1000,
             "open": px[0], "high": px[1], "low": px[2], "close": px[3]}
 
@@ -464,6 +558,7 @@ class RangeLive:
         self.tf = int(tf)
         self._rd_factory = rd_factory
         self.eng = None
+        self.avg = None         # v260: running average of the current session (Average TF mode)
         self.folded = None      # newest finished 1s bucket already folded in
         self.adj = []           # adjusted (whole-second, strictly increasing) time of the newest completed candles
         self.total = 0          # completed candles in the current engine
@@ -477,10 +572,13 @@ class RangeLive:
         self.digits = rd.digits
         last = rd.before(live_bucket, 1)
         self.eng, self.folded, self.adj, self.total, self.pushed = None, None, [], 0, 0
+        self.avg = _Avg(rd._R - AVG_BASE) if rd._R >= AVG_BASE else None
         if last.bucket_ms.size:
             A = anchor_of(rd, int(last.bucket_ms[0]))
             self.eng = _run(rd, A, live_bucket)[0]
             self.folded = int(last.bucket_ms[0])
+            if self.avg is not None:
+                self.avg = _avg_of(rd, self.avg.sec, A, live_bucket)
         floor = self.folded if self.folded is not None else -1
         for cd in sorted((c for c in pending_1s if floor < c[0] < live_bucket), key=lambda c: c[0]):
             self._fold(cd)
@@ -497,12 +595,17 @@ class RangeLive:
         scale = 10 ** self.digits
         e = self.eng
         if e is None:
-            e = self.eng = _Engine(_bind(self._rd_factory(), self.tf)._R)
+            e = self.eng = _Engine(_size(_bind(self._rd_factory(), self.tf), t))
         elif e.o is not None and self.folded is not None and (
                 t - self.folded >= GAP_MS or _sat_start(t) != _sat_start(self.folded)):
             # new session / new week: the old sequence ends with its partial candle
             e.T.append(e.t0), e.O.append(e.o), e.H.append(e.hi), e.L.append(e.lo), e.C.append(e.last), e.N.append(e.n)
             e.o = None
+            if self.avg is not None:    # v260: new day = average of the finished one
+                e.R = self.avg.points() or e.R
+                self.avg = _Avg(self.avg.sec)
+        if self.avg is not None:
+            self.avg.add(t, int(round(cd[2] * scale)), int(round(cd[3] * scale)))
         o = int(round(cd[1] * scale))
         if e.o is None:
             e._start(o, t)

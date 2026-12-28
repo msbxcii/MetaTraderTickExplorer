@@ -103,6 +103,7 @@
       lastValueVisible: false,
       priceLineVisible: false,
     });
+    App.applyPriceFormat(App.series);   // v257
 
     new ResizeObserver(function (entries) {
       var rect = entries[0].contentRect;
@@ -1393,6 +1394,7 @@
       // v51: selected symbol comes from per-server persistent storage;
       // config.py SYMBOL is only the first-run default.
       App.symbol = cfg.symbol || "";
+      App.setPriceDigits(cfg.price_digits);   // v257
       buildSymbolDropdown(cfg.symbols || [], cfg.cached_symbols || []);
       updateSymbolDropdownUI();
       buildTfDropdown();
@@ -1440,6 +1442,7 @@
     if (tf === undefined || tf === null) return;
 
     updateStatusDot();
+    if (App.priceDigits === null) window.pywebview.api.get_price_digits().then(function (d) { App.setPriceDigits(d); });   // v257: first data of a new database
 
     window.pywebview.api.get_history_set(tf).then(function (data) {
       var candles = (data && data[String(tf)]) || [];

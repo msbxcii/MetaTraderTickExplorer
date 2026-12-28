@@ -311,6 +311,7 @@
       lastValueVisible: false,
       priceLineVisible: false,
     });
+    App.applyPriceFormat(series);   // v257
 
     // v38: this companion's own drawing overlay — a full surface, on par
     // with the primary chart's. Sits inside `mount` (position:relative),

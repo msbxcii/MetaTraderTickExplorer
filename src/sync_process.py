@@ -36,6 +36,7 @@ import mt5_connector
 import symbol_manager
 import tick_explorer
 import trade_engine  # V84
+from trade_sl_store import TradeSlStore  # v258
 import tick_store
 from live_candle_buffer import LiveCandleBuffer, LiveTimeframeState
 from virtual_tf import VirtualLiveState  # v234
@@ -53,6 +54,7 @@ from config import (
     MT5_RECONNECT_INTERVAL_SECONDS,
     OUTPUT_DIR,
     SYMBOL_LIST_DIR,
+    TRADE_SL_DIR,
     EXTEND_CONSECUTIVE_EMPTY_LIMIT,
     EXTEND_CHUNK_DAYS,
 )
@@ -1163,6 +1165,8 @@ def run(db_path, live_queue, stop_event, backfill_cmd_queue=None, symbol=None, e
         trade_state = {"active": False, "lines": False, "last_push": 0.0, "last_payload": None, "last_specs": 0.0}
         pending_cmds = []  # V84: non-trade commands (backfill/extend), one per pass
 
+        sl_store = TradeSlStore(TRADE_SL_DIR, logger)  # v258
+
         def push_msg(msg):
             try:
                 live_queue.put_nowait(msg)
@@ -1210,6 +1214,8 @@ def run(db_path, live_queue, stop_event, backfill_cmd_queue=None, symbol=None, e
             res = trade_engine.handle(mt5, cmd, symbol)
             res["req_id"] = cmd.get("req_id")
             res["kind"] = cmd.get("type")
+            if res.get("ok") and res.get("ticket") and res["kind"] in ("trade_open", "trade_pending"):  # v258
+                sl_store.add(mt5, res["ticket"], symbol, float(cmd.get("sl") or 0), res["kind"] == "trade_open")
             logger.info(f"Trade {cmd.get('type')} -> {res.get('msg')} ({(time.monotonic() - t0) * 1000:.0f} ms)")
             push_msg({"type": "trade_result", "data": res})
             # Refresh lines/list/risk at once instead of waiting for the poll.
@@ -1249,6 +1255,7 @@ def run(db_path, live_queue, stop_event, backfill_cmd_queue=None, symbol=None, e
                     elif cmd_type == "journal_trades_request" and cmd.get("open_only"):  # v138: cheap open-positions refresh
                         try:
                             data = {"open": _collect_journal_open(mt5, symbol), "open_only": True}
+                            sl_store.annotate(mt5, data["open"], symbol)  # v258
                         except Exception as e:
                             logger.debug(f"journal open failed: {e}")
                             data = None
@@ -1257,6 +1264,7 @@ def run(db_path, live_queue, stop_event, backfill_cmd_queue=None, symbol=None, e
                     elif cmd_type == "journal_trades_request":  # v138
                         try:
                             data = _collect_journal_trades(mt5, int(cmd.get("from") or 0), int(cmd.get("to") or 0), symbol=symbol)
+                            sl_store.annotate(mt5, data["trades"] + data["open"], symbol)  # v258
                         except Exception as e:
                             logger.debug(f"journal trades failed: {e}")
                             data = {"trades": [], "from": cmd.get("from"), "to": cmd.get("to"), "error": "History unavailable"}
@@ -1264,6 +1272,7 @@ def run(db_path, live_queue, stop_event, backfill_cmd_queue=None, symbol=None, e
                     elif cmd_type == "trade_history_request":
                         try:
                             data = _collect_trade_history(mt5, cmd.get("period") or "week", symbol=symbol)
+                            sl_store.annotate(mt5, data["trades"], symbol)  # v258
                         except Exception as e:
                             logger.debug(f"trade history failed: {e}")
                             data = {"trades": [], "error": "History unavailable"}

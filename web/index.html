@@ -3730,6 +3730,7 @@
   #jn-mark { position: absolute; display: none; width: 6px; border-radius: 3px; background: var(--jn-mark, #ef4f5f); pointer-events: none; z-index: 2; }
   #jn-drop { position: absolute; display: none; width: 2px; background: var(--gold, #e3b341); border-radius: 1px; pointer-events: none; z-index: 3; }
   .jn-mv, .jn-mv * { cursor: grabbing !important; }
+  .jn-cp, .jn-cp * { cursor: copy !important; }  /* v257 */
   .jtg.jn-ghost { position: fixed; z-index: 9500; margin: 0; opacity: .92; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
   .jtg.jt-on { background: var(--gold, #e3b341); color: #1a1a1a; box-shadow: 0 0 0 2px var(--gold, #e3b341); }
   /* v175 Stage 2: inline styles (palette follows the theme) + style bar */
@@ -6269,6 +6270,8 @@
   }
   .tf-cat-chips > button:hover { background: var(--ov8); color: var(--text); opacity: 1; }
   .tf-cat-chips > input.tf-range-pts { width: 64px; height: 22px; box-sizing: border-box; margin-left: 4px; padding: 0 6px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--text); font-size: 12px; font-weight: 600; text-align: center; outline: none; }
+  .tf-cat-chips > select.tf-range-mode { height: 22px; box-sizing: border-box; margin-left: 4px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel, transparent); color: var(--text); font-size: 12px; font-weight: 600; outline: none; }   /* v260 */
+  .tf-cat-chips > input.tf-range-pts[hidden] { display: none; }
   .tf-cat-chips > input.tf-range-pts:focus { border-color: var(--muted); }
   .tf-cat-chips > input.tf-range-pts.bad { border-color: #e5484d; }
   .tf-cat-chips > button.added { background: var(--tfx-sel); color: var(--text); font-weight: 600; opacity: 1; }

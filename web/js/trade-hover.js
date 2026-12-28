@@ -53,11 +53,26 @@
     return v;
   }
 
+  // v259: true if `arr` ends at the Live / Replay edge and `t` is not after the playhead -> t is inside the forming candle.
+  function inForming(arr, tf, t) {
+    var w = App.candlesByTf && App.candlesByTf[tf] === arr && App.windowByTf ? App.windowByTf[tf] : null;
+    if (!w && App.MultiPanel && App.MultiPanel.getPanels) {
+      var ps = App.MultiPanel.getPanels() || [];
+      for (var i = 0; i < ps.length && !w; i++) if (ps[i] && ps[i].candles === arr) w = ps[i].window;
+    }
+    if (!w || !(w.rightIsLive || w.rightIsReplay)) return false;   // older history loaded: keep extrapolating
+    var ph = App.replayActive && App.ReplayBar && App.ReplayBar.getReplayPointTime ? App.ReplayBar.getReplayPointTime() : null;
+    return ph === null || t <= ph;
+  }
+
   // v138: real time -> logical index of the candle that CONTAINS it (integer = bar centre), so
   // entry/exit dots sit on the candle at any timeframe, never between two candles.
   function tLogical(arr, tf, t) {
     var n = arr.length, first = arr[0].time, last = arr[n - 1].time;
-    if (App.VirtualTf && App.VirtualTf.isRange(tf)) return Math.floor(App.VirtualTf.rangeLogical(arr, t));   // v249
+    if (App.VirtualTf && App.VirtualTf.isRange(tf)) {
+      if (t >= last && inForming(arr, tf, t)) return n - 1;   // v259
+      return Math.floor(App.VirtualTf.rangeLogical(arr, t));   // v249
+    }
     if (t < first) return Math.floor(App.tfBars(first, t, tf));   // v235
     if (t >= last) return (n - 1) + Math.floor(App.tfBars(last, t, tf));
     var lo = 0, hi = n - 1;
@@ -78,11 +93,14 @@
     if (v.lid === curId && v.lines.length) return;
     killLines(v);
     var fg = "#ffffff";
-    (cur.t.open ? [cur.t.ep] : [cur.t.ep, cur.t.xp]).forEach(function (price) {
+    var tags = (cur.t.open ? [cur.t.ep] : [cur.t.ep, cur.t.xp]).map(function (p) { return [p, c]; });
+    if (cur.t.sl) tags.push([cur.t.sl, getComputedStyle(document.body).getPropertyValue("--down").trim() || "#e5484d"]);   // v258
+    tags.forEach(function (tag) {
+      var price = tag[0], col = tag[1];
       try {
         v.lines.push([v.p.series, v.p.series.createPriceLine({
-          price: price, color: c, lineVisible: false, lineWidth: 1, lineStyle: 0,
-          axisLabelVisible: true, axisLabelColor: c, axisLabelTextColor: fg, title: "",
+          price: price, color: col, lineVisible: false, lineWidth: 1, lineStyle: 0,
+          axisLabelVisible: true, axisLabelColor: col, axisLabelTextColor: fg, title: "",
         })]);
       } catch (e) { /* ignore */ }
     });
@@ -146,6 +164,10 @@
     ctx.moveTo(0, y1); ctx.lineTo(pw, y1); ctx.moveTo(x1, 0); ctx.lineTo(x1, ph);
     if (!op) { ctx.moveTo(0, y2); ctx.lineTo(pw, y2); ctx.moveTo(x2, 0); ctx.lineTo(x2, ph); }
     ctx.stroke();
+    if (t.sl) {   // v258: initial SL
+      var ys = v.C.priceToY(t.sl);
+      if (ys !== null) { ctx.strokeStyle = dn; ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.moveTo(0, ys); ctx.lineTo(pw, ys); ctx.stroke(); }
+    }
     ctx.globalAlpha = 1; ctx.setLineDash([]);
     if (!op) {
       // box: green = profit, red = loss
@@ -157,6 +179,10 @@
     if (!op && cur.skip !== "exit") {
       ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(x2, y2, 4, 0, 7); ctx.fill();
       ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.stroke();
+    }
+    if (t.rr) {   // v258: reward in R; long = above the top-left corner, short = below the bottom-left one (InterTab = fixed digit width)
+      ctx.font = "12px " + App.FONT_FAMILY; ctx.textAlign = "left"; ctx.textBaseline = t.buy ? "bottom" : "top";
+      ctx.fillStyle = c; ctx.fillText(t.rr, L + 2, t.buy ? T - 6 : Math.max(B, T + 1) + 6);
     }
     ctx.restore();
     // time axis labels (price labels are the native price lines above)
@@ -187,6 +213,14 @@
     if (!t || !t.time_open || (App.symbol && t.symbol && t.symbol !== App.symbol)) { hide(); return; }
     var op = !t.time_close;
     cur = { t: { et: Number(t.time_open), xt: Number(t.time_close), ep: Number(t.price_open), xp: Number(t.price_close), digits: t.digits, open: op }, net: Number(net) || 0, color: color || null, skip: skip || "" };
+    // v258: initial SL + reward (closed trades with a known SL only); a loss that exited on the SL already shows it.
+    var c = cur.t, sl0 = Number(t.sl0) || 0, risk = Math.abs(c.ep - sl0);
+    if (!op && sl0 > 0 && risk > 0) {
+      c.buy = sl0 < c.ep;
+      var gain = (c.xp - c.ep) * (c.buy ? 1 : -1);
+      if (!(gain < 0 && Math.abs(c.xp - sl0) <= risk * 0.05)) c.sl = sl0;
+      if (gain > 0 && cur.net >= 0) c.rr = (gain / risk).toFixed(2) + "R";
+    }
     curId++;
     views.forEach(function (v) { v.sig = ""; });
     if (!raf) raf = requestAnimationFrame(frame);

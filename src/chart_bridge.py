@@ -12,6 +12,7 @@ import numpy as np
 import webview
 
 from logger_setup import current_log_path, SessionLogBuffer
+import block_codec  # v257
 import candle_aggregator
 import candle_blocks as cb  # v221: aggregates over hot + compressed candles
 import candle_cache
@@ -447,6 +448,7 @@ class ChartBridge:
             # user's actual SYMBOL setting. It now reads this field (see
             # web/js/chart-core.js's init()) instead of a static string.
             "symbol": self._symbol,
+            "price_digits": self.get_price_digits(),  # v257
             "symbols": list(self._symbol_list),
             "cached_symbols": list(self.get_cached_symbols()),
             "timeframes_seconds": list(CHART_TIMEFRAMES_SECONDS),
@@ -455,6 +457,23 @@ class ChartBridge:
             "initial_candles": self._n_initial(),
             "lazy_load_chunk": self._n_chunk(),
         }
+
+    def get_price_digits(self):
+        """v257: price precision of the stored data (meta, else from recent candles); None if unknown."""
+        try:
+            with self._lock:
+                digits = cb.get_price_digits(self._conn)
+                if digits is not None:
+                    return digits
+                for tf in (1, 60):
+                    rows = self._conn.execute(
+                        f"SELECT open, high, low, close FROM {cb.TF_TABLES[tf]} "
+                        "ORDER BY bucket_start_ms DESC LIMIT 2000").fetchall()
+                    if rows:
+                        return block_codec.infer_digits(np.array([tuple(r) for r in rows], dtype=np.float64))
+        except Exception as e:
+            self._logger.warning(f"get_price_digits: failed: {e}")
+        return None
 
     def _n_initial(self):
         """v106: initial candle count, scaled for the current Interface Scale."""
@@ -524,7 +543,7 @@ class ChartBridge:
             n = int(points)
         except (TypeError, ValueError):
             return {"ok": False}
-        if not (range_tf.MIN_POINTS <= n <= range_tf.MAX_POINTS):
+        if not range_tf.valid_size(n):   # v260
             return {"ok": False}
         try:
             if self._canvas_settings_store is not None and not self._canvas_settings_store.save_range_points(n):

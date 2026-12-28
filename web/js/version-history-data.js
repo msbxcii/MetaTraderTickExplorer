@@ -3,6 +3,53 @@
 // The Persian bullet list may be shorter than the English one (some lines are merged).
 window.VERSION_HISTORY = [
   {
+    v: "6.2.1",
+    updates: [
+      { t: "Add an average mode to the Range candle size", b: [
+        "The Range candle size can now be chosen based on the average candle size of the previous day",
+        "In markets without a daily break, such as Bitcoin, the reference is the previous week",
+        "In this mode, the timeframe button is shown as R~5m",
+      ], fa: { t: "افزودن حالت میانگین در اندازه کندل رنج", b: [
+        "اندازه کندل رنج اکنون میتواند براساس میانگین اندازه کندل های روز قبل انتخاب شود",
+        "در بازارهای بدون وقفه روزانه مانند بیت کوین  ، مبنا هفته قبل است",
+        "دکمه تایم‌فریم در این حالت به شکل R~5m نمایش داده می‌شود",
+      ] } },
+      { t: "Show the initial Stop Loss and the reward in R on a trade", b: [
+        "From now on, when a closed trade is shown on the chart, its initial Stop Loss is drawn as a red dashed line with its price label",
+        "Older trades, whose history only has the Entry Point and the Close Point, are shown as before",
+        "A winning trade also shows its reward in R, above the box for a Long trade and below it for a Short trade",
+      ], fa: { t: "نمایش حدضرر اولیه و سود برحسب R برای معامله", b: [
+        "ازین به بعد هنگام نمایش یک معامله بسته شده روی چارت ، Stop Loss اولیه آن به صورت خط‌چین قرمز همراه برچسب قیمت رسم می‌شود",
+        "معاملات قدیمی که تاریخچه آن فقط شامل Entry point - Close Point است به صورت قدیمی نشان داده میشوند",
+        "معامله سودده ، مقدار سود بر حسب R را هم نشان می‌دهد ؛ برای معامله Long بالای باکس و برای Short زیر آن",
+      ] } },
+      { t: "Copy text and tags in the Journal with Alt+drag", b: [
+        "Holding Alt while dragging a selected text or a tag copies it",
+      ], fa: { t: "کپی متن و تگ در ژورنال با Alt+drag", b: [
+        "با نگه داشتن Alt هنگام کشیدن متن انتخاب شده یا تگ ، کپی انجام می‌شود",
+      ] } },
+      { t: "Use the symbol price precision", b: [
+        "The price scale of the main chart and of Multi-Chart panels now uses the number of decimals of the symbol",
+      ], fa: { t: "استفاده از دقت قیمت نماد", b: [
+        "محور قیمت چارت اصلی و پنل‌های Multi-Chart اکنون از تعداد اعشار همان نماد استفاده می‌کند",
+      ] } },
+      { t: "Improve the Ruler", b: [
+        "The start point of the Ruler now snaps to the nearest candle, like the crosshair",
+        "The vertical line of the start point leaves a gap above the High and below the Low of its candle",
+        "When the Fibonacci levels are too crowded for their labels, only the 50% line is drawn",
+      ], fa: { t: "بهبود Ruler", b: [
+        "نقطه شروع Ruler اکنون مانند کراس‌هیر به نزدیک‌ترین کندل می‌چسبد",
+        "خط عمودی نقطه شروع ، بالای High و زیر Low کندل خود فاصله می‌گذارد",
+        "وقتی سطوح فیبوناچی برای نمایش برچسب‌ها بیش از حد فشرده باشند ، فقط خط ۵۰٪ رسم می‌شود",
+      ] } },
+      { t: "Fixes", b: [
+        "On a Range panel, the Entry Point of a trade opened from another panel no longer appears ahead of the forming candle in the empty part of the chart",
+      ], fa: { t: "رفع اشکال", b: [
+        "در پنل Range ، نقطه Entry Point معامله‌ای که از پنل دیگری باز شده ، دیگر جلوتر از کندل در حال شکل‌گیری و در فضای خالی چارت قرار نمی‌گیرد",
+      ] } },
+    ],
+  },
+  {
     v: "6.2.0",
     updates: [
       { t: "Add Fixed Range candles (Range timeframe)", b: [

@@ -19,6 +19,7 @@ DRAWINGS_DIR = "output/drawings"
 # v138: Journal Mode entries (text + the objects drawn only inside each journal),
 # one JSON file per symbol. See src/journal_store.py.
 JOURNALS_DIR = "output/journals"
+TRADE_SL_DIR = "output/trade_sl"  # v258: initial SL of trades opened here
 
 # v140: journal sharing - this user's journal-author id, the journals imported from
 # friends (imported.json) and the exported journal files. See src/journal_store.py.
