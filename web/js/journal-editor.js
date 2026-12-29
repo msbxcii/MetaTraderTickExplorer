@@ -240,7 +240,9 @@
       if (m) n = Math.max(n, +m[1].replace(/[۰-۹]/g, function (d) { return d.charCodeAt(0) - 1776; }) + 1);
     });
     function lab(s) { var d = el("div"), b = el("span", "sc b"); b.textContent = s; d.append(b, document.createTextNode(" ")); return d; }   // trailing blank: typing after the label is not bold
-    var rows = [lab(T.h.replace("#", n))].concat(T.l.map(function (s) { if (s !== "q") return lab(s); var q = el("div"); q.dataset.q = "1"; q.textContent = T.t; return q; }));
+    var head = lab(T.h.replace("#", n)), tg = el("span", "jtg"), tn = el("span", "jtn"), tx = el("i", "jtx");
+    tg.contentEditable = "false"; tg.dataset.n = "TR?"; tg.dir = "ltr"; tn.textContent = "Click Here"; tx.textContent = "×"; tg.append(tn, tx); head.append(tg);
+    var rows = [head].concat(T.l.map(function (s) { if (s !== "q") return lab(s); var q = el("div"); q.dataset.q = "1"; q.textContent = T.t; return q; }));
     var first = rows[0];
     if (!lenOf(l)) {   // empty line: the template starts right here
       ["data-h", "data-c", "data-l", "data-q", "data-fa", "data-was", "data-qc", "data-hr"].forEach(function (k) { l.removeAttribute(k); });

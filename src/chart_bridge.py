@@ -21,6 +21,7 @@ import range_tf  # v248
 import migrate_to_blocks  # v223
 import db_upgrade  # v228
 import symbol_manager
+from replay_store import ReplayStore  # v269
 import tick_store
 import ui_scale  # v104
 import win_drag  # v104: cursor position for zoom-independent drag/resize
@@ -400,6 +401,7 @@ class ChartBridge:
         # about drawing persistence still works unchanged.
         self._drawing_store = drawing_store
         self._journal_store = journal_store  # v138: Journal Mode persistence
+        self._replay_store = ReplayStore(os.path.join(_PROJECT_ROOT, "output", "replay_accounts"), self._TRADE_SETTINGS, logger)  # v269
         self._journal_share_store = journal_share_store  # v140: journal export / import storage
         # v37: optional, same reasoning — persists the drawing tool's style
         # defaults/presets (see style_store.py).
@@ -2116,6 +2118,33 @@ class ChartBridge:
         except Exception as e:
             self._logger.warning(f"save_trade_settings: failed: {e}")
             return False
+
+    # v269: Replay accounts + history on disk, per broker server. The page sends back the
+    # server it loaded from, so a late write never lands in another broker's folder.
+    def _replay_call(self, name, *args):
+        try:
+            return getattr(self._replay_store, name)(*args)
+        except Exception as e:
+            self._logger.warning(f"replay_{name}: failed: {e}")
+            return None
+
+    def replay_load(self):
+        return self._replay_call("load", self._server)
+
+    def replay_view(self, acc_id=None):
+        return self._replay_call("view", self._server, acc_id)
+
+    def replay_select(self, server, acc_id):
+        return self._replay_call("select", server, acc_id)
+
+    def replay_save(self, server, account):
+        return bool(self._replay_call("save", server, account))
+
+    def replay_delete(self, server, acc_id):
+        return bool(self._replay_call("delete", server, acc_id))
+
+    def replay_add_trade(self, server, acc_id, trade):
+        return bool(self._replay_call("add_trade", server, acc_id, trade))
 
     # V84: trade actions. "ts" lets the sync process refuse a stale command.
     def trade_open(self, params):

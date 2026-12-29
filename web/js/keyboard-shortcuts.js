@@ -297,6 +297,12 @@
         else if (App.MarketProfile && App.MarketProfile.setOn) App.MarketProfile.setOn(!App.MarketProfile.isOn());
       },
     },
+    // v266: hide / unhide the journal lines (Journal Mode writing view only)
+    {
+      id: "journalLines", label: "Journal: Hide / Unhide Lines", noRepeat: true,
+      default: { ctrl: false, shift: false, alt: true, code: "KeyJ" },
+      run: function () { if (!App.Journal || !App.Journal.toggleLines || !App.Journal.toggleLines()) return false; },
+    },
   ];
 
   // v57 Update 15: the object list as it was immediately before the last
@@ -389,6 +395,8 @@
         out[a.id] = a.default ? shallowCopy(a.default) : null;
       }
     });
+    // v266: a new default never doubles a key the user already gave to another action
+    if (!(raw && "journalLines" in raw) && ACTIONS.some(function (a) { return a.id !== "journalLines" && bindingsEqual(out[a.id], out.journalLines); })) out.journalLines = null;
     return out;
   }
 
@@ -756,6 +764,7 @@
       if (!a) return null;
       return a.fixedLabel || formatBinding(bindings[actionId]);
     },
+    is: function (actionId, evt) { return !capturing && matches(evt, bindings[actionId]); },   // v266
     tradeActionForMouse: tradeActionForMouse,
     isTradeMouseButton: isTradeMouseButton,
   };

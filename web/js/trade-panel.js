@@ -27,6 +27,7 @@
   var isOpen = false;
   var activeTab = "trade";
   var histPeriod = "week";
+  var rpPeriod = "session", rpExcept = false;   // v269: Replay has its own filters
   var histData = null, histRendered = 0, HIST_CHUNK = 120;
   var lastFeedMsg = 0;
   var watchdog = null;
@@ -155,7 +156,7 @@
     var used = open + dl, inPct = settings.maxMode !== "money", bal = specs ? Number(specs.balance) || 0 : 0;
     var fmt = function (v) { return inPct ? (bal > 0 ? v * 100 / bal : 0).toFixed(2) + "%" : "$" + v.toFixed(2); };
     $("tp-risk-limit").textContent = lim > 0 ? "Remaining " + fmt(Math.max(0, lim - used)) : "Off";
-    $("tp-open-risk").textContent = specs ? "Open risk " + fmt(open) + (dl > 0 ? " · day loss " + fmt(dl) : "") + (specs.unbounded && specs.unbounded.length ? " + no-SL!" : "") : "Open risk —";
+    $("tp-open-risk").textContent = specs ? "Open risk " + fmt(open) + (dl > 0 ? (App.replayActive ? " · session loss " : " · day loss ") + fmt(dl) : "") + (specs.unbounded && specs.unbounded.length ? " + no-SL!" : "") : "Open risk —";
     var pct = lim > 0 ? Math.min(100, used * 100 / lim) : 0;
     var g = $("tp-gauge-fill");
     g.style.width = pct + "%";
@@ -646,7 +647,7 @@
   });
 
   window.onTradeHistory = function (data) {
-    if (!App.replayActive) applyHistory(data); // v119
+    if (!App.replayActive && histSrc === "real") applyHistory(data); // v119
   };
   function applyHistory(data) {
     data = data || {};
@@ -662,7 +663,7 @@
     netEl.className = "num " + (trades.length ? (net >= 0 ? "tp-pos" : "tp-neg") : "");
     $("tp-hist-count").textContent = String(trades.length);
     $("tp-hist-win").textContent = trades.length ? Math.round(wins * 100 / trades.length) + "%" : "—";
-    drawPnl(trades);
+    drawPnl(data.order || trades);   // saved Replay: cumulative in the order practised
     histData = trades; histRendered = 0; lastDay = ""; histList.scrollTop = 0;
     if (!trades.length) {
       drawPnl([]);
@@ -674,10 +675,58 @@
   }
 
   function loadHistory() {
-    if (rt()) { applyHistory(rt().history(histPeriod)); return; } // v119
+    if (rt()) { applyHistory(rt().history(rpPeriod, rpExcept)); return; } // v119
+    if (histSrc === "replay") { loadSaved(); return; }
     if (!histData) histList.innerHTML = '<div class="tp-empty">Loading…</div>';
     call("request_trade_history", histPeriod);
   }
+
+  // History outside Replay: Real (MT5) or the saved Replay accounts
+  var histSrc = "real", svDays = -1, svAcc = null, svReq = 0;
+  function loadSaved() {
+    var a = api(), req = ++svReq;
+    if (!a || !a.replay_view || !App.ReplayTrade) return;
+    var live = function () { return req === svReq && histSrc === "replay" && !rt(); };
+    var failed = function () { if (live()) applyHistory({ error: "Replay history could not be loaded" }); };
+    a.replay_view(svAcc).then(function (d) {
+      if (!live()) return;
+      if (!d) { failed(); return; }
+      var sel = $("tp-sv-acc");
+      sel.textContent = "";
+      d.accounts.forEach(function (x) {
+        var o = document.createElement("option");
+        o.value = x.id;
+        o.textContent = x.name + " ($" + ((Number(x.balance) || 0) + (Number(x.net) || 0)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (x.archived ? ", archived" : "") + ")";
+        sel.appendChild(o);
+      });
+      svAcc = d.selected;
+      sel.value = svAcc || "";
+      sel.disabled = !d.accounts.length;
+      applyHistory(App.ReplayTrade.savedHistory(d.trades, svDays));
+    }, failed);
+  }
+  function syncSource() {
+    var saved = histSrc === "replay";
+    $("tp-hist-src").querySelectorAll(".tp-chip").forEach(function (c) { c.classList.toggle("selected", c.getAttribute("data-src") === histSrc); });
+    $("tp-hist-filters").hidden = saved;
+    $("tp-sv").hidden = !saved;
+  }
+  $("tp-hist-src").addEventListener("click", function (e) {
+    var chip = e.target.closest(".tp-chip");
+    if (!chip || chip.getAttribute("data-src") === histSrc) return;
+    histSrc = chip.getAttribute("data-src");
+    syncSource();
+    histData = null; applyHistory({}); histData = null;   // never show one source's rows under the other
+    loadHistory();
+  });
+  $("tp-sv-acc").addEventListener("change", function () { svAcc = this.value; loadSaved(); });
+  $("tp-sv-filters").addEventListener("click", function (e) {
+    var chip = e.target.closest(".tp-chip");
+    if (!chip) return;
+    this.querySelectorAll(".tp-chip").forEach(function (c) { c.classList.toggle("selected", c === chip); });
+    svDays = Number(chip.getAttribute("data-days"));
+    loadSaved();
+  });
 
   $("tp-hist-filters").addEventListener("click", function (e) {
     var chip = e.target.closest(".tp-chip");
@@ -687,6 +736,22 @@
     histData = null;
     loadHistory();
   });
+
+  // v269: Replay History filters
+  var exceptBox = $("tp-rp-except");
+  function syncReplayFilters() {
+    $("tp-rp-hist-filters").querySelectorAll(".tp-chip").forEach(function (c) { c.classList.toggle("selected", c.getAttribute("data-period") === rpPeriod); });
+    exceptBox.checked = rpExcept;
+    exceptBox.disabled = rpPeriod === "session";
+    exceptBox.parentNode.classList.toggle("tp-off", exceptBox.disabled);
+  }
+  function refilter() { syncReplayFilters(); histData = null; loadHistory(); }
+  $("tp-rp-hist-filters").addEventListener("click", function (e) {
+    var chip = e.target.closest(".tp-chip");
+    if (chip) { rpPeriod = chip.getAttribute("data-period"); refilter(); }
+  });
+  exceptBox.addEventListener("change", function () { rpExcept = exceptBox.checked; refilter(); });
+  function replayMode() { rpPeriod = "session"; rpExcept = false; refilter(); }   // also removes real history rows
 
   // ---- Tabs + small UI-only controls (risk logic comes later) -------------
   panel.querySelectorAll(".tp-tab").forEach(function (tab) {
@@ -766,6 +831,14 @@
     var c = e.target.closest(".tp-chip"); if (!c) return;
     settings.maxBasis = c.getAttribute("data-b"); syncBasis(); saveSettings(); refreshSummary();
   });
+  // v269: the same switch is "Session DrawDown" while in Replay
+  var ddChip = basisRow.querySelector('[data-b="day"]'), ddHint = basisRow.parentNode.querySelector(".tp-hint");
+  var ddLive = [ddChip.textContent, ddChip.title, ddHint.textContent];
+  function ddLabels(replay) {
+    var t = replay ? ["Session DrawDown", "Open risk + this Replay session's realized loss",
+      ddLive[2].replace("Daily DrawDown: + today's realized loss", "Session DrawDown: + this session's realized loss")] : ddLive;
+    ddChip.textContent = t[0]; ddChip.title = t[1]; ddHint.textContent = t[2];
+  }
   var chipRow = $("tp-chip-row");
   if (!(Number(settings.rr) >= 1)) settings.rr = 2;   // v121: "Off" removed
   chipRow.querySelectorAll(".tp-chip").forEach(function (x) { x.classList.toggle("selected", Number(x.getAttribute("data-rr")) === Number(settings.rr)); });
@@ -829,6 +902,8 @@
     saveNow: saveSettingsNow, // v126
     isOpen: function () { return isOpen; },
     feed: { specs: applySpecs, positions: applyPositions, history: applyHistory },
+    replayMode: replayMode, // v269
+    ddLabels: ddLabels, // v269
     refreshHistory: function () { if (isOpen && activeTab === "history") loadHistory(); },
     reset: function () { specs = null; histData = null; applyPositions([]); refreshSummary(); setFeed(); if (isOpen && activeTab === "history") loadHistory(); },
   };

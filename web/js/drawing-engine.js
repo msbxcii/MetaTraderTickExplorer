@@ -620,6 +620,8 @@
     var toBroker = App.Tz ? App.Tz.toBroker : function (t) { return t; };
     var gapMax = App.VirtualTf ? App.VirtualTf.gapMax(tf) : Math.max(tf * 2, 3600);   // v249
     var d0 = Math.floor(toUser(tMin) / 86400) - 1, d1 = Math.floor(toUser(tMax) / 86400) + 1;
+    // v265: Replay + Range: future times are only estimated here, so a session not yet reached by the playhead is skipped
+    var head = App.replayActive && App.VirtualTf && App.VirtualTf.isRange(tf) && App.ReplayBar ? App.ReplayBar.getReplayPointTime() : null;
 
     // Time -> logical like boxes do; a time inside a market-closed gap
     // snaps to the joint between the two candles around it. Clamped to the
@@ -649,7 +651,7 @@
         } else {
           t0 = toBroker(d * 86400 + x.s * 60); t1 = toBroker(d * 86400 + x.s * 60 + len);
         }
-        if (t1 < tMin || t0 > tMax) continue;
+        if (t1 < tMin || t0 > tMax || (head !== null && t0 > head)) continue;   // v265
         var la = edge(t0), lb = edge(t1);
         if (la === null || lb === null || lb <= la) continue;
         var xa = C.logicalToX(la), xb = C.logicalToX(lb);

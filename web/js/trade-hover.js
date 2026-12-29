@@ -94,13 +94,14 @@
     killLines(v);
     var fg = "#ffffff";
     var tags = (cur.t.open ? [cur.t.ep] : [cur.t.ep, cur.t.xp]).map(function (p) { return [p, c]; });
+    if (cur.t.rr) tags[1].push(cur.t.rr);   // reward in R: tag beside the Close price label (same look as the live "TP 2R")
     if (cur.t.sl) tags.push([cur.t.sl, getComputedStyle(document.body).getPropertyValue("--down").trim() || "#e5484d"]);   // v258
     tags.forEach(function (tag) {
-      var price = tag[0], col = tag[1];
+      var price = tag[0], col = tag[1], title = tag[2] || "";
       try {
         v.lines.push([v.p.series, v.p.series.createPriceLine({
           price: price, color: col, lineVisible: false, lineWidth: 1, lineStyle: 0,
-          axisLabelVisible: true, axisLabelColor: col, axisLabelTextColor: fg, title: "",
+          axisLabelVisible: true, axisLabelColor: col, axisLabelTextColor: fg, title: title,
         })]);
       } catch (e) { /* ignore */ }
     });
@@ -180,10 +181,6 @@
       ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(x2, y2, 4, 0, 7); ctx.fill();
       ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.stroke();
     }
-    if (t.rr) {   // v258: reward in R; long = above the top-left corner, short = below the bottom-left one (InterTab = fixed digit width)
-      ctx.font = "12px " + App.FONT_FAMILY; ctx.textAlign = "left"; ctx.textBaseline = t.buy ? "bottom" : "top";
-      ctx.fillStyle = c; ctx.fillText(t.rr, L + 2, t.buy ? T - 6 : Math.max(B, T + 1) + 6);
-    }
     ctx.restore();
     // time axis labels (price labels are the native price lines above)
     ctx.font = "12px " + App.FONT_FAMILY;
@@ -219,7 +216,7 @@
       c.buy = sl0 < c.ep;
       var gain = (c.xp - c.ep) * (c.buy ? 1 : -1);
       if (!(gain < 0 && Math.abs(c.xp - sl0) <= risk * 0.05)) c.sl = sl0;
-      if (gain > 0 && cur.net >= 0) c.rr = (gain / risk).toFixed(2) + "R";
+      if (gain > 0 && cur.net >= 0) c.rr = Number((gain / risk).toFixed(2)) + "R";
     }
     curId++;
     views.forEach(function (v) { v.sig = ""; });

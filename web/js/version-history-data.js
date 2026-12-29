@@ -3,6 +3,62 @@
 // The Persian bullet list may be shorter than the English one (some lines are merged).
 window.VERSION_HISTORY = [
   {
+    v: "6.3.0",
+    updates: [
+      { t: "Add saved accounts to Replay Trading", b: [
+        "Several practice accounts can now be created in Replay, and each one can be selected, renamed, archived or deleted",
+        "The settings and closed trade results of every account are saved to disk, separately for each broker server",
+        "Open positions and pending orders are not saved",
+        "The Reset button no longer erases anything; the current account is archived and a new one with the same settings is created",
+        "An archived account cannot be traded until it is restored",
+        "The start balance of an account cannot be changed after its first result is recorded",
+      ], fa: { t: "افزودن حساب‌های ماندگار در Replay Trading", b: [
+        "اکنون میتوان در Replay چند حساب تمرینی ساخت و آن‌ها را انتخاب ، تغییر نام ، آرشیو یا حذف کرد",
+        "تنظیمات و نتایج معاملات بسته شده هر حساب روی دیسک ذخیره می‌شود و برای هر سرور بروکر جداگانه است",
+        "پوزیشن‌های باز و سفارش‌های Pending ذخیره نمی‌شوند",
+        "دکمه Reset اکنون چیزی را پاک نمی‌کند ؛ حساب فعلی آرشیو شده و حساب جدیدی با همان تنظیمات ساخته می‌شود",
+        "حساب آرشیو شده تا زمان Restore قابل معامله نیست",
+        "پس از ثبت اولین نتیجه ، موجودی اولیه حساب قابل تغییر نیست",
+      ] } },
+      { t: "Improve the Replay trade History", b: [
+        "In Replay, the filters Current session, Last week, Last month, Last 3 months and All were added, with an Except current session option",
+        "Outside Replay, the History tab can switch between Real and Replay trades and show the results of each account",
+        "Every partial close is recorded immediately",
+        "In Replay, the Daily DrawDown limit is now Session DrawDown and counts only the loss of the current session",
+      ], fa: { t: "بهبود History معاملات Replay", b: [
+        "در حالت Replay فیلترهای Current session ، Last week ، Last month ، Last 3 months و All اضافه شد ، همراه با گزینه Except current session",
+        "خارج از Replay نیز میتوان در تب History بین معاملات Real و Replay جابجا شد و نتایج هر حساب را دید",
+        "هر بستن بخشی از حجم (Partial Close) بلافاصله ثبت می‌شود",
+        "در Replay ، محدودیت Daily DrawDown به Session DrawDown تغییر کرد و فقط ضرر همان سشن را حساب می‌کند",
+      ] } },
+      { t: "Fill the Trade Template automatically in the Journal", b: [
+        "A Click Here tag was added to the Trade Template; click it and then an Entry Point to link the trade to the template",
+        "After the trade is closed, the empty Direction, Result and Reward fields are filled automatically",
+        "The TP Point and SL Point tags were removed, and only Entry Point remains",
+      ], fa: { t: "تکمیل خودکار Trade Template در ژورنال", b: [
+        "در Trade Template یک تگ Click Here اضافه شد ؛ با کلیک روی آن و سپس روی Entry Point ، معامله به Trade Template متصل می‌شود",
+        "پس از بسته شدن معامله ، مقادیر خالی «جهت» ، «نتیجه» و «ریوارد» به صورت خودکار پر می‌شوند",
+        "تگ‌های TP Point و SL Point حذف شدند و فقط Entry Point باقی مانده است",
+      ] } },
+      { t: "Improve the Journal lines and the writing hints", b: [
+        "Alt+J hides or shows the Journal lines in the writing view",
+        "A Journal line is moved only in the writing view, by dragging the circle at its top; dragging the body of the line pans the chart",
+        "An empty journal shows a short guide for @, / and right click",
+      ], fa: { t: "بهبود خطوط ژورنال و راهنمای نوشتن", b: [
+        "با Alt+J میتوان خطوط ژورنال را در نمای نوشتن مخفی یا آشکار کرد",
+        "جابجایی خط ژورنال فقط در نمای نوشتن و با کشیدن دایره بالای آن انجام می‌شود ؛ کشیدن بدنه خط ، چارت را جابجا می‌کند",
+        "در ژورنال خالی ، راهنمای کوتاهی برای @ ، / و کلیک راست نمایش داده می‌شود",
+      ] } },
+      { t: "Fixes", b: [
+        "When the symbol is changed in Replay, the profit and loss of open trades are now calculated with the specifications of their own symbol",
+        "In Replay on the Range timeframe, sessions that have not been reached yet are no longer drawn",
+      ], fa: { t: "رفع اشکال", b: [
+        "با تغییر نماد در Replay ، سود و ضرر معاملات باز اکنون با مشخصات نماد خودشان محاسبه می‌شود",
+        "در Replay روی تایم‌فریم Range ، سشن‌هایی که هنوز به آن‌ها نرسیده‌اید دیگر رسم نمی‌شوند",
+      ] } },
+    ],
+  },
+  {
     v: "6.2.1",
     updates: [
       { t: "Add an average mode to the Range candle size", b: [

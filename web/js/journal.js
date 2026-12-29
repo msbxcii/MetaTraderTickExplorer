@@ -178,6 +178,7 @@
   }
   function exit() {
     if (!App.journalMode) return;
+    linesHidden = false; lineClick = null;   // v266
     xyCancel(); jpEnd(); closePick(); flush(); ed.removeAttribute("data-j"); clearInterval(pollTimer); pollTimer = null; tradeOn = false; tradesCb.checked = false; entMemo = null;   // v193
     toCursor(); resetSelection(); ptLinesClear();
     App.drawObjects = App.journalStash; App.journalStash = null; App.journalMode = false;
@@ -226,7 +227,7 @@
   var SYM_CR = '<span class="jn-cr">' + CH + "</span>";
   function mineHtml() {
     var okTz = tzOk(), cs = symbolNow(), ck = cs.toLowerCase(), key = "m|" + ck, op = openKey === null || openKey === key,
-        h = '<div class="jn-row jn-fold jn-sym' + (op ? " openf" : "") + '" data-m="' + esc(ck) + '">' + SYM_CR + '<span class="jn-name">' + esc(cs || "Symbol") + "</span></div>";
+        h = !sorted().length ? "" : '<div class="jn-row jn-fold jn-sym' + (op ? " openf" : "") + '" data-m="' + esc(ck) + '">' + SYM_CR + '<span class="jn-name">' + esc(cs || "Symbol") + "</span></div>";
     if (op) sorted().forEach(function (j) {
       h += '<div class="jn-row jn-in jn-tm' + (j.id === armedId ? " armed" : "") + (j.id === curId ? " jn-act" : "") + (j.id === backId ? " jn-back" : "") + '" data-j="' + j.id + '"><span class="jn-name">' + fmt(j.ts) +
         '</span><button class="jn-rb jn-sh' + (okTz ? "" : " dis") + '" title="' + (okTz ? "Share this journal (saves it as a file and shows it in File Explorer)" : "Turn on Enable Local Timezone to share journals") + '">' + SHARE_SVG + "</button>" + delBtns() + "</div>";
@@ -335,6 +336,7 @@
   function select(id, jump) {
     xyCancel(); jpEnd(); closePick(); syncHtml();
     var j = findJ(id), was = cur(), wasRead = panel.classList.contains("reading");   // v140: own (number) or imported (string key)
+    if (!j || !wasRead) linesHidden = false;   // v266
     if (j && !was) savedScroll = treeEl.scrollTop;   // v173: list scroll when a journal opens
     backId = !j && was && wasRead ? was.id : null;
     curId = j ? j.id : null;
@@ -444,7 +446,7 @@
     i.onclick = function (e) { e.stopPropagation(); };
   }
   // v138 Update 1: "+" arms placement - the crosshair snaps to candles like the Vertical Line tool; a click creates the journal there.
-  function idleHint() { var j = cur(); if (!j) return (sect === "imp" ? (SH && SH.list ? SH.list.filter(function (e) { return e.author === who; }).length : 0) : journals.length) + " journals \u00b7 Select one to read it"; return j ? (j.ro ? "Read-only copy. Use \u201cSave as mine\u201d to get an editable journal." : "Press @ to tag objects and choose one from the list.") : ""; }
+  function idleHint() { var j = cur(); if (!j) return (sect === "imp" ? (SH && SH.list ? SH.list.filter(function (e) { return e.author === who; }).length : 0) : journals.length) + " journals \u00b7 Select one to read it"; return j ? (j.ro ? "Read-only copy. Use \u201cSave as mine\u201d to get an editable journal." : "") : ""; }
   function setMag(s, m) {
     var el = s.container; if (!el || (!m && !el._jmag)) return;
     el._jmag = !!m; el._magnet = m; if (el._fcRefresh) el._fcRefresh();
@@ -520,7 +522,6 @@
   // v138: "TR:<id>" = entry point, "TX:<id>" = close point (TP / SL by the result) of the same trade.
   var isTR = function (n) { return !!n && (n.indexOf("TR:") === 0 || n.indexOf("TX:") === 0); };
   var isTX = function (n) { return !!n && n.indexOf("TX:") === 0; };
-  function closeLabel(t, i) { return (t.net >= 0 ? "TP" : "SL") + " Point" + (i >= 0 ? " " + i : ""); }
   function trIdx(id) { var j = cur(); if (j) for (var i = 0; i < j.tr.length; i++) if (j.tr[i].id === id) return i; return -1; }
   function norm(t) {
     var id = t.position_id != null ? t.position_id : t.time_open + "_" + t.price_open, op = !t.time_close;   // v138: no close time = still open
@@ -555,13 +556,15 @@
   function setTag(t, key, label) { t.setAttribute("data-n", key); t.querySelector(".jtn").textContent = label; }
   function newTag(key, label) { var tmp = document.createElement("div"); tmp.innerHTML = tagH(key); var t = tmp.firstChild; t.querySelector(".jtn").textContent = label; return t; }
   function labelOf(key) {
+    if (key === "TR?") return "Click Here";
     if (isXY(key)) return xyText(key);
-    if (isTR(key)) { var ti = trIdx(key.slice(3)); return ti < 0 ? null : isTX(key) ? closeLabel(cur().tr[ti], ti) : "Entry Point " + ti; }
+    if (isTR(key)) { var ti = trIdx(key.slice(3)); return ti < 0 ? null : "Entry Point " + ti; }
     var o = objById(+key.slice(2)); return o ? o.name : null;
   }
   function refreshTags() {
     Array.prototype.forEach.call(ed.querySelectorAll(".jtg"), function (t) {
       var k = t.getAttribute("data-n"); if (k === "XY?") return;
+      if (isTX(k)) { k = "TR:" + k.slice(3); t.setAttribute("data-n", k); }
       var l = labelOf(k);
       if (l === null) { t.remove(); return; }
       var n = t.querySelector(".jtn"); if (n.textContent !== l) n.textContent = l;
@@ -616,7 +619,7 @@
     var j = cur();
     ed.contentEditable = j && !j.ro ? "true" : "false";
     ed.classList.toggle("ro", !!(j && j.ro)); panel.classList.toggle("jn-ro", !!(j && j.ro)); roFoot.style.display = j && j.ro ? "flex" : "none"; roVer.textContent = j && j.ro && j.ver ? "v" + j.ver : "";   // v140 / v140: Read-only + version + Save as mine sit under the text
-    ed.setAttribute("data-ph", j ? "Write your journal…" : "No journal selected. Click + to create a new journal, or pick one from the list.");
+    ed.setAttribute("data-ph", j ? "write your journal...\n@\t: tag objects\n/\t: insert block\nRight click\t: format text" : "No journal selected. Click + to create a new journal, or pick one from the list.");
     if (j && !j.ro) timeEl.setAttribute("title", "Double-click to edit"); else timeEl.removeAttribute("title");
     if (!timeEl.querySelector("input")) timeEl.textContent = j ? fmt(j.ts) : "Date - Time";
     wdEl.textContent = j ? weekday(j.ts) : "Day of the week";
@@ -776,7 +779,6 @@
   function trCells(t, i, k) {   // k: number of an untagged trade among those of the same side
     var pre = i >= 0 ? String(i) : t.type === 0 ? "Buy" : "Sell", end = k > 1 ? " " + k : "";   // v182: short name (no date / time)
     var c = [{ n: "TR:" + t.id, label: i >= 0 ? "Entry Point " + i : "Entry Point", b: pre + " Entry" + end }];
-    if (!t.open) c.push({ n: "TX:" + t.id, label: closeLabel(t, i), b: pre + (t.net >= 0 ? " TP" : " SL") + end });
     return c;
   }
   function pkCats(j) {
@@ -880,7 +882,7 @@
       var t = pk.tag, old = t.getAttribute("data-n");
       if (n === "Point") { closePick(); xyStart(t, old); return; }
       if (n.indexOf("new:") === 0) { closePick(); drawStart(t, n.slice(4), old); return; }
-      setTag(t, n, labelOf(n)); closePick(); saveText(); afterTag(t); return;
+      setTag(t, n, labelOf(n)); closePick(); saveText(); afterTag(t); if (isTR(n)) fillTpl(); return;
     }
     JE.checkpoint();
     var node = pk.node, r = document.createRange();
@@ -890,7 +892,7 @@
     closePick();
     if (n === "Point") { JE.caretAfter(tag); JE.touch(); xyStart(tag, null); return; }
     if (n.indexOf("new:") === 0) { JE.caretAfter(tag); JE.touch(); drawStart(tag, n.slice(4), null); return; }
-    JE.caretAfter(tag); JE.touch(); saveText();
+    JE.caretAfter(tag); JE.touch(); saveText(); if (isTR(n)) fillTpl();
   }
   ed.addEventListener("input", function (e) {
     saveText();
@@ -943,6 +945,7 @@
     var x = e.target.closest(".jtx"), g = e.target.closest(".jtg");
     if (cp) { e.preventDefault(); xyCancel(); return; }
     if (x) { delTag(g); return; }
+    if (g && g.getAttribute("data-n") === "TR?") { tradePickStart(g); return; }
     if (g) return;   // v214: a click on a tag does nothing (drag moves it, see journal-editor.js)
     closePick();
   });
@@ -991,6 +994,31 @@
     setHint("Click a point on the chart (kept within the candle High–Low). Esc cancels.");
     toCursor(); saveText(); syncTools(); crossAt();
   }
+  function tradePickStart(t) {   // template "Click Here": wait for a click on a trade's entry point
+    closePick(); jpEnd(); toCursor();
+    cp = { t: t, old: "TR?", tool: null, trade: true };
+    t.querySelector(".jtn").textContent = "Select a trade";
+    setHint(idleHint());   // v268: no help panel while picking a trade
+  }
+  // Fills the empty Direction / Result / Reward lines of every template whose tagged trade is closed.
+  function fillTpl() {
+    var j = cur(); if (!j || j.ro || ed.getAttribute("data-j") !== String(curId)) return;
+    var HEAD = /^\s*(معامله|Trade) *[0-9۰-۹]+ *:/, ch = false;
+    Array.prototype.forEach.call(ed.children, function (h) {
+      var g = HEAD.test(h.textContent) && h.querySelector('.jtg[data-n^="TR:"]'); if (!g) return;
+      var t = j.tr[trIdx(g.getAttribute("data-n").slice(3))]; if (!t || t.open) return;
+      var fa = /معامله/.test(h.textContent), buy = t.type === 0, risk = Math.abs(t.price_open - (t.sl0 || 0)),
+          gain = buy ? t.price_close - t.price_open : t.price_open - t.price_close,
+          rr = t.sl0 > 0 && risk > 0 && gain > 0 && t.net >= 0 ? String(+(gain / risk).toFixed(2)) : "",   // same rule as the R label on the chart
+          val = fa ? { "جهت :": buy ? "خرید" : "فروش", "نتیجه :": t.net >= 0 ? "موفق" : "شکست", "ریوارد :": rr }
+                   : { "Direction:": buy ? "Buy" : "Sell", "Result:": t.net >= 0 ? "Win" : "Loss", "Reward:": rr };
+      for (var l = h.nextElementSibling; l && !HEAD.test(l.textContent); l = l.nextElementSibling) {
+        var k = l.textContent.replace(/\u200b/g, "").trim();
+        if (val[k]) { l.appendChild(document.createTextNode((/\s$/.test(l.textContent) ? "" : " ") + val[k])); ch = true; }
+      }
+    });
+    if (ch) { JE.touch(); saveText(); }
+  }
   // v138: toolbar Point arms a one-shot pick (like the other tools); the click adds a Point tag at the caret. Click again = cancel.
   function pointFromTool() {
     if (cp && !cp.tool) { xyCancel(); return; }
@@ -1017,7 +1045,7 @@
   }
   // Journal A: the tools are the header toolbar's own buttons (same place, not dimmed). Only the Point button needs its "picking" look here.
   function syncTools() {
-    var pp = !!(cp && !cp.tool), tb = document.getElementById("draw-toolbar");   // Point tool is "on" while a point is being picked
+    var pp = !!(cp && !cp.tool && !cp.trade), tb = document.getElementById("draw-toolbar");   // Point tool is "on" while a point is being picked
     if (!tb) return;
     Array.prototype.forEach.call(tb.querySelectorAll("[data-tool]"), function (b) {
       var k = b.getAttribute("data-tool");
@@ -1054,6 +1082,33 @@
     return { w: Math.max(0, cw - pw), h: Math.max(0, ch - th) };
   }
   function stop(e) { e.preventDefault(); e.stopImmediatePropagation(); }
+  // v266: in the writing view lines move by their top circle only and can be hidden (shortcut, not remembered)
+  var linesHidden = false, lineClick = null;
+  function reading() { return panel.classList.contains("reading"); }
+  function lineHit(h) {   // -> { j, dot } or null; the circle wins over a line body
+    if (linesHidden) return null;
+    var LL = lineList(), body = null, dot = null, bd = 8;
+    for (var i = 0; i < LL.length; i++) {
+      var x = snapX(h.s, LL[i].ts); if (x === null) continue;
+      var d = Math.sqrt((x - h.x) * (x - h.x) + (12 - h.y) * (12 - h.y));
+      if (d <= bd) { bd = d; dot = LL[i]; }
+      if (!body && Math.abs(x - h.x) <= 6) body = LL[i];
+    }
+    return dot ? { j: dot, dot: true } : body ? { j: body, dot: false } : null;
+  }
+  function toggleLines() {
+    if (!App.journalMode || !reading()) return false;
+    linesHidden = !linesHidden;
+    if (drag) { drag = null; scheduleSave(); }
+    lineClick = null; hoverJ = null; document.body.classList.remove("jnh"); render();
+    return true;
+  }
+  // v266: the shortcut also works while typing in the journal text
+  document.addEventListener("keydown", function (e) {
+    var K = App.KeyboardShortcuts;
+    if (!App.journalMode || pk || !ed.contains(e.target) || !K || !K.is || !K.is("journalLines", e)) return;
+    if (e.repeat || toggleLines()) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
   function lineX(s, ts) {
     var C = s.C, lg = C.timeToLogical(ts);
     if (lg === null || lg === undefined) return null;
@@ -1102,7 +1157,7 @@
     entMemo = { t: nw, j: curId, v: out };
     return out;
   }
-  function storedClosed() { entMemo = null; refreshTags(); renderChips(); scheduleSave(); render(); }
+  function storedClosed() { entMemo = null; refreshTags(); fillTpl(); renderChips(); scheduleSave(); render(); }
   function trHit(h) {   // nearest entry dot (or tagged close ring) within 8px
     var l = entries(), best = null, bd = 8;
     function chk(q, key) {
@@ -1112,7 +1167,6 @@
     }
     for (var i = 0; i < l.length; i++) {
       chk(trXY(h.s, l[i]), "TR:" + l[i].id);
-      if (!l[i].open && txSet[l[i].id]) chk(trXY(h.s, l[i], true), "TX:" + l[i].id);
     }
     return best;
   }
@@ -1144,22 +1198,21 @@
     if (!App.journalMode || e.button !== 0) return;
     var h = surfaceAt(e); if (!h) return;
     if (jp || (cp && !cp.tool)) { stop(e); return; }   // placing a journal / picking a Point: the click must not pan / select
+    lineClick = null;   // v266
     var C = h.s.C, lg = C.xToLogical(h.x);
     if (lg !== null && lg !== undefined) { var t = C.logicalToTime(lg); if (t) lastClickTime = t; }
     if ((App.currentTool || "cursor") !== "cursor" || App.pendingObject) return;
     var pk0 = ptHit(h);   // v138: Point first (drag), then any rect / trend / fib hit, then the journal line
     if (pk0) { stop(e); closePick(); if (!ro()) dragP = { s: h.s, key: pk0 }; setFlash(pk0); return; }
-    var LL = lineList();   // v140: own journals' lines, or the imported ones (by the list the user is in)
-    for (var i = 0; i < LL.length; i++) {
-      var x = snapX(h.s, LL[i].ts);
-      if (x !== null && Math.abs(x - h.x) <= 6) {
-        if (App.DrawingEngine.solidHit(h.s, h.x, h.y)) return;
-        stop(e);
-        if (curId !== LL[i].id) select(LL[i].id, false);
-        if (!LL[i].ro) drag = { s: h.s, j: LL[i] };
-        document.body.classList.add("jnh"); return;
-      }
+    var lh = lineHit(h); if (!lh || App.DrawingEngine.solidHit(h.s, h.x, h.y)) return;
+    if (!reading() || !lh.dot) {   // v266/v267: list view (line + circle) and line body = no drag; the chart pans, a plain click opens that journal
+      if (curId !== lh.j.id) lineClick = { id: lh.j.id, x: e.clientX, y: e.clientY };
+      return;
     }
+    stop(e);
+    if (curId !== lh.j.id) select(lh.j.id, false);
+    if (!lh.j.ro) drag = { s: h.s, j: lh.j };
+    document.body.classList.add("jnh");
   }, true);
   document.addEventListener("click", function (e) {
     if (!App.journalMode) return;
@@ -1167,13 +1220,17 @@
       var hj = surfaceAt(e); if (!hj) return;
       stop(e);
       var c = candleAt(hj); if (!c) return;
-      jpEnd();
+      jpEnd(); linesHidden = false;   // v266: the new line must be seen
       var nj = newJournal(c.time, [], true); openKey = null; select(nj.id, false); scheduleSave(); ed.focus();
       return;
     }
     if (!cp || cp.tool) return;
     var h = surfaceAt(e); if (!h) return;
     stop(e);
+    if (cp.trade) {
+      var key0 = trHit(h), tg = cp.t; if (!key0 || !regTr(key0)) return;   // keep waiting until an entry point is clicked
+      setTag(tg, key0, labelOf(key0)); xyEnd(); JE.touch(); saveText(); fillTpl(); render(); return;
+    }
     var sp = snapPoint(h); if (!sp) return;
     var t = cp.t, old = cp.old, num = isXY(old) ? old.split(":")[3] : xyNext();
     var key = mkKey(sp.ts, sp.price, num, isXY(old) ? (old.split(":")[4] || 0) : App.nextObjectId++);   // v138: unique seq
@@ -1190,6 +1247,7 @@
   document.addEventListener("mouseup", function (e) {
     if ((jp || (cp && !cp.tool)) && App.journalMode && surfaceAt(e)) stop(e);
     if (drag) { drag = null; scheduleSave(); }
+    if (lineClick) { var lc = lineClick; lineClick = null; if (App.journalMode && Math.abs(e.clientX - lc.x) < 4 && Math.abs(e.clientY - lc.y) < 4) select(lc.id, false); }   // v266
     if (dragP) { var dp = dragP; dragP = null; setFlash(null); hoverP = null; saveText(); if (dp.moved) refinePt(dp.key, dp.s.getTf(), dp.price, dp.c, dp.s.getCandles && dp.s.getCandles()); }
   }, true);
   document.addEventListener("mousemove", function (e) {
@@ -1223,7 +1281,7 @@
       if (!jv || jv.s !== h.s || jv.ts !== cj.time) { jv = { s: h.s, ts: cj.time }; render(); }
       return;
     }
-    if (cp && !cp.tool) {   // v138 Updates 1/3: crosshair snapped to candles (+ Point preview ring)
+    if (cp && !cp.tool && !cp.trade) {   // v138 Updates 1/3: crosshair snapped to candles (+ Point preview ring)
       if (!h) { if (pv) { pv = null; render(); } return; }
       var el = h.s.container; if (!el) return;
       var sp = snapPoint(h); if (!sp) return;
@@ -1236,7 +1294,10 @@
     var hp = null;
     if (h && !cp && (App.currentTool || "cursor") === "cursor") {
       hp = ptHit(h) || trHit(h);
-      if (!hp) { var LM = lineList(); for (var i = 0; i < LM.length; i++) { var x = snapX(h.s, LM[i].ts); if (x !== null && Math.abs(x - h.x) <= 6) { if (!App.DrawingEngine.solidHit(h.s, h.x, h.y)) hj = LM[i].id; break; } } }
+      if (!hp) {   // v266: in the writing view the open journal reacts on its circle only
+        var mh = lineHit(h);
+        if (mh && (!reading() || mh.dot || mh.j.id !== curId) && !App.DrawingEngine.solidHit(h.s, h.x, h.y)) hj = mh.j.id;
+      }
     }
     if (hp !== hoverP) { hoverP = hp; setFlash(hp); }   // v138: hovering a Point highlights it + crosshair labels
     if (hj !== hoverJ) { hoverJ = hj; document.body.classList.toggle("jnh", !!hj); render(); }   // v138: hand cursor over a journal line
@@ -1935,7 +1996,7 @@
         ctx.stroke(); ctx.fillStyle = gold; ctx.beginPath(); ctx.arc(vx, 12, 5, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       }
     }
-    lineList().forEach(function (j) {   // v140: own or imported lines (see lineList)
+    (linesHidden ? [] : lineList()).forEach(function (j) {   // v140: own or imported lines (see lineList); v266: can be hidden
       var x = snapX(s, j.ts); if (x === null || x < -2 || x > w + 2) return;
       var on = j.id === curId, hv = j.id === hoverJ || (drag && drag.j === j), g = App.VGap ? App.VGap(s, x) : null;
       ctx.save(); ctx.strokeStyle = gold; ctx.globalAlpha = on ? 0.95 : (hv ? 0.85 : 0.42); ctx.lineWidth = on || hv ? 1.6 : 1;
@@ -2062,6 +2123,6 @@
     flashObjectId: function () { return flashKey && flashKey.indexOf("O:") === 0 ? +flashKey.slice(2) : null; },
     boxSelect: boxSelect, clearPtSel: clearPtSel, delSelPts: delSelPts,
     blink: blink, paintBelow: paintBelow, paintAbove: paintAbove, paintAxis: paintAxis,
-    enter: enter, exit: exit
+    enter: enter, exit: exit, toggleLines: toggleLines   // v266
   };
 })();
