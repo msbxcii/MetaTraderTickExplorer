@@ -30,6 +30,15 @@ window.VERSION_HISTORY = [
       ], fa: { t: "رفع اشکال", b: [
         "پنجره Database Upgrade دیگر به دلیل خطاهای اعشاری بسیار ریز در قیمت با شکست مواجه نمی‌شود",
       ] } },
+      { t: "Note for EURUSD users", b: [
+        "Just keep the app on EURUSD for 3 to 5 minutes; its database shrinks automatically",
+        "The result appears in the log; (continuing) means it is still running",
+        "Log example: Compaction: 1,419 block(s), file 443.6 MB -> 252.1 MB (on disk 252.1 MB), 8.94s of work",
+      ], fa: { t: "نکته برای کاربران EURUSD", b: [
+        "کافی است برنامه ۳ الی ۵ دقیقه روی نماد EURUSD بماند تا حجم دیتابیس آن خودکار کم شود",
+        "نتیجه در لاگ دیده می‌شود ؛ عبارت continuing یعنی کار هنوز ادامه دارد",
+        "نمونه لاگ : Compaction: 1,419 block(s), file 443.6 MB -> 252.1 MB (on disk 252.1 MB), 8.94s of work",
+      ] } },
     ],
   },
   {
