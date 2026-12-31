@@ -180,6 +180,18 @@ def is_representable(p, digits) -> bool:
     return float(round(x)) / scale == p
 
 
+# v271: a price a few ULP away from its d-digit value is float noise
+# (1.1042399999999999 for 1.10424), not extra precision.
+NOISE_ULPS = 4
+
+
+def denoise(price, digits):
+    """``price`` without float noise; unchanged if it really has more decimals."""
+    scale = float(10 ** digits)
+    back = round(price * scale) / scale
+    return back if abs(back - price) <= NOISE_ULPS * math.ulp(price) else price  # v271-d: math.ulp
+
+
 def _representable_mask(arr: np.ndarray, d: int) -> np.ndarray:
     scale = float(10 ** d)
     with np.errstate(all="ignore"):
@@ -187,7 +199,7 @@ def _representable_mask(arr: np.ndarray, d: int) -> np.ndarray:
         ok = np.isfinite(arr) & np.isfinite(x) & (np.abs(x) < _MAX_SCALED)
         xs = np.where(ok, x, 0.0)
         back = np.rint(xs) / scale
-        ok &= (back == arr)
+        ok &= np.abs(back - arr) <= NOISE_ULPS * np.spacing(np.abs(np.where(ok, arr, 0.0)))
     return ok
 
 
@@ -200,7 +212,7 @@ def scale_price(prices, digits) -> np.ndarray:
     if not bool(ok.all()):
         bad = int(np.flatnonzero(~ok.reshape(-1))[0])
         raise NotRepresentable(
-            f"price {arr.reshape(-1)[bad]!r} is not exactly representable with {d} digits"
+            f"price {float(arr.reshape(-1)[bad])!r} is not exactly representable with {d} digits"
         )
     return np.rint(arr * float(10 ** d)).astype(np.int64)
 

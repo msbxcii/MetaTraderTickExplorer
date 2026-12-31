@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """v223: prove that a migrated (compressed) database holds exactly the same
-data as the old file. Every comparison is exact ``==``. Both files are opened
+data as the old file. Every comparison is exact ``==`` (v271: after float
+noise of a few ULP is removed from the hot prices of both files). Both files are opened
 read-only.
 
 Command line:  python src/verify_migration.py OLD_DB NEW_DB [--up-to-old-end]
@@ -16,6 +17,7 @@ import sqlite3
 import sys
 from datetime import datetime, timezone
 
+import block_codec as bc
 import candle_blocks as cb
 import candle_cache
 from db_probe import hide_wal_sidecars  # v230
@@ -34,6 +36,17 @@ def open_readonly(path):
     return conn
 
 
+def _hide_noise(conn, digits):
+    """v271: TEMP views shadow the candle tables, so every query on ``conn`` reads
+    the prices without float noise. The files themselves are not touched."""
+    conn.create_function("denoise", 1, lambda x: bc.denoise(x, digits), deterministic=True)
+    for tf in cb.BLOCK_TIMEFRAMES:
+        t = cb.TF_TABLES[tf]
+        conn.execute(f"CREATE TEMP VIEW {t} AS SELECT bucket_start_ms, denoise(open) AS open, "
+                     f"denoise(high) AS high, denoise(low) AS low, denoise(close) AS close, "
+                     f"tick_count FROM main.{t}")
+
+
 class VerifyError(RuntimeError):
     pass
 
@@ -43,7 +56,22 @@ def _check(cond, what):
         raise VerifyError(what)
 
 
-def _check_forming_tail(new, tf, old_row):
+def _same(a, b, digits):
+    """v271-d: exact ==; only values that differ are compared again without float noise."""
+    if a == b:
+        return True
+    if digits is None:
+        return False
+    if isinstance(a, float) and isinstance(b, float):
+        return bc.denoise(a, digits) == bc.denoise(b, digits)
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same(v, b[k], digits) for k, v in a.items())
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return len(a) == len(b) and all(_same(x, y, digits) for x, y in zip(a, b))
+    return False
+
+
+def _check_forming_tail(new, tf, old_row, digits=None):
     """v227: the last candle of the old file can be incomplete (live data arrived in the same
     bucket afterwards). It must still be the same candle: same open, a range that only grew,
     and no fewer ticks. Close may differ."""
@@ -51,11 +79,14 @@ def _check_forming_tail(new, tf, old_row):
     got = cb.read_range(new, tf, b, b)
     _check(len(got) == 1, f"{tf}s: last old candle {b} is missing in the new file")
     g = tuple(got[0])
+    if digits is not None:  # v271-d
+        o, h, l = (bc.denoise(x, digits) for x in (o, h, l))
+        g = (g[0], *(bc.denoise(x, digits) for x in g[1:5]), g[5])
     _check(g[1] == o and g[2] >= h and g[3] <= l and g[5] >= tk,
            f"{tf}s: last old candle {b} changed in a way new live data cannot explain: old {old_row} new {g}")
 
 
-def _compare_table(old, new, tf, ignore_newer=False):
+def _compare_table(old, new, tf, ignore_newer=False, digits=None):
     """Stream the old table; compare each chunk with the same range of the new file."""
     cur = old.execute(f"SELECT {_COLS} FROM {cb.TF_TABLES[tf]} ORDER BY bucket_start_ms")
     total = 0
@@ -69,13 +100,13 @@ def _compare_table(old, new, tf, ignore_newer=False):
             tail = rows[-1]   # v227: the old file's last candle may still have been forming
             rows = rows[:-1]
         if tail is not None:
-            _check_forming_tail(new, tf, tail)
+            _check_forming_tail(new, tf, tail, digits)
             if not rows:
                 total += 1
                 break
         got = [tuple(c) for c in cb.read_range(new, tf, rows[0][0], rows[-1][0])]
-        if got != rows:
-            bad = next((a for a, b in zip(rows, got) if a != b), rows[min(len(got), len(rows) - 1)])
+        if not _same(rows, got, digits):
+            bad = next((a for a, b in zip(rows, got) if not _same(a, b, digits)), rows[min(len(got), len(rows) - 1)])
             raise VerifyError(f"{tf}s: mismatch ({len(rows)} old / {len(got)} new rows), first at {bad[0]}")
         total += len(rows) + (1 if tail is not None else 0)
     if ignore_newer:  # v227: count only inside the old file's own time range
@@ -87,7 +118,7 @@ def _compare_table(old, new, tf, ignore_newer=False):
     return total
 
 
-def _compare_calls(old, new, n_ranges, seed, ignore_newer=False):
+def _compare_calls(old, new, n_ranges, seed, ignore_newer=False, digits=None, clean=None):
     """Random ranges for the aggregates and every paging function."""
     first, last = cb.first_bucket(old, 1), cb.last_bucket(old, 1)
     if first is None:
@@ -132,27 +163,46 @@ def _compare_calls(old, new, n_ranges, seed, ignore_newer=False):
             # the row-by-row comparison above is the real proof for that data
             calls = [c for c in calls if c[0] not in ("page_after", "window", "recent", "bounds", "daily")]
         for name, fn in calls:
-            _check(fn(old) == fn(new), f"{name} differs (tf={tf}, t={t}, end={end})")
+            if _same(fn(old), fn(new), digits):
+                continue
+            # v271-d: a price threshold met float noise; repeat on the noise-free views
+            ok = False
+            if clean is not None:
+                c_old, c_new = clean()
+                noisy, price = price, cb.last_close_before(c_old, 1, t + 1) or 0.0
+                ok = fn(c_old) == fn(c_new)
+                price = noisy
+            _check(ok, f"{name} differs (tf={tf}, t={t}, end={end})")
 
 
 def verify(old_path, new_path, n_ranges=300, seed=1, progress=None, ignore_newer=False):
     """Raise VerifyError on the first difference; return a small report dict."""
     old, new = open_readonly(old_path), open_readonly(new_path)
+    views = []
+
+    def clean():  # v271-d: opened only if needed (the views are ~4x slower)
+        if not views:
+            for path in (old_path, new_path):
+                views.append(open_readonly(path))
+                _hide_noise(views[-1], digits)
+        return views
+
     try:
+        digits = cb.get_price_digits(new)
         report = {}
         for i, tf in enumerate(cb.TF_TABLES):
-            report[tf] = _compare_table(old, new, tf, ignore_newer)
+            report[tf] = _compare_table(old, new, tf, ignore_newer, digits)
             if progress:
                 progress((i + 1) / (len(cb.TF_TABLES) + 2))
-        _compare_calls(old, new, n_ranges, seed, ignore_newer)
+        _compare_calls(old, new, n_ranges, seed, ignore_newer, digits, clean if digits is not None else None)
         result = new.execute("PRAGMA integrity_check").fetchone()[0]
         _check(result == "ok", f"integrity_check: {result}")
         if progress:
             progress(1.0)
         return report
     finally:
-        old.close()
-        new.close()
+        for conn in (old, new, *views):
+            conn.close()
 
 
 if __name__ == "__main__":

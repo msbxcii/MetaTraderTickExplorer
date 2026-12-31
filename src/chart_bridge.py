@@ -57,7 +57,7 @@ def _empty_connection():
 
 def _open_readonly_connection(db_path):
     """(v57 Update 2) Open the read-only connection ChartBridge uses for
-    every query the frontend triggers, with a page cache and mmap window
+    every query the frontend triggers, with a page cache
     sized for a data file that can now legitimately hold hundreds of days
     of 1-second candles - the sqlite3 default page cache (2MB) meant even
     an already-bounded, indexed read could still fault a lot of pages back
@@ -67,7 +67,7 @@ def _open_readonly_connection(db_path):
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, check_same_thread=False)
     try:
         conn.execute("PRAGMA cache_size = -40000")  # ~40 MB page cache
-        conn.execute("PRAGMA mmap_size = 268435456")  # 256 MB memory-mapped I/O
+        conn.execute("PRAGMA mmap_size = 0")  # v271-d: a mapping stops Windows from shrinking the file
         conn.execute("PRAGMA temp_store = MEMORY")
         conn.execute("PRAGMA schema_version").fetchone()  # v230: creates -wal/-shm
         tick_store.hide_wal_sidecars(str(db_path))

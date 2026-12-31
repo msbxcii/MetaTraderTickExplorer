@@ -38,6 +38,7 @@ in seconds):
 from __future__ import annotations
 
 import contextlib
+import os
 import threading
 import time
 from collections import OrderedDict
@@ -373,6 +374,8 @@ def get_cold_boundary(conn, batch_max_ms=None):
 _CACHE = {tf: OrderedDict() for tf in BLOCK_TIMEFRAMES}
 _CACHE_LOCK = threading.Lock()
 _PINNED = set()  # (dbkey, tf, block_id): blocks kept hot because not representable
+_RESUME = {}     # v271: (dbkey, tfs) -> (tf index, next_ms) where a timed pass stopped
+_REJECTED = {}   # v271: dbkey -> why the last block was rejected (for the log)
 
 
 def clear_block_cache():
@@ -384,6 +387,8 @@ def clear_block_cache():
 
 def clear_pinned():
     _PINNED.clear()
+    _RESUME.clear()
+    _REJECTED.clear()
 
 
 class _Cx:
@@ -1276,7 +1281,8 @@ def _merge_into_block(cx: _Cx, tf, bid, group: Cols, digits):
         if digits is None:
             raise NotRepresentable("price digits are not known yet")
         enc = _encode_cols(tf, bid, digits, merged)
-    except NotRepresentable:
+    except NotRepresentable as e:
+        _REJECTED[cx.dbkey] = str(e)
         _PINNED.add((cx.dbkey, int(tf), int(bid)))
         _hot_insert_cols(conn, tf, merged)
         if hdr is not None:
@@ -1401,7 +1407,8 @@ def _merge_into_block_noevict(cx, tf, bid, digits):
     merged = _override(cold, _hot_between(conn, tf, bs, be))
     try:
         enc = _encode_cols(tf, bid, digits, merged)
-    except NotRepresentable:
+    except NotRepresentable as e:
+        _REJECTED[cx.dbkey] = str(e)
         _PINNED.add((cx.dbkey, int(tf), int(bid)))
         return "not_representable"
     _store_block(conn, tf, enc, _next_rev(hdr.rev if hdr is not None else None))
@@ -1417,9 +1424,15 @@ def compact_below(conn, boundary_ms=None, tfs=BLOCK_TIMEFRAMES, max_blocks=None,
     boundary = boundary_ms if boundary_ms is not None else get_cold_boundary(conn)
     if boundary is None:
         return stats
-    for tf in tfs:
+    # v271: a pass that runs out of time continues where it stopped, so blocks
+    # that cannot be compacted never keep the later ones waiting.
+    key = (_Cx(conn).dbkey, tuple(tfs))
+    start, resume_ms = _RESUME.pop(key, (0, None))
+    for i, tf in enumerate(tfs):
+        if i < start:
+            continue
         span = _span(tf)
-        next_ms = None
+        next_ms = resume_ms if i == start else None
         while True:
             # v222: one indexed MIN per block (no DISTINCT scan of the whole backlog each pass).
             where, args = "bucket_start_ms < ?", [boundary]
@@ -1437,6 +1450,7 @@ def compact_below(conn, boundary_ms=None, tfs=BLOCK_TIMEFRAMES, max_blocks=None,
                 stats["more"] = True
                 return stats
             if time_budget_s is not None and time.monotonic() - t0 >= time_budget_s:
+                _RESUME[key] = (i, bid * span)
                 stats["more"] = True
                 return stats
             r = compact_block(conn, tf, bid, boundary_ms=boundary)
@@ -1444,9 +1458,54 @@ def compact_below(conn, boundary_ms=None, tfs=BLOCK_TIMEFRAMES, max_blocks=None,
     return stats
 
 
+SHRINK_MIN_BYTES = 32 * 1024 * 1024  # v271-b
+
+
 def db_size_bytes(conn):
     return (conn.execute("PRAGMA page_count").fetchone()[0]
             * conn.execute("PRAGMA page_size").fetchone()[0])
+
+
+def _shrink_old_file(conn, logger):
+    """v271-b: a file without auto_vacuum never gives free pages back, so rebuild
+    it once (VACUUM) when at least 32 MB and a quarter of it are free."""
+    free, pages, size = (conn.execute(f"PRAGMA {p}").fetchone()[0]
+                         for p in ("freelist_count", "page_count", "page_size"))
+    if free * size < SHRINK_MIN_BYTES or free * 4 < pages:
+        return
+    before = pages * size
+    temp_store = conn.execute("PRAGMA temp_store").fetchone()[0]
+    conn.execute("PRAGMA temp_store = FILE")  # the rebuilt copy must not sit in RAM
+    try:
+        if logger:
+            logger.info(f"Compaction: shrinking the database file ({before / 1e6:,.0f} MB) ...",
+                        extra={"category": "DATABASE"})
+        conn.execute("PRAGMA auto_vacuum = INCREMENTAL")  # applied by the VACUUM
+        conn.execute("VACUUM")
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+        if logger:
+            logger.info(f"Compaction: file shrunk {before / 1e6:,.0f} MB -> {db_size_bytes(conn) / 1e6:,.0f} MB",
+                        extra={"category": "DATABASE"})
+    finally:
+        conn.execute(f"PRAGMA temp_store = {int(temp_store)}")
+
+
+def _trim_file(conn, logger):
+    """v271-d: released pages leave the disk file only at a checkpoint (never waits).
+    A checkpoint with nothing new to copy does not cut the file, so if the file is
+    still too long, rewrite one header value and checkpoint again."""
+    path = conn.execute("PRAGMA database_list").fetchone()[2]
+    if not path:
+        return
+    before = os.path.getsize(path)  # measured first: either checkpoint may cut the file
+    conn.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchall()
+    if os.path.getsize(path) > db_size_bytes(conn):
+        conn.execute(f"PRAGMA user_version = {int(conn.execute('PRAGMA user_version').fetchone()[0])}")
+        conn.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchall()
+    after = os.path.getsize(path)
+    if logger and before - after >= 1_000_000:
+        logger.info(f"Compaction: file on disk {before / 1e6:,.0f} MB -> {after / 1e6:,.0f} MB",
+                    extra={"category": "DATABASE"})
 
 
 def compact_cold(conn, logger=None, time_budget_s=0.05, digits=None, convert_existing=False,
@@ -1476,28 +1535,61 @@ def compact_cold(conn, logger=None, time_budget_s=0.05, digits=None, convert_exi
         if logger:
             logger.info(f"Compaction enabled for this database (price digits: {d})",
                         extra={"category": "DATABASE"})
-    stats = compact_below(conn, time_budget_s=max(0.0, time_budget_s - (time.monotonic() - t0)))
+    vacuum = conn.execute("PRAGMA auto_vacuum").fetchone()[0] == 2
+    free = conn.execute("PRAGMA freelist_count").fetchone()[0] if vacuum else 0
+    # v271-b: keep a quarter of the pass for releasing free pages, if there are any
+    budget = time_budget_s * (0.75 if free else 1.0)
+    stats = compact_below(conn, time_budget_s=max(0.0, budget - (time.monotonic() - t0)))
     stats.setdefault("more", False)
-    if conn.execute("PRAGMA auto_vacuum").fetchone()[0] == 2:
-        if conn.execute("PRAGMA freelist_count").fetchone()[0]:
+    if vacuum:
+        free = conn.execute("PRAGMA freelist_count").fetchone()[0]
+        while free:  # v271-b: as many steps as the pass allows (was one per pass)
             conn.execute("PRAGMA incremental_vacuum(256)").fetchall()  # fetchall: runs every step
+            left = conn.execute("PRAGMA freelist_count").fetchone()[0]
+            if left >= free:  # no progress: retry on the slow pace
+                break
+            free = left
+            if free:
+                stats["more"] = True
+            if time.monotonic() - t0 >= time_budget_s:
+                break
+    elif not stats["more"]:
+        _shrink_old_file(conn, logger)  # v271-b
+    if vacuum and not stats["more"]:
+        _trim_file(conn, logger)  # v271-d
     return stats
 
 
 class Compactor:
     """v222: throttles compact_cold and logs progress. ``tick()`` is cheap to
-    call on every loop pass: it works at most once a second while there is a
-    backlog, once a minute otherwise, and backs off after an error."""
+    call on every loop pass: it works on every pass while there is a backlog
+    (v271-b), once a minute otherwise, and backs off after an error."""
 
-    BUSY_S, IDLE_S, ERROR_S, LOG_EVERY_S = 1.0, 60.0, 300.0, 30.0
+    BUSY_S, IDLE_S, ERROR_S, LOG_EVERY_S = 0.0, 60.0, 300.0, 30.0  # v271-b: no wait
 
     def __init__(self, conn, logger, time_budget_s=0.05, **kw):
         self.conn, self.logger, self.budget, self.kw = conn, logger, time_budget_s, kw
         self.next_at = 0.0
+        self.rejected = 0
         self._reset()
 
     def _reset(self):
         self.blocks, self.spent, self.size0, self.logged_at = 0, 0.0, None, time.monotonic()
+
+    def _disk_mb(self):
+        """v271-d: real size of the database file."""
+        path = self.conn.execute("PRAGMA database_list").fetchone()[2]
+        return os.path.getsize(path) / 1e6 if path else 0.0
+
+    def _report_rejected(self):
+        """v271: say once (and again if the number changes) what stays uncompressed."""
+        key = _Cx(self.conn).dbkey
+        n = sum(1 for p in _PINNED if p[0] == key)
+        if n != self.rejected:
+            self.rejected = n
+            if n:
+                self.logger.warning(f"Compaction: {n:,} block(s) left uncompressed ({_REJECTED.get(key)})",
+                                    extra={"category": "DATABASE"})
 
     def tick(self):
         now = time.monotonic()
@@ -1515,10 +1607,13 @@ class Compactor:
             if self.blocks and (not stats["more"] or now - self.logged_at >= self.LOG_EVERY_S):
                 self.logger.info(
                     f"Compaction: {self.blocks:,} block(s), file {self.size0 / 1e6:.1f} MB -> "
-                    f"{db_size_bytes(self.conn) / 1e6:.1f} MB, {self.spent:.2f}s of work"
+                    f"{db_size_bytes(self.conn) / 1e6:.1f} MB (on disk {self._disk_mb():.1f} MB), "  # v271-d
+                    f"{self.spent:.2f}s of work"
                     + (" (continuing)" if stats["more"] else ""),
                     extra={"category": "DATABASE"})
                 self._reset()
+            if not stats["more"]:
+                self._report_rejected()
             self.next_at = time.monotonic() + (self.BUSY_S if stats["more"] else self.IDLE_S)
         except Exception as e:
             self.next_at = time.monotonic() + self.ERROR_S

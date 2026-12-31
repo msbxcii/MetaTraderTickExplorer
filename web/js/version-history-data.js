@@ -3,6 +3,36 @@
 // The Persian bullet list may be shorter than the English one (some lines are merged).
 window.VERSION_HISTORY = [
   {
+    v: "6.3.1",
+    updates: [
+      { t: "Fix incomplete database compaction", b: [
+        "Compaction of some databases, such as EURUSD, stopped partway and the remaining data was never compressed",
+        "Tiny floating-point errors in prices no longer prevent candles from being compressed",
+        "A compaction pass now continues from where it stopped, and the backlog is processed much faster",
+        "A warning is logged if any data has to remain uncompressed",
+      ], fa: { t: "رفع مشکل ناقص ماندن فشرده‌سازی دیتابیس", b: [
+        "فشرده‌سازی برخی دیتابیس‌ها مانند EURUSD نیمه‌کاره می‌ماند و بقیه داده‌ها هرگز فشرده نمی‌شدند",
+        "خطاهای اعشاری بسیار ریز در قیمت دیگر مانع فشرده شدن کندل‌ها نمی‌شوند",
+        "فشرده‌سازی اکنون از همان جایی که متوقف شده ادامه می‌یابد و با سرعت بسیار بیشتری انجام می‌شود",
+        "اگر بخشی از داده‌ها فشرده‌نشده باقی بماند ، هشدار آن در لاگ ثبت می‌شود",
+      ] } },
+      { t: "Reduce the database file size on disk", b: [
+        "The database file now actually shrinks on disk after compaction",
+        "An older database file that cannot release free space gradually is rebuilt once, when enough of it is empty",
+        "The compaction log now also shows the real file size on disk",
+      ], fa: { t: "کاهش واقعی حجم فایل دیتابیس", b: [
+        "پس از فشرده‌سازی ، حجم فایل دیتابیس روی دیسک نیز واقعاً کم می‌شود",
+        "فایل‌های قدیمی که امکان آزادسازی تدریجی فضا را ندارند ، در صورت داشتن فضای خالی کافی یک بار بازسازی می‌شوند",
+        "در لاگ فشرده‌سازی ، اندازه واقعی فایل روی دیسک نیز نمایش داده می‌شود",
+      ] } },
+      { t: "Fixes", b: [
+        "Database Upgrade no longer fails because of tiny floating-point errors in prices",
+      ], fa: { t: "رفع اشکال", b: [
+        "پنجره Database Upgrade دیگر به دلیل خطاهای اعشاری بسیار ریز در قیمت با شکست مواجه نمی‌شود",
+      ] } },
+    ],
+  },
+  {
     v: "6.3.0",
     updates: [
       { t: "Add saved accounts to Replay Trading", b: [

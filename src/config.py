@@ -188,7 +188,7 @@ COLD_ALIGN_SECONDS = 43200
 # database is converted in place too (use on a COPY: older app versions cannot
 # see compressed candles, and the file itself does not get smaller).
 COMPACT_EXISTING_DB = False
-COMPACT_TIME_BUDGET_SECONDS = 0.05  # max work per background pass
+COMPACT_TIME_BUDGET_SECONDS = 0.2  # v271-b: max work per background pass
 
 CHART_TIMEFRAMES_SECONDS = [1, 5, 15, 60, 300, 900, 3600, 14400, 86400]
 
